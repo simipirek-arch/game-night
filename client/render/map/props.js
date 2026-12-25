@@ -5,6 +5,7 @@ import { MAP_PROPS } from './props-maps.js';
 import { LANDMARK_PROPS } from './landmarks.js';
 import { CAR_PROPS } from './cars.js';
 import { SHOP_PROPS } from './shopkit.js';
+import { isPlate, isPond, plate } from './plates.js';
 
 let snowy = true; // set by buildProps: snow lies on everything
 const SNOW = 0xf4f8ff, DARK = 0x262930, IRON = 0x454c56, ICE = 0xd8f2ff;
@@ -110,7 +111,7 @@ function drift(m, p, ctx, r, side) {
 
 const PROPS = {
   box(m, p, ctx) {
-    if (p.mat === 'plain' && p.sy < 0.05 && p.sx > 3 && p.sz > 3) { m.box('concrete', 0, 0, 0, p.sx, p.sy, p.sz, shade(p.c, 0.8)); return; } // a floor, not a sheet of snow
+    if (isPlate(p)) { plate(m, p, ctx); return; }
     m.box(p.mat, 0, 0, 0, p.sx, p.sy, p.sz, p.c, { top: p.top, seed: p.seed, bottom: p.y > 0.4 });
     const r = rng((Math.round(p.x * 13 + p.z * 29 + p.sx * 7) >>> 0) + 1);
 
@@ -630,7 +631,7 @@ export function roofRaster(map) {
 
 /** breathe = optional, returns a promise; awaited every few milliseconds, so that a big map does not block the page. */
 export async function buildProps(m, map, ctx, breathe = null) {
-  snowy = !!ctx.city; ctx.posters = map.id !== 'jungle'; ctx.roofed = roofRaster(map);
+  snowy = !!ctx.city; ctx.posters = map.id !== 'jungle'; ctx.roofed = roofRaster(map); ctx.ponds = map.props.filter(isPond);
   let since = performance.now();
   for (const p of map.props) {
     const f = builderOf(p.type);
