@@ -83,8 +83,10 @@ function awards(players) {
 }
 
 function podiumSlot(player, place, counters) {
+  const fullName = String(player.name ?? '');
   const name = el('div', 'podium-name');
-  name.textContent = String(player.name ?? '');
+  name.textContent = fullName;
+  name.title = fullName;
   const pts = el('div', 'podium-pts', `${player.pts ?? 0} b.`);
   const sub = el('div', 'podium-sub', `${player.kills ?? 0} zabití · ${player.sold ?? 0} prodáno`);
   if ((player.pts ?? 0) > 0) counters.push({ node: pts, target: player.pts, format: (v) => `${v} b.` });
@@ -187,7 +189,9 @@ export function createMatchEnd(emit) {
       const best = players[0];
       setShown(mvp, !!best);
       if (best) {
-        setText(mvpName, best.name ?? '');
+        const bestName = String(best.name ?? '');
+        setText(mvpName, bestName);
+        mvpName.title = bestName;
         setText(mvpDetail, `${best.pts} bodů · ${best.kills} zabití · ${best.deaths}× smrt`);
       }
 
