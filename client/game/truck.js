@@ -22,7 +22,7 @@ export function setTruckPose(s, pose, v) {
 
 /**
  * One fixed step. input = {throttle -1..1, steer -1..1 (left positive), handbrake} or null without a driver.
- * mods = {engine level, flipped}. emit('crash', speed) on hard contacts, emit('bump', speed) on hard landings.
+ * mods = {engine level, nitro: burning now, flipped}. emit('crash', speed) on hard contacts, emit('bump', speed) on hard landings.
  */
 export function stepTruck(s, input, dt, world, mods, emit) {
   const v = s.v;
@@ -32,7 +32,7 @@ export function stepTruck(s, input, dt, world, mods, emit) {
 
   let fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw);
   let vf = v[0] * fx + v[2] * fz, vs = v[0] * -fz + v[2] * fx; // forward and right
-  const boost = 1 + mods.engine * UPGRADES.engine.step;
+  const boost = (1 + mods.engine * UPGRADES.engine.step) * (mods.nitro ? 1 + UPGRADES.nitro.step : 1);
   const water = world.map.waterLevel != null && s.p[1] < world.map.waterLevel - 0.3 ? 0.5 : 1;
   const top = T.maxSpeed * boost * water, back = T.reverse * water;
 

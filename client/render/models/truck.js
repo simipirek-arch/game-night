@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TRUCK } from '../../../shared/defs.js';
+import { MOUNTED, TRUCK } from '../../../shared/defs.js';
 import { createTintMaterial } from './materials.js';
 import { clamp, damp, setShown } from './anim.js';
 import { Rig, glow, memo, registerSurface } from './rig.js';
@@ -210,6 +210,47 @@ function buildUpgrades(b) {
   b.both((s) => b.box([0.09, 0.72, 0.05], 0x7a5228, [s * 0.55, 1.64, z1 + 0.08]));
 }
 
+const GUN_ARM = 0.62; // metres from the middle of the ring to the pin of the gun
+/** Machine gun on a ring around the left seat on the bed; the carriage with the gun turns around the gunner. */
+function buildGun(b) {
+  const [x, y, z] = MOUNTED.pivot, GUN = 0x34383d, OLIVE = 0x56603a, r = 0.47;
+  b.bone('gun', 'body', [x, 0, z]);
+  b.ring(r, 0.032, OLIVE, [0, y - 0.32, 0], { r: [Math.PI / 2, 0, 0], seg: 36, tubeSeg: 8 });
+  for (let i = 0; i < 4; i++) { const a = Math.PI / 4 + i * Math.PI / 2, c = Math.cos(a) * r, s = Math.sin(a) * r; b.post(0.028, 0.034, y - 0.32 - FLOOR, OLIVE, [c, (y - 0.32 + FLOOR) / 2, s]); b.box([0.12, 0.02, 0.12], OLIVE, [c, FLOOR + 0.012, s]); }
+  b.bone('gunYaw', 'gun', [0, y, 0]);
+  b.box([0.16, 0.05, 0.14], GUN, [0, -0.28, -r]); b.post(0.026, 0.034, 0.24, GUN, [0, -0.17, -r]); // the carriage on the ring
+  b.both((s) => b.box([0.016, 0.15, 0.09], OLIVE, [s * 0.062, -0.05, -r]));
+  b.box([0.05, 0.05, 0.2], GUN, [0, -0.06, -r - 0.07]);
+  b.bone('gunPitch', 'gunYaw', [0, 0, -GUN_ARM]);
+  b.box([0.1, 0.13, 0.5], GUN, [0, 0.0, 0.06], { bevel: 0.015 }); b.box([0.085, 0.03, 0.44], OLIVE, [0, 0.075, 0.05], { bevel: 0.01 });
+  b.tube(0.04, 0.04, 0.46, GUN, [0, 0.012, -0.4], { seg: 14 }); b.tube(0.019, 0.019, 0.8, 0x1e2023, [0, 0.012, -0.5], { seg: 12 }); b.tube(0.03, 0.026, 0.09, GUN, [0, 0.012, -0.87], { seg: 12 });
+  for (let i = 0; i < 5; i++) b.ring(0.042, 0.006, 0x1e2023, [0, 0.012, -0.24 - i * 0.075], { seg: 14 });
+  b.box([0.15, 0.16, 0.2], OLIVE, [-0.13, -0.05, 0.03], { bevel: 0.012 }); b.box([0.12, 0.012, 0.16], 0xf2b51d, [-0.13, 0.036, 0.03], { bevel: 0.004 }); // ammunition box
+  for (let i = 0; i < 5; i++) b.tube(0.007, 0.007, 0.07, 0xc9973a, [-0.05 - i * 0.012, 0.055 - i * 0.004, 0.05], { seg: 6 });
+  b.both((s) => { b.box([0.02, 0.1, 0.025], 0x1e2023, [s * 0.055, -0.005, 0.35], { r: [0.2, 0, 0], bevel: 0.006 }); b.box([0.012, 0.36, 0.38], OLIVE, [s * 0.27, 0.0, -0.12], { r: [0, s * 0.42, 0], bevel: 0.006 }); }); // grips and shields
+  b.box([0.012, 0.045, 0.012], GUN, [0, 0.11, -0.62]); b.ring(0.018, 0.004, GUN, [0, 0.115, 0.2], { seg: 12 });
+  b.on('body');
+}
+function buildNitro(b) {
+  b.bone('nitro', 'body', [0, 0, 0]);
+  for (const x of [0.28, 0.52]) { // blue bottles behind the cab, pipes to the exhausts
+    b.post(0.1, 0.1, 0.52, 0x1d6fd1, [x, FLOOR + 0.3, 0.6], { seg: 18 }); b.ball([0.1, 0.07, 0.1], 0x1d6fd1, [x, FLOOR + 0.56, 0.6]); b.post(0.03, 0.03, 0.08, CHROME, [x, FLOOR + 0.65, 0.6]); b.ball(0.034, 0xc8372d, [x, FLOOR + 0.7, 0.6]);
+    b.post(0.103, 0.103, 0.12, CREAM, [x, FLOOR + 0.34, 0.6], { seg: 18 });
+  }
+  b.box([0.56, 0.05, 0.05], 0x25272b, [0.4, FLOOR + 0.2, 0.71]);
+  b.both((s) => { b.tube(0.062, 0.075, 0.42, CHROME, [s * 0.6, 0.38, 2.42], { seg: 16 }); b.tube(0.05, 0.06, 0.02, glow(0x3a1206), [s * 0.6, 0.38, 2.635], { seg: 14 }); });
+  b.on('body');
+}
+function buildSpikes(b) {
+  const BAR = 0x5b6068;
+  b.bone('spikes', 'body', [0, 0, 0]);
+  b.box([2.16, 0.2, 0.09], BAR, [0, 0.52, -2.92], { bevel: 0.02 }); b.box([2.0, 0.07, 0.07], BAR, [0, 0.86, -2.9], { bevel: 0.015 });
+  b.both((s) => { b.box([0.08, 0.08, 0.42], BAR, [s * 0.62, 0.52, -2.72]); b.box([0.07, 0.4, 0.07], BAR, [s * 0.72, 0.7, -2.9]); b.box([0.07, 0.06, 0.4], BAR, [s * 0.72, 0.86, -2.74]); });
+  for (let i = 0; i < 8; i++) { const x = (i - 3.5) * 0.28; b.tube(0.003, 0.058, 0.34, 0xd3d8dc, [x, 0.52, -3.13], { seg: 9 }); b.tube(0.062, 0.062, 0.03, i % 2 ? 0xf2b51d : 0x1e2023, [x, 0.52, -2.975], { seg: 12 }); }
+  for (let i = 0; i < 5; i++) b.tube(0.003, 0.042, 0.22, 0xd3d8dc, [(i - 2) * 0.44, 0.86, -3.04], { seg: 9 });
+  b.on('body');
+}
+
 const truckModel = memo(() => {
   const b = new Rig();
   b.bone('body', 'root', [0, 0, 0]);
@@ -217,6 +258,7 @@ const truckModel = memo(() => {
   buildCab(b);
   buildBed(b);
   buildUpgrades(b);
+  buildGun(b); buildNitro(b); buildSpikes(b);
   wheel(b, 'wheelFR', 0.93, FRONT, true);
   wheel(b, 'wheelFL', -0.93, FRONT, true);
   wheel(b, 'wheelRR', 0.93, REAR, false);
@@ -236,7 +278,7 @@ const DAMAGED = new THREE.Color(0xa08c80), WHITE = new THREE.Color(0xffffff);
 class Truck {
   #flip = 0; #steer = 0; #spin = 0; #speed = 0; #roll = 0; #time = 0; #near = false; #swing = { x: 0, z: 0, vx: 0, vz: 0 };
 
-  #rest = [];
+  #rest = []; #gunZ = -GUN_ARM;
 
   constructor() {
     this.group = new THREE.Group();
@@ -248,7 +290,8 @@ class Truck {
     this.group.add(mesh);
     for (const [at, name] of [[0, 'FR'], [1, 'FL'], [2, 'RR'], [3, 'RL']]) this.#rest[at] = bones[at < 2 ? `steerwheel${name}` : `wheel${name}`];
     mesh.onBeforeRender = (renderer, scene, camera) => { if (camera.isPerspectiveCamera) this.#near = mesh.worldToLocal(_eye.setFromMatrixPosition(camera.matrixWorld)).distanceTo(HEAD) < 0.7; };
-    for (const name of ['engine1', 'engine2', 'armor1', 'armor2', 'rails']) setShown(bones[name], false);
+    for (const name of ['engine1', 'engine2', 'armor1', 'armor2', 'rails', 'gun', 'nitro', 'spikes']) setShown(bones[name], false);
+    bones.gunYaw.rotation.order = 'YXZ';
   }
 
   setState({ steer = 0, speed = 0, hpPct = 1, flipped = false, up = {}, dt, driver = false, sus = null, slip = 0 }) {
@@ -287,12 +330,19 @@ class Truck {
     setShown(bones.armor1, up.armor > 0);
     setShown(bones.armor2, up.armor > 1);
     setShown(bones.rails, up.rails > 0);
+    for (const name of ['gun', 'nitro', 'spikes']) setShown(bones[name], up[name] > 0);
+    this.kick = damp(this.kick ?? 0, 0, 22, dt); bones.gunPitch.position.z = this.#gunZ + this.kick;
 
     this.material.color.lerpColors(DAMAGED, WHITE, clamp(hpPct * 1.25, 0, 1));
     bones.bumper.rotation.z = hpPct < 0.55 ? 0.16 + Math.sin(this.#time * 9) * 0.01 * Math.min(Math.abs(speed), 5) : 0;
     bones.hood.rotation.x = hpPct < 0.3 ? 0.07 + Math.abs(Math.sin(this.#time * 11)) * 0.02 : 0;
     bones.gate.rotation.x = hpPct < 0.4 ? 0.25 : 0;
   }
+
+  /** Points the machine gun on the bed; angles in the truck's own space. */
+  aimGun(yaw, pitch) { this.bones.gunYaw.rotation.y = yaw; this.bones.gunPitch.rotation.x = clamp(pitch, -0.3, 1); }
+  gunShot() { this.kick = 0.05; }
+  gunMuzzle(out) { this.bones.gunPitch.updateWorldMatrix(true, false); return this.bones.gunPitch.localToWorld(out.set(0, 0.012, -0.94)); }
 
   /** Where carcass i lies, in the truck's local space. */
   bedSlot(i) { return SLOTS[i % SLOTS.length]; }

@@ -6,6 +6,7 @@ import { stopEating } from '../carcasses.js';
 import { refillAmmo, maxHpOf } from '../economy.js';
 import { endEffects } from '../effects.js';
 import { cancelHold } from '../holds.js';
+import { resetGadgets } from '../gadgets.js';
 import { endSpecial } from '../specials.js';
 
 export const DROP_GRACE = 10_000; // ms in which a lost connection does not decide anything
@@ -14,6 +15,7 @@ export const around = (g, p) => p.online || g.now - p.goneAt < DROP_GRACE;
 
 export function setPhase(g, phase, seconds, extra = {}) {
   Object.assign(g.match, { phase, endsAt: g.now + seconds * 1000, reason: undefined, winner: undefined }, extra);
+  if (phase === 'prep') resetGadgets(g);
   g.dirtyR = true;
 }
 

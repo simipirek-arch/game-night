@@ -1,5 +1,5 @@
 // Hunters against animals: two halves, the teams swap roles in between.
-import { ANIMALS, ANIMAL_MONEY, BOSS, EVENTS, HUNTER, TEAM_MODE } from '../../shared/defs.js';
+import { ANIMALS, ANIMAL_MONEY, BOSS, EVENTS, HUNTER, TEAM_MODE, freshTruckUp } from '../../shared/defs.js';
 import { isAlive, isHunter, nameOf } from '../actors.js';
 import { spawnCarcass, dropCarried } from '../carcasses.js';
 import { knockDown } from '../combat.js';
@@ -21,7 +21,7 @@ function startHalf(g, half) {
   g.match.half = half;
   g.match.round = 1;
   g.match.hunters = half === 1 ? 'A' : 'B';
-  g.truck.up = { engine: 0, armor: 0, rails: 0 };
+  g.truck.up = freshTruckUp();
   for (const p of g.players.values()) {
     p.role = p.team === g.match.hunters ? 'hunter' : 'animal';
     resetEconomy(p, isHunter(p) ? T.startMoney : ANIMAL_MONEY.start);

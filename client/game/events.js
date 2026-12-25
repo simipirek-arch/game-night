@@ -57,8 +57,12 @@ export function createEvents(game, { ui, audio, net }) {
     root(e) {
       if (e.p) fx.dust(e.p);
       sound('clang', e.id, 0.5);
-      if (isMe(e.id)) { game.root(e.time); ui.toast('Jsi v síti!', 'error'); } else game.moods.show(e.id, 'stun');
+      if (isMe(e.id)) { game.root(e.time, e.k); ui.toast(e.k === 'trap' ? 'Šlápl jsi do pasti!' : 'Jsi v síti!', 'error'); } else game.moods.show(e.id, 'stun');
     },
+    gads(e) { game.gadgets.sync(e.s); },
+    gad(e) { game.gadgets.change(e); },
+    loot(e) { game.gadgets.loot(e, isMe(e.id)); if (e.k === 'haste' && isMe(e.id)) game.haste(e.n); },
+    nitro(e) { if (!isMe(e.by)) game.gear.ignite(); },
     pull(e) {
       const a = where(e.by), from = a && [a[0], a[1] - 0.3, a[2]], b = where(e.id);
       if (from && b) fx.tracer(from, [b[0], b[1], b[2]]);

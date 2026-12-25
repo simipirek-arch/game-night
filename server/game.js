@@ -1,19 +1,20 @@
 // One running match: world state, the simulation step and handlers of in-game messages.
 // Team rules, phases and scoring live in the mode (server/modes).
-import { F, MODES, NET_HZ, WEAPON_IDS, ANIMALS } from '../shared/defs.js';
+import { F, HORN, MODES, NET_HZ, WEAPON_IDS, ANIMALS } from '../shared/defs.js';
 import { armFlags, endArms, freshArmState, holdArm, onBlock, onSaw, onSwing, onToss, onWind, stepArms } from './arms.js';
 import { createSnapshotEncoder, diffRound } from '../shared/snapshot.js';
 import { dirVec, has, int, num, r2, rv, vec } from './protocol.js';
 import { dist2d, inPlay, isAlive, isHunter } from './actors.js';
-import { createTruck, detachPlayer, enterTruck, exitTruck, onTruckState, seatPos, stepTruck, truckRow } from './truck.js';
+import { createTruck, detachPlayer, enterTruck, exitTruck, onNitro, onTruckState, seatPos, stepTruck, truckRow } from './truck.js';
 import { carcassList, dropCarried, pickup, steal, stepCarcasses, throwCarried } from './carcasses.js';
 import { detonate, stepProjectiles } from './projectiles.js';
 import { onAttack, onAttackHit, onShoot, regenerate } from './combat.js';
-import { stepWildlife, wildList, wildRow } from './ai.js';
+import { scare, stepWildlife, wildList, wildRow } from './ai.js';
 import { cancelHold, onHold, stepHolds } from './holds.js';
 import { buy, sell, sellArm } from './economy.js';
 import { freshEffects, stepEffects } from './effects.js';
 import { stepBots } from './bots.js';
+import { createGadgets, gadgetNews, shiftGadgets, stepGadgets, useGadget } from './gadgets.js';
 import { endSpecial, specialFlags, stepSpecials } from './specials.js';
 
 const CLIENT_FLAGS = 0x3fff & ~(F.CARRY | F.SEATED); // the server knows these two itself
@@ -52,6 +53,7 @@ export class Game {
     this.sentR = -Infinity;
     this.finished = false;
     this.truck = createTruck(this.map, world);
+    this.gadgets = createGadgets(this.map);
     for (const p of players.values()) Object.assign(p, freshPlayerState());
     mode.start(this);
   }
@@ -105,6 +107,8 @@ export class Game {
     this.match.endsAt += away;
     this.mode.resume?.(this, away);
     this.truck.movedAt += away;
+    this.truck.nitroReady += away;
+    shiftGadgets(this, away);
     this.wildQueue = this.wildQueue.map((t) => t + away);
     for (const p of this.players.values()) {
       p.spawnedAt += away;
@@ -132,6 +136,8 @@ export class Game {
       p.placedUntil = this.now + SPAWN_GRACE;
       l.push({ t: 'spawn', id: p.id, p: rv(p.pos), yaw: r2(p.yaw) });
     }
+    const things = gadgetNews(this);
+    if (things) l.push(things);
     if (isHunter(p)) l.push({ t: 'ammo', id: p.id, left: p.ammo });
     if (l.length) this.io.send(p, { t: 'ev', l });
   }
@@ -141,6 +147,7 @@ export class Game {
     switch (m.t) {
       case 's': this.onState(p, m); break;
       case 'tr': onTruckState(this, p, m); break;
+      case 'nitro': onNitro(this, p); break;
       case 'shoot': onShoot(this, p, m); break;
       case 'detonate': detonate(this, p); break;
       case 'reload': if (isAlive(p) && p.guns.includes(m.w)) this.emit({ t: 'reload', id: p.id, w: m.w }); break;
@@ -194,8 +201,12 @@ export class Game {
       case 'throw': { const d = dirVec(m.d); if (d) throwCarried(this, p, d); break; }
       case 'enter': enterTruck(this, p, m.seat); break;
       case 'exit': exitTruck(this, p); break;
+      case 'use': useGadget(this, p, m.id); break;
     }
   }
+
+  /** T at the wheel: ducks and rabbits run from the horn. */
+  honk(p) { if (p.seat === 0 && this.match.phase === 'live') scare(this, this.truck.pos, HORN.radius); }
 
   onSpecies(p, s) {
     if (MODES[this.mode.id].pick) { // also `hunter`
@@ -231,6 +242,7 @@ export class Game {
     stepWildlife(this);
     stepArms(this);
     stepProjectiles(this);
+    stepGadgets(this);
     stepCarcasses(this);
     stepHolds(this);
     stepSpecials(this);

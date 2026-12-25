@@ -7,6 +7,7 @@ import { damage, dmgBonus, explode, inCone, push } from './combat.js';
 import { damageTruck, rayTruck } from './truck.js';
 import { shield } from './arms.js';
 import { root } from './effects.js';
+import { gadgetAlong, hitGadget } from './gadgets.js';
 
 const MAX_STICKY = 3;       // per kind and player
 const SAFE_TIME = 0.25;     // seconds in which a projectile ignores its thrower and the truck they ride
@@ -153,6 +154,13 @@ function hitSomething(g, pr, d, len) {
   if (!(fresh && pr.by.seat != null)) {
     const t = rayTruck(g.truck, pr.pos, d, best);
     if (t < best) { best = t; target = 'truck'; }
+  }
+  const thing = pr.cfg.stay ? null : gadgetAlong(g, pr.pos, d, best); // a pitchfork comes back only from where it sticks
+  if (thing) {
+    for (let i = 0; i < 3; i++) pr.pos[i] += d[i] * thing.dist;
+    hitGadget(g, thing.x, pr.by);
+    if (pr.cfg.direct) remove(g, pr); else blow(g, pr);
+    return true;
   }
   if (!target) return false;
   for (let i = 0; i < 3; i++) pr.pos[i] += d[i] * best;

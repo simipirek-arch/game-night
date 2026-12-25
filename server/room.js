@@ -201,7 +201,7 @@ export class Room {
         if (line && takeToken(p.chat, this.clock(), 1, 5)) this.emit({ t: 'chat', id: p.id, name: p.name, m: line });
         break;
       }
-      case 'quack': if (takeToken(p.quacks, this.clock(), 2, 3)) this.emit({ t: 'quack', id: p.id }); break;
+      case 'quack': if (takeToken(p.quacks, this.clock(), 2, 3)) { this.emit({ t: 'quack', id: p.id }); this.game?.honk(p); } break;
       default: this.game?.message(p, m);
     }
   }

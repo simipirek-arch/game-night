@@ -11,7 +11,8 @@ import { isRooted, slow } from './effects.js';
 import { nextPoint, routeTo, stopWay, unwedge } from './nav.js';
 import { launchPoop } from './projectiles.js';
 import { devour, dropCarried, ejectFromBed, pickup, steal } from './carcasses.js';
-import { closestOnTruck, damageTruck } from './truck.js';
+import { closestOnTruck, damageTruck, ramGuard } from './truck.js';
+import { trampleGadgets } from './gadgets.js';
 
 const SHY = new Set(['duck', 'rabbit']);
 const AGGRO = { wolf: 8, boar: 0, bear: 14 }; // attacks a hunter it sees this close; a boar warns first
@@ -171,9 +172,13 @@ export function provoke(g, w, by) {
 
 export function hearNoise(g, src, radius) {
   if (radius > 10) g.noise = { pos: [src.pos[0], src.pos[1], src.pos[2]], at: g.now };
+  scare(g, src.pos, radius);
+}
+/** Ducks and rabbits run from pos. */
+export function scare(g, pos, radius) {
   for (const w of g.wildlife.values()) {
     if (!SHY.has(w.species) || isBurrowed(w) || w.mood === 'bomb' || w.mood === 'flee' && w.moodUntil - g.now > 2000) continue;
-    if (dist2d(w.pos, src.pos) < radius) flee(g, w, src.pos);
+    if (dist2d(w.pos, pos) < radius) flee(g, w, pos);
   }
 }
 
@@ -512,9 +517,10 @@ function runDown(g, w, res) {
     push(g, h, v);
     damage(g, h, cfg.dmg, { by: w, w: 'boar', p: centre(h) });
   }
+  trampleGadgets(g, w, w.pos, 1);
   if (!w.struck.has('truck') && !g.truck.flipped && dist(closestOnTruck(g.truck, w.pos), w.pos) < (w.boss ? 2 : 1.4)) {
     w.struck.add('truck');
-    damageTruck(g, cfg.truckDmg, w, [v[0] * 0.6, 3, v[2] * 0.6]);
+    damageTruck(g, cfg.truckDmg * ramGuard(g.truck), w, [v[0] * 0.6, 3, v[2] * 0.6]);
     w.vel[0] *= -0.4; w.vel[2] *= -0.4;
     daze(g, w, w.boss ? cfg.stun : 1.2);
   } else if (res.wall && -(res.wall[0] * dir[0] + res.wall[2] * dir[2]) > 0.6) daze(g, w, cfg.stun);

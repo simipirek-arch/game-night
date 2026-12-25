@@ -3,6 +3,7 @@ import { build as jungle } from './jungle.js';
 import { build as mountains } from './mountains.js';
 import { build as dogpark } from './dogpark.js';
 import { build as bay } from './bay.js';
+import { gadgetColliders, gadgetsOf } from './gadgets.js';
 
 const BUILDERS = { city, jungle, mountains, dogpark, bay };
 
@@ -10,5 +11,8 @@ const BUILDERS = { city, jungle, mountains, dogpark, bay };
 export function buildMap(id) {
   const build = BUILDERS[id];
   if (!build) throw new Error(`Unknown map: ${id}`);
-  return build();
+  const map = build();
+  map.gadgets = gadgetsOf(id);
+  map.colliders.push(...gadgetColliders(map.gadgets));
+  return map;
 }

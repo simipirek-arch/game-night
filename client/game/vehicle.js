@@ -1,5 +1,5 @@
 // The truck on this client: simulated here for its owner, interpolated for everybody else.
-import { TRUCK } from '../../shared/defs.js';
+import { MOUNTED, TRUCK } from '../../shared/defs.js';
 import { angleDiff, clamp, lerp, lerpAngle, rotateByPose, round, roundVec } from './math.js';
 import { createHistory } from './history.js';
 import { createSfx } from './sfx.js';
@@ -68,9 +68,9 @@ export function createVehicle({ scene, models, world, fx, audio }) {
       } else rebase(snap);
     },
     impulse(v) { for (let i = 0; i < 3; i++) sim.v[i] += v[i]; if (v[1] > 0.5) sim.ground = false; },
-    step(input, dt, engine) {
+    step(input, dt, engine, nitro = false) {
       copyPose(before, sim);
-      stepTruck(sim, input, dt, world, { engine, flipped: t.flipped }, contact);
+      stepTruck(sim, input, dt, world, { engine, nitro, flipped: t.flipped }, contact);
     },
     /** Before the movement steps: advance the interpolation. */
     interpolate(time) {
@@ -97,6 +97,12 @@ export function createVehicle({ scene, models, world, fx, audio }) {
       if (info?.up) look.up = info.up;
       model.setState(look);
       effects(dt, info, camPos);
+    },
+    /** Where the machine gun on the bed spits its bullets: a Vector3 or an array. */
+    gunMuzzle(out) {
+      if (model.gunMuzzle) return model.gunMuzzle(out);
+      truckPoint(t.view, MOUNTED.pivot, point);
+      return out.set ? out.set(point[0], point[1], point[2]) : point;
     },
     seat(i, out) { return truckPoint(t.view, TRUCK.seats[i].pos, out); },
     message() {

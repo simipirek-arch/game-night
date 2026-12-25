@@ -44,7 +44,7 @@ export function createInteract({ vehicle, carcasses, actors }) {
   return {
     /** me = own row of R.players, p = feet position. Returns {prompt, press: message|null, hold: {k, id, label}|null}. */
     find(me, R, p, yaw) {
-      if (me.st !== 'alive') return NONE;
+      if (me.st !== 'alive' || !p) return NONE;
       const truck = R.truck;
       if (me.seat != null) return { prompt: 'F – vystoupit', press: { a: 'exit' }, hold: null };
       const hunter = me.role === 'hunter';

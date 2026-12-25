@@ -1,13 +1,14 @@
 // Damage, hitscan shots, melee, kicks, abilities and explosions.
-import { ANIMAL_WEAPONS, WEAPONS, HUNTER, ANIMALS, UPGRADES } from '../shared/defs.js';
+import { ANIMAL_WEAPONS, MOUNTED, WEAPONS, HUNTER, ANIMALS, UPGRADES } from '../shared/defs.js';
 import { dirVec, int, isObj, has, rv, r2, takeToken, vec } from './protocol.js';
 import { centre, dist, eyeOf, heightOf, inPlay, isAlive, isBurrowed, isFoe, isHunter, nameOf, specOf } from './actors.js';
 import { kickCarcass } from './carcasses.js';
-import { closestOnTruck, damageTruck, leaveSeat } from './truck.js';
+import { closestOnTruck, damageTruck, leaveSeat, ramGuard } from './truck.js';
 import { launch, launchPoop } from './projectiles.js';
 import { hearNoise, provoke } from './ai.js';
 import { useSpecial } from './specials.js';
 import { ignite, slow } from './effects.js';
+import { blastGadgets, shootGadget, strikeGadgets } from './gadgets.js';
 import { gripOf, rangedArm, shield } from './arms.js';
 
 export const LAG_SLACK = 0.6;       // metres added to melee range: clients see others in the past
@@ -50,10 +51,13 @@ function falloff(w, d) {
   return d <= a ? 1 : d >= b ? min : 1 - (1 - min) * ((d - a) / (b - a));
 }
 
+/** The machine gun on the bed, for whoever sits behind it. */
+const mountedGun = (g, p) => (g.truck.up.gun && p.seat === MOUNTED.seat && !g.truck.flipped ? MOUNTED : null);
+
 /** `shoot` message, from hunters and from animals with a ranged weapon. */
 export function onShoot(g, p, m) {
   if (!isAlive(p) || g.now < p.stunUntil) return;
-  const hunter = isHunter(p), w = hunter ? (has(WEAPONS, m.w) && p.guns.includes(m.w) ? WEAPONS[m.w] : null) : rangedArm(g, p, m.w);
+  const hunter = isHunter(p), mounted = m.w === MOUNTED.id, w = hunter ? mounted ? mountedGun(g, p) : (has(WEAPONS, m.w) && p.guns.includes(m.w) ? WEAPONS[m.w] : null) : rangedArm(g, p, m.w);
   if (!w) return;
   const dirs = Array.isArray(m.d) && m.d.length >= 1 && m.d.length <= w.pellets ? m.d.map(dirVec) : null;
   let o = vec(m.o, 500);
@@ -61,7 +65,7 @@ export function onShoot(g, p, m) {
   if (p.seat === 0) return; // the driver has both hands on the wheel
   const rate = w.rpm / 60 * RATE_SLACK;
   if (!takeToken(p.fire[m.w] ??= {}, g.now, rate, Math.max(w.burst ?? 2, rate * 0.4))) return;
-  if (hunter) { // animals only have a magazine, which their client counts
+  if (hunter && !mounted) { // animals only have a magazine, which their client counts
     if (!(p.ammo[m.w] > 0)) return;
     p.ammo[m.w]--;
   }
@@ -87,6 +91,7 @@ export function onShoot(g, p, m) {
       damageTruck(g, base * TRUCK_BULLET, p, [d[0] * 0.2, 0, d[2] * 0.2]);
       continue;
     }
+    if (typeof h.id === 'string') { shootGadget(g, p, h.id, o, dirs[0], base * falloff(w, 0)); continue; }
     const a = g.actor(h.id);
     if (!a || a === p || !inPlay(a) || isBurrowed(a)) continue;
     const far = dist(o, a.pos);
@@ -115,6 +120,7 @@ export function eachInCone(g, p, d, range, cone, fn) {
     const l = inCone(eye, d, a.pos, a.pos[1], a.pos[1] + heightOf(a), range + specOf(a).radius + LAG_SLACK, cone);
     if (l < Infinity && !g.world.blocked(eye, centre(a))) fn(a, l);
   });
+  strikeGadgets(g, p, d, range, cone);
 }
 
 /** `atk` message: primary attack, ability or kick. */
@@ -184,7 +190,7 @@ export function onAttackHit(g, p, m) {
   const f = ab.force ?? 6;
   const dir = speed > 1 ? [p.vel[0] / speed, p.vel[2] / speed] : [-Math.sin(p.yaw), -Math.cos(p.yaw)];
   const v = [dir[0] * f, 3 + f * 0.25, dir[1] * f];
-  if (m.id === 'truck') { damageTruck(g, ab.truckDmg ?? ab.dmg * TRUCK_BITE, p, v); return; }
+  if (m.id === 'truck') { damageTruck(g, (ab.truckDmg ?? ab.dmg * TRUCK_BITE) * (ab.type === 'charge' ? ramGuard(g.truck) : 1), p, v); return; }
   const a = g.actor(m.id);
   if (!a || !isAlive(a) || !isFoe(g, p, a)) return;
   push(g, a, v);
@@ -212,6 +218,7 @@ export function explode(g, id, p, { radius, dmg, by, w }) {
     const k = 1 - 0.6 * (d / radius), l = d || 1;
     kickCarcass(g, c, [(c.pos[0] - p[0]) / l * 11 * k, 9 * k, (c.pos[2] - p[2]) / l * 11 * k], by);
   }
+  blastGadgets(g, p, radius, by);
   const t = closestOnTruck(g.truck, p), d = dist(t, p);
   if (d <= radius) {
     const k = (1 - 0.75 * (d / radius)) * (by && isHunter(by) ? 0.5 : 1);

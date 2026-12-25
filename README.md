@@ -86,6 +86,34 @@ Tři z nich dělají něco navíc: **Rožnič** je plamenomet s dosahem 13 m a z
 
 Lovec unese **4 zbraně a 2 druhy výbušnin**, startovní pistole zabírá jeden slot. Když máš plno, nový nákup nahradí slot, který si v obchodě vybereš, a vrátí se ti polovina ceny staré zbraně. Obchod předem ukáže, co půjde pryč a kolik zaplatíš. Zbraň jde i prodat za polovinu, poslední ti ale vždycky zůstane.
 
+## Co najdeš na mapách
+
+Na každé mapě je kolem třiceti věcí, se kterými se dá něco dělat. Na začátku kola jsou všechny zase na místě.
+
+- **Výbušný sud** (červený): střela, kopanec, kousnutí, výbuch nebo auto ho zapálí a za 0,4 s bouchne. Zapálí i sudy vedle.
+- **Bedna s kořistí**: rozbij ji kopancem, útokem, střelami nebo autem. Lovec v ní najde 80 až 200 $ nebo zásobník do všech zbraní, zvíře peníze, zdraví nebo rychlé nohy na 6 s.
+- **Medvědí past**: drží 1,5 s každého, kdo do ní šlápne, i divokou zvěř, a ubere 12 zdraví. Střelou ji zavřeš. Za 25 s se zase otevře.
+- **Trampolína** (Město, Psí park, Záliv): vyhodí tě asi 5 metrů vysoko, se stisknutým mezerníkem výš. Poskočí na ní i auto.
+- **Lanovka** (všechny mapy): u lana zmáčkni **F** a jedeš 14 m/s, nahoru i dolů. Střílet se dá i za jízdy, mezerníkem se pustíš.
+- **Párky v rohlíku** pro lovce a **krmelec** pro zvěř: **F** přidá 40 zdraví, doplní se za 30 s.
+
+Ve Všichni proti všem se sudy vracejí po 60 s a bedny po 45 s. Boti se sudům a pastem vyhýbají, a když u sudu stojí nepřítel, normální a těžcí do sudu střílejí.
+
+## Výbava auta
+
+V obchodě v kategorii **Vylepšení**, platí do konce poločasu:
+
+| Vylepšení | Cena | Co dělá |
+|---|---|---|
+| Tuning motoru | 500, 900 | +15 % rychlost za stupeň |
+| Pancéřování | 500, 900 | +40 % výdrž za stupeň |
+| Vyšší bočnice | 600 | úlovky nevypadávají z korby |
+| Kulomet na korbě | 1200 | střílí z něj ten, kdo sedí na korbě vlevo; náboje nepotřebuje, ale přehřívá se |
+| Nitro | 800 | za volantem Shift: 2,5 s o 60 % rychlejší, pak se 12 s dobíjí |
+| Ostny na nárazník | 700 | přejetí bolí o 60 % víc, beranění divočáka o polovinu míň |
+
+Klakson (**T** za volantem) vyplaší kachny a králíky do 20 metrů.
+
 ## Ovládání
 
 | Klávesa | Co dělá |
@@ -93,11 +121,11 @@ Lovec unese **4 zbraně a 2 druhy výbušnin**, startovní pistole zabírá jede
 | W A S D | pohyb |
 | Myš | rozhlížení |
 | Mezerník | skok, u kachny vzlet |
-| Shift | sprint |
+| Shift | sprint; za volantem nitro |
 | C | skluz / přikrčení |
 | V | kopanec |
-| F | sebrat, nasednout, vystoupit, ukrást úlovek; podržením oživit parťáka nebo postavit auto na kola |
-| T | zakvákat, za volantem klakson |
+| F | jíst u stánku nebo krmelce, chytit se lana, sebrat, nasednout, vystoupit, ukrást úlovek; podržením oživit parťáka nebo postavit auto na kola |
+| T | zakvákat, za volantem klakson (plaší drobnou zvěř) |
 | X | za volantem přepnout kameru |
 | Tab | tabulka |
 | Enter | chat |

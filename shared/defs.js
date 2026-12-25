@@ -107,13 +107,13 @@ export const WILD = {
   bear: { smell: 60, roarEvery: 13, truckDmg: 110, rip: 2 },
 };
 
-/** Players controlled by the server. react = seconds before the first shot, err = aiming error in degrees, turn = degrees per second. */
+/** Players controlled by the server. barrels = chance to hit a barrel beside an enemy (none = never tries). react = seconds before the first shot, err = aiming error in degrees, turn = degrees per second. */
 export const BOT = {
   names: ['Franta', 'Pepa', 'Mařka', 'Lojza', 'Božena', 'Venca', 'Jarda', 'Květa', 'Standa', 'Blažena', 'Vašek', 'Růža'],
   levels: {
     easy: { name: 'Lehcí', react: 0.85, err: 4.6, turn: 200, gap: 0.17, bold: 0.5 },
-    normal: { name: 'Normální', react: 0.5, err: 2.7, turn: 320, gap: 0.12, bold: 0.75 },
-    hard: { name: 'Těžcí', react: 0.28, err: 1.5, turn: 480, gap: 0.08, bold: 1 },
+    normal: { name: 'Normální', react: 0.5, err: 2.7, turn: 320, gap: 0.12, bold: 0.75, barrels: 0.35 },
+    hard: { name: 'Těžcí', react: 0.28, err: 1.5, turn: 480, gap: 0.08, bold: 1, barrels: 0.7 },
   },
 };
 
@@ -141,7 +141,38 @@ export const UPGRADES = {
   engine: { name: 'Tuning motoru',   desc: 'Auto: +15 % rychlost', who: 'truck',  prices: [500, 900], step: 0.15 },
   armor:  { name: 'Pancéřování',     desc: 'Auto: +40 % výdrž',    who: 'truck',  prices: [500, 900], step: 0.4 },
   rails:  { name: 'Vyšší bočnice',   desc: 'Úlovky nevypadávají z korby', who: 'truck', prices: [600], step: 1 },
+  gun:    { name: 'Kulomet na korbě', desc: 'Auto: střílí z něj ten, kdo sedí na korbě vlevo', who: 'truck', prices: [1200], step: 1 },
+  nitro:  { name: 'Nitro',           desc: 'Auto: Shift = o 60 % rychlejší na 2,5 s', who: 'truck', prices: [800], step: 0.6, time: 2.5, recharge: 12 },
+  spikes: { name: 'Ostny na nárazník', desc: 'Auto: přejetí +60 %, nárazy zvěře −50 %', who: 'truck', prices: [700], step: 0.6, guard: 0.5 },
 };
+/** Levels of the truck's upgrades at the start of a half. */
+export const freshTruckUp = () => Object.fromEntries(Object.entries(UPGRADES).filter(([, u]) => u.who === 'truck').map(([id]) => [id, 0]));
+
+/**
+ * The machine gun on the bed (upgrade `gun`), fired from the seat `seat` instead of the gun in hand. It has no ammunition: every shot adds
+ * `heat`, `cool` goes down per second after `rest` seconds without a shot; at 1 it is overheated and silent until it is down to `restart`.
+ */
+export const MOUNTED = {
+  id: 'mounted', name: 'Kulomet na korbě', cat: 'těžké', sound: 'shot_lmg', seat: 2, kind: 'hitscan', dmg: 21, head: 1.8, rpm: 720, auto: true, pellets: 1, spread: 1.5, recoil: [0.25, 0.25],
+  falloff: [35, 95, 0.55], heat: 0.021, cool: 0.36, rest: 0.35, restart: 0.35, pivot: [-0.45, 2.08, 0.95], eye: 1.35, // metres: middle of the ring at the height of the gun, eye of the gunner above the seat
+};
+
+/**
+ * Things on the maps that people can use or break; where they are is in shared/maps/gadgets.js, the rules in server/gadgets.js.
+ * again = seconds until it is back (none = next round; in a free-for-all after `soloAgain`). r and h = size for bullets and bodies.
+ */
+export const GADGETS = {
+  barrel:     { name: 'Výbušný sud', r: 0.34, h: 1.0, solid: true, fuse: 0.4, chain: [0.12, 0.3], radius: 5.5, dmg: 115, soloAgain: 60 },
+  crate:      { name: 'Bedna s kořistí', r: 0.5, h: 0.9, solid: true, soloAgain: 45, money: [80, 200], hp: 50, haste: { time: 6, k: 1.25 } },
+  trap:       { name: 'Medvědí past', r: 0.4, h: 0.22, trigger: 0.62, hold: 1.5, dmg: 12, again: 25 },
+  trampoline: { name: 'Trampolína', r: 1.45, h: 0.55, up: 14.5, truckUp: 6 },
+  stand:      { name: 'Párky v rohlíku', who: 'hunter', prompt: 'dát si párek (+40 zdraví)', r: 0.9, h: 2.3, reach: 2.6, heal: 40, again: 30 },
+  feeder:     { name: 'Krmelec', who: 'animal', prompt: 'nažrat se z krmelce (+40 zdraví)', r: 0.9, h: 1.9, reach: 2.6, heal: 40, again: 30 },
+  zipline:    { name: 'Lanovka', prompt: 'chytit se lana', speed: 14, reach: 2.4, height: 2.9, hang: 2.05 }, // height of the rope above the ground at its ends, hang = feet below the rope
+};
+export const HORN = { radius: 20 }; // metres in which the horn of the truck scares ducks and rabbits
+/** Causes of damage that are not weapons somebody owns. */
+const HAZARDS = { barrel: GADGETS.barrel, trap: GADGETS.trap, mounted: MOUNTED };
 export const AMMO_PRICE = 60; // refills everything
 
 /** What a hunter can carry. Slots 0-3 hold guns, slots 4-5 explosives. refund = share of the price for a replaced or sold weapon. */
@@ -251,7 +282,7 @@ export const ANIMAL_MONEY = { start: 300, round: 300, kill: 250, assist: 80, tru
 export const COMBO_TIME = 0.6; // seconds after the cooldown in which the next swing continues the combo
 
 /** Any weapon, of a hunter or an animal. */
-export const weaponDef = (id) => WEAPONS[id] ?? ANIMAL_WEAPONS[id];
+export const weaponDef = (id) => WEAPONS[id] ?? ANIMAL_WEAPONS[id] ?? HAZARDS[id];
 /** Slot (index in P.arms) that a new animal weapon goes to: a free one, else the wanted one, else the one with the cheapest weapon. */
 export function armSlotFor(arms, wanted = null) {
   if (arms.length < ANIMAL_LOADOUT.carried) return arms.length;

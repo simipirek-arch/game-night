@@ -25,15 +25,15 @@ export function putOut(g, a) {
   a.burn = null;
   g.emit({ t: 'burn', id: a.id, time: 0 });
 }
-/** Returns whether the net holds. */
-export function root(g, a, time) {
+/** Returns whether it holds. k = 'trap' for the jaws of a bear trap, else a net. */
+export function root(g, a, time, k = undefined) {
   if (a.seat != null || !isAlive(a) || isBurrowed(a) || g.now < (a.rootAgain ?? 0)) return false;
   const t = a.boss ? time * BOSS_ROOT : time;
   a.rootUntil = g.now + t * 1000;
   a.rootAgain = a.rootUntil + ROOT_AGAIN * 1000;
   a.moveHit = null; // stops a charge or a dive
   a.vel[0] = a.vel[2] = 0;
-  g.emit({ t: 'root', id: a.id, time: t, p: rv(centre(a)) });
+  g.emit({ t: 'root', id: a.id, time: t, p: rv(centre(a)), k });
   return true;
 }
 /** `slow` for a hunter; bots have no client that would obey the event. */

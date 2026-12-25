@@ -184,7 +184,7 @@ function route(m) {
 }
 
 /** While the tab is hidden only events with a lasting result are handled, so nothing piles up. */
-const LASTING = new Set(['spawn', 'push', 'boom', 'projend', 'stick', 'dmg', 'hold', 'bought', 'chat', 'msg', 'truckhit', 'specialend', 'howl', 'spot']);
+const LASTING = new Set(['spawn', 'push', 'boom', 'projend', 'stick', 'dmg', 'hold', 'bought', 'chat', 'msg', 'truckhit', 'specialend', 'howl', 'spot', 'gads', 'gad']);
 const isLasting = (e) => LASTING.has(e.t);
 
 function lobbyEvents(list) {

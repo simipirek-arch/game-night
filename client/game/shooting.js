@@ -1,6 +1,6 @@
 // Turns trigger pulls into rays: what was hit, tracers, impacts and the message for the server.
 import { Vector3 } from 'three';
-import { ANIMALS, F, UPGRADES } from '../../shared/defs.js';
+import { ANIMALS, F, MOUNTED, UPGRADES } from '../../shared/defs.js';
 import { rayActor } from '../../shared/world.js';
 import { rayTruck } from './truck.js';
 import { spreadDir } from './weapons.js';
@@ -14,7 +14,7 @@ const NO_SHELL = new Set(['revolver', 'double', 'ducknade', 'railgun', 'crossbow
 const LATE_SHELL = { pump: 0.32, hunting: 0.42, awp: 0.42 }; // seconds until the action is worked
 const TRACERS = 5; // per shot; pellets beyond this only leave impacts
 
-export function createShooting({ world, actors, vehicle, fx, audio, viewModel, net, camera, isFoe = (a) => a.kind === 'hunter' }) {
+export function createShooting({ world, actors, vehicle, fx, audio, viewModel, net, camera, things = null, isFoe = (a) => a.kind === 'hunter' }) {
   const end = [0, 0, 0], from = [0, 0, 0], muzzle = new Vector3();
   const near = [], port = [0, 0, 0], velocity = [0, 0, 0], sfx = createSfx(audio);
   let carrier = [0, 0, 0]; // velocity of the shooter
@@ -24,6 +24,8 @@ export function createShooting({ world, actors, vehicle, fx, audio, viewModel, n
     const hit = world.raycast(o, d, range);
     const dist = hit ? hit.dist : range;
     const truck = skipTruck || vehicle.flipped ? Infinity : rayTruck(vehicle.view, o, d, dist);
+    const thing = things?.ray(o, d, Math.min(dist, truck)); // a barrel, a crate or a trap
+    if (thing) return { dist: thing.dist, hit: null, truck: false, thing: thing.x };
     return { dist: Math.min(dist, truck), hit: truck < dist ? null : hit, truck: truck < dist };
   }
 
@@ -52,6 +54,7 @@ export function createShooting({ world, actors, vehicle, fx, audio, viewModel, n
       const at = { pos: [end[0], end[1], end[2]], vol: 0.5 };
       if (bounced) sfx('ricochet', at); else if (kind === 'metal') sfx('hit_metal', at); else if (kind === 'water') sfx('splash', at);
     } else if (wall.truck) metal(d);
+    else if (wall.thing) { from[0] = -d[0]; from[1] = -d[1]; from[2] = -d[2]; fx.impact(end, from, wall.thing.type === 'crate' ? 'wood' : 'metal'); }
   }
   /** Sparks on something that moves, so there is no mark. Point in end. */
   function metal(d) { from[0] = -d[0]; from[1] = -d[1]; from[2] = -d[2]; fx.sparks(end, from, 9); }
@@ -109,14 +112,14 @@ export function createShooting({ world, actors, vehicle, fx, audio, viewModel, n
     hitscan(id, def, o, aim, spreadDeg, seated, onHit, level = 0) {
       const dirs = [], hits = new Map(), totals = new Map();
       let best = null;
-      viewModel.muzzle(muzzle);
+      if (def === MOUNTED) vehicle.gunMuzzle(muzzle); else viewModel.muzzle(muzzle);
       from[0] = muzzle.x; from[1] = muzzle.y; from[2] = muzzle.z;
       const start = [from[0], from[1], from[2]];
       for (let i = 0; i < def.pellets; i++) {
         const d = spreadDir(aim, spreadDeg);
         dirs.push(roundVec(d, 4));
         const wall = wallDistance(o, d, seated, def.range);
-        const found = def.type === 'ranged' ? actorsAlong(o, d, wall.dist).filter((h) => isFoe(h.a)) : actorsAlong(o, d, wall.dist); // guns of animals
+        const found = def.type === 'ranged' ? actorsAlong(o, d, wall.dist).filter((h) => isFoe(h.a)) : seated ? actorsAlong(o, d, wall.dist).filter((h) => h.a.seat == null) : actorsAlong(o, d, wall.dist); // guns of animals; riders do not hit each other
         let stop = wall.dist, blocked = false;
         for (const h of found) {
           const key = `${h.a.id}:${h.part}`;
@@ -137,6 +140,7 @@ export function createShooting({ world, actors, vehicle, fx, audio, viewModel, n
         if (!blocked) {
           if (!def.flame) impact(o, d, wall);
           if (wall.truck) { const e = hits.get('truck') ?? { id: 'truck', part: 'body', n: 0 }; e.n++; hits.set('truck', e); }
+          if (wall.thing) { const id = `g${wall.thing.i}`, e = hits.get(id) ?? { id, part: 'body', n: 0 }; e.n++; hits.set(id, e); }
         }
         if (i < TRACERS) for (let j = 0; j < 3; j++) end[j] = o[j] + d[j] * stop;
         if (def.flame) jet(start, end); else if (i < TRACERS) fx.tracer(start, end, def.beam);
@@ -160,7 +164,7 @@ export function createShooting({ world, actors, vehicle, fx, audio, viewModel, n
       for (let j = 0; j < 3; j++) from[j] = e.o[j];
       if (a?.visible) {
         const d = e.d[0];
-        if (a.model.muzzle) { a.model.muzzle(muzzle); from[0] = muzzle.x; from[1] = muzzle.y; from[2] = muzzle.z; } else {
+        if (def === MOUNTED) { vehicle.gunMuzzle(muzzle); from[0] = muzzle.x; from[1] = muzzle.y; from[2] = muzzle.z; } else if (a.model.muzzle) { a.model.muzzle(muzzle); from[0] = muzzle.x; from[1] = muzzle.y; from[2] = muzzle.z; } else {
           actors.eye(a, from);
           for (let j = 0; j < 3; j++) from[j] += d[j] * 0.8;
           from[1] -= 0.18;
@@ -169,7 +173,7 @@ export function createShooting({ world, actors, vehicle, fx, audio, viewModel, n
       const start = [from[0], from[1], from[2]];
       for (let i = 0; i < e.d.length; i++) {
         const d = e.d[i], wall = wallDistance(e.o, d, a?.seat != null, def.range);
-        const found = actorsAlong(e.o, d, wall.dist).find((h) => h.a.id !== e.id);
+        const found = actorsAlong(e.o, d, wall.dist).find((h) => h.a.id !== e.id && (a?.seat == null || h.a.seat == null));
         const dist = found && !def.pierce ? found.dist : wall.dist;
         if (dist === wall.dist && !def.flame) impact(e.o, d, wall);
         for (let j = 0; j < 3; j++) end[j] = e.o[j] + d[j] * dist;

@@ -6,14 +6,14 @@
 //   actor:   id, u8 mask, then the fields in the mask: x z (i16 cm), y (i16 cm), yaw (i16), pitch (i8), flags (u16), w (u8), hp (u16)
 //   truck:   x y z (i16 cm), yaw pitch roll (i16), steer (i8), speed (i16 cm/s)
 //   carcass: id, x y z (i16 cm), ry (i16)
-//   shot:    id, w (u8, index in WEAPON_IDS followed by ANIMAL_WEAPON_IDS), o (3 x i16 cm), u8 n + n directions (yaw, pitch as i16)
+//   shot:    id, w (u8, index in WEAPON_IDS followed by ANIMAL_WEAPON_IDS and 'mounted'), o (3 x i16 cm), u8 n + n directions (yaw, pitch as i16)
 //   ids are one byte below 128, else two.
 // Round state `R` is JSON: whole, or `r` with only the fields that changed.
 
-import { ANIMAL_WEAPON_IDS, NET_HZ, WEAPON_IDS } from './defs.js';
+import { ANIMAL_WEAPON_IDS, MOUNTED, NET_HZ, WEAPON_IDS } from './defs.js';
 
 const VERSION = 2;
-const SHOT_IDS = [...WEAPON_IDS, ...ANIMAL_WEAPON_IDS];
+const SHOT_IDS = [...WEAPON_IDS, ...ANIMAL_WEAPON_IDS, MOUNTED.id];
 const KEY = 1, TRUCK = 2, WILD = 4;                                  // bits of the header
 const XZ = 1, Y = 2, YAW = 4, PITCH = 8, FLAGS = 16, W = 32, HP = 64; // bits of the actor mask
 const ALL = 127;

@@ -1,10 +1,11 @@
 // The truck: seats, damage, flipping, running over. The owner's client simulates the driving;
 // without an owner the server lets it roll to a stop.
-import { TRUCK, UPGRADES } from '../shared/defs.js';
+import { TRUCK, UPGRADES, freshTruckUp } from '../shared/defs.js';
 import { num, vec, r2, rv } from './protocol.js';
 import { dist, inPlay, isBurrowed, isHunter, specOf } from './actors.js';
 import { ejectFromBed, dropCarried, stowCarried } from './carcasses.js';
 import { damage, push } from './combat.js';
+import { ramGadgets } from './gadgets.js';
 
 const OWNER_TIMEOUT = 1000; // ms without `tr` before the server takes over
 const RUNOVER_COOLDOWN = 700;
@@ -12,10 +13,11 @@ const STALE_REPEATS = 3;    // identical positions in a row: the driver's tab sl
 const STUCK_TIME = 3000;    // ms without moving before the truck may be pulled out
 const LOST_TIME = 4000;     // ms inside a wall or under the ground before the server pulls it out by itself
 const HANDOVER = 500;       // ms without an owner after a teleport, so that the driver's client takes the new position
+const NITRO_EARLY = 400;    // ms a use may come before it is recharged: packets travel unevenly
 const ROADS = new Set(['asphalt', 'dirt']);
 
 export function createTruck(map, world) {
-  const t = { up: { engine: 0, armor: 0, rails: 0 }, seats: [null, null, null, null] };
+  const t = { up: freshTruckUp(), seats: [null, null, null, null] };
   resetTruck(t, map, world);
   return t;
 }
@@ -24,7 +26,7 @@ export function resetTruck(t, map, world) {
   const { x, z, yaw } = map.truck;
   Object.assign(t, {
     pos: [x, world.groundAt(x, z), z], vel: [0, 0, 0], yaw, pitch: 0, roll: 0, steer: 0,
-    owner: null, ownerAt: 0, holdUntil: 0, repeats: 0, anchor: null, movedAt: 0, flipped: false, maxHp: maxHp(t), hp: maxHp(t), hitAt: new Map(),
+    owner: null, ownerAt: 0, holdUntil: 0, repeats: 0, anchor: null, movedAt: 0, nitroReady: 0, flipped: false, maxHp: maxHp(t), hp: maxHp(t), hitAt: new Map(),
   });
   t.seats.fill(null);
   updateMatrix(t);
@@ -96,6 +98,16 @@ export function onTruckState(g, p, m) {
   const bump = Math.abs(num(m.b, -100, 100)) || 0;
   if (bump > TRUCK.bumpEject && !t.up.rails) ejectFromBed(g, 1 + Math.floor((bump - TRUCK.bumpEject) / 4), bump);
 }
+
+/** `nitro` message: the driver's client does the driving, the others are told to draw the flames. */
+export function onNitro(g, p) {
+  const t = g.truck, { time, recharge } = UPGRADES.nitro;
+  if (!t.up.nitro || p.seat !== 0 || t.flipped || g.match.phase !== 'live' || g.now < t.nitroReady - NITRO_EARLY) return;
+  t.nitroReady = g.now + (time + recharge) * 1000;
+  g.emit({ t: 'nitro', by: p.id });
+}
+/** Factor of the damage from a charging animal: spikes on the bumper keep half of it away. */
+export const ramGuard = (t) => (t.up.spikes ? 1 - UPGRADES.spikes.guard : 1);
 
 /** In prep people may take their seats, but nobody drives off. */
 const mayDrive = (g) => (g.match.phase !== 'prep' || g.mode.rules.busyBreak === true) && g.now >= g.truck.holdUntil;
@@ -263,7 +275,8 @@ function coast(g, t, dt) {
 function runOver(g, t) {
   const speed = Math.hypot(t.vel[0], t.vel[2]);
   if (speed <= TRUCK.runoverSpeed || t.flipped || g.match.phase !== 'live') return;
-  const driver = g.players.get(t.seats[0] ?? t.owner) ?? null;
+  const driver = g.players.get(t.seats[0] ?? t.owner) ?? null, sharp = 1 + UPGRADES.spikes.step * t.up.spikes;
+  ramGadgets(g, driver);
   g.eachActor((a) => {
     if (!inPlay(a) || a.seat != null || isBurrowed(a) || g.now - (a.exitAt ?? -1e9) < 1200) return;
     const l = toLocal(t, a.pos), r = specOf(a).radius;
@@ -273,7 +286,7 @@ function runOver(g, t) {
     t.hitAt.set(a.id, g.now);
     g.emit({ t: 'runover', id: a.id, by: driver?.id ?? null });
     push(g, a, [t.vel[0] * 0.9, 5, t.vel[2] * 0.9]);
-    damage(g, a, (speed - TRUCK.runoverSpeed) * TRUCK.runoverDmg, { by: driver, w: 'truck' });
+    damage(g, a, (speed - TRUCK.runoverSpeed) * TRUCK.runoverDmg * sharp, { by: driver, w: 'truck' });
   });
 }
 

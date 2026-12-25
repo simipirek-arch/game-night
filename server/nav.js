@@ -1,5 +1,7 @@
 // Walking routes for wildlife and bots: A* over a coarse grid of the map. What a cell is like is found out when somebody
 // first asks for it, so building the grid costs nothing. All rooms on a map share its grid.
+import { GADGETS } from '../shared/defs.js';
+
 const CELL = 2, RADIUS = 0.55, HEAD = 1.7, STEP = 0.55;
 const SLOPE = 2.2;          // metres of height between two cells of open terrain
 const MAX_OPEN = 1500;      // cells looked at per search; after that the way leads as near as it got
@@ -18,6 +20,7 @@ function createNav(world, body) {
   const kind = new Uint8Array(n * n), ys = new Float32Array(n * n), natural = new Uint8Array(n * n);
   const edges = [new Uint8Array(n * n), new Uint8Array(n * n)]; // to the next cell in x and in z: 0 unknown, 1 open, 2 closed
   const cost = new Float32Array(n * n), parent = new Int32Array(n * n), seen = new Uint32Array(n * n), closed = new Uint32Array(n * n);
+  const things = (map.gadgets ?? []).filter((x) => GADGETS[x.type].solid || x.type === 'trap').map((x) => [x.p[0], x.p[2], body.radius + GADGETS[x.type].r + 0.15]); // walked around
   const heap = [], keys = [];
   let run = 0;
   const at = (v) => (v + 0.5) * CELL - half;
@@ -27,7 +30,7 @@ function createNav(world, body) {
     if (kind[k]) return kind[k];
     const x = at(k / n | 0), z = at(k % n), h = map.heightAt(x, z), y = world.groundAt(x, z, h + body.step + 0.05);
     ys[k] = y; natural[k] = y - h < 0.02 ? 1 : 0;
-    const solid = world.collideCircle(x, z, body.radius, y + STEP + 0.02, y + body.head)[2];
+    const solid = things.some(([a, b, r]) => (a - x) ** 2 + (b - z) ** 2 < r * r) || world.collideCircle(x, z, body.radius, y + STEP + 0.02, y + body.head)[2];
     return kind[k] = solid ? SOLID : map.waterLevel !== null && y < map.waterLevel - 0.5 ? WET : FREE;
   }
   /** Between a and the next cell in direction axis (0 = x, 1 = z). */

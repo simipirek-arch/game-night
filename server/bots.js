@@ -2,10 +2,11 @@
 // sends the same messages as a client would (`shoot`, `atk`, `act`, `hold`, `buy`...), so the rules are checked in one place.
 // Hunters stay together, shoot with human-like delay and error, lift each other up and carry the bag to the shop.
 // Animals lie in wait around a hunter, attack together, rob the truck and run when they are weak.
-import { ANIMALS, ANIMAL_WEAPONS, ANIMAL_WEAPON_IDS, BOT, F, HUNTER, LOADOUT, MODES, TRUCK, UPGRADES, WEAPONS, WEAPON_IDS, isExplosive, priceOf } from '../shared/defs.js';
+import { ANIMALS, ANIMAL_WEAPONS, ANIMAL_WEAPON_IDS, BOT, F, GADGETS, HUNTER, LOADOUT, MODES, TRUCK, UPGRADES, WEAPONS, WEAPON_IDS, isExplosive, priceOf } from '../shared/defs.js';
 import { rayActor } from '../shared/world.js';
 import { centre, dist, dist2d, eyeOf, isAlive, isBurrowed, isFoe, isHunter, specOf } from './actors.js';
 import { isRooted } from './effects.js';
+import { READY, barrelBeside } from './gadgets.js';
 import { nextPoint, routeTo, stopWay, unwedge } from './nav.js';
 import { closestOnTruck, rayTruck } from './truck.js';
 import { actDriver, fetchTruck, thinkDriver } from './botDriver.js';
@@ -201,6 +202,7 @@ function thinkHunter(g, p, b) {
     b.target = seen; b.seenAt = g.now; b.seenPos = [...seen.pos];
   } else if (!isAlive(b.target ?? p) || g.now - b.seenAt > FORGET) b.target = null;
   b.visible = !!seen;
+  b.barrel = seen && lvl.barrels && (!seen.wild || seen.boss || seen.species === 'bear') ? barrelBeside(g, seen.pos, p) : null; // an explosion instead of ten bullets
   if (b.target) b.gun = g.now < b.reloadUntil ? b.gun : chooseGun(g, p, dist(b.target.pos, p.pos), b.target); else b.gun ??= chooseGun(g, p, 20, null);
   p.w = Math.max(0, WEAPON_IDS.indexOf(b.gun));
 
@@ -332,6 +334,12 @@ function fire(g, p, b, t, w, o, d, lvl) {
     return;
   }
   b.mag[id]--;
+  if (b.barrel?.state === READY && w.kind === 'hitscan' && !w.flame && g.random() < 0.6 && !mateNear(g, p, b.barrel.p)) {
+    const at = b.barrel, v = [at.p[0] - o[0], at.p[1] + 0.5 - o[1], at.p[2] - o[2]], l = Math.hypot(...v), dir = v.map((x) => x / l);
+    g.message(p, { t: 'shoot', w: id, o, d: [dir], hits: g.random() < lvl.barrels ? [{ id: `g${at.i}`, part: 'body', n: 1 }] : [] });
+    b.nextShot = g.now + 60000 / w.rpm + lvl.gap * 900;
+    return;
+  }
   const cone = (w.spread * 0.4 + w.aimSpread * 0.6) * (1 - UPGRADES.acc.step * p.up.acc) * DEG, dirs = [], hits = {};
   for (let i = 0; i < w.pellets; i++) {
     const a = g.random() * TAU, r = Math.sqrt(g.random()) * cone, q = wrapDir(p.yaw + Math.cos(a) * r, p.pitch + Math.sin(a) * r);
@@ -344,6 +352,12 @@ function fire(g, p, b, t, w, o, d, lvl) {
   b.burst = b.burst > 0 ? b.burst - 1 : 4 + Math.floor(g.random() * 6);
   const pause = w.auto && !w.flame && b.burst === 0 && d > 10 ? 280 + g.random() * 300 : 0, own = w.auto ? 0 : lvl.gap * (600 + g.random() * 900);
   b.nextShot = g.now + (w.burst ? 60000 / w.rpm * (b.burst % 3 ? 1 : 4) : 60000 / w.rpm) + pause + own;
+}
+
+/** Is a friend, or the truck with one, too close to a barrel? */
+function mateNear(g, p, pos) {
+  for (const q of g.players.values()) if (q !== p && isHunter(q) && !isFoe(g, p, q) && isAlive(q) && dist(q.pos, pos) < GADGETS.barrel.radius + 0.5) return true;
+  return false;
 }
 
 // --- animals ---

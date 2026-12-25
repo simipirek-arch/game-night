@@ -67,7 +67,7 @@ Clients never parse messages themselves: `createDecoder()` in `shared/snapshot.j
 - `welcome {id, token, room, now}`; `err {m}` (Czech text, fatal ones have `fatal:true`); `pong {c, now}`
 - `lobby {room, host, settings, state:'lobby'|'game', players:[{id,name,team,online}]}` on change
 - `game {match, map, mode, settings}` start; client builds the world. `match` differs for every match of a room: a client that comes back to another one than it left builds its game anew
-- `R {phase:'prep'|'live'|'roundEnd'|'halftime'|'matchEnd', half:1|2, round, endsAt(server ms), hunters:'A'|'B', score:{A,B}, reason?, winner?, players:[P], truck:{hp,maxHp,flipped,seats:[id|null x4],owner,up:{engine,armor,rails}}}` on change, at most 10 Hz. Sent whole to a new client, after a rejoin and when the phase, the round or the list of players changes; else as `r {changed fields, truck?:{changed}, players?:[{id, changed}]}`, which the decoder merges, so the game only ever sees a whole `R`
+- `R {phase:'prep'|'live'|'roundEnd'|'halftime'|'matchEnd', half:1|2, round, endsAt(server ms), hunters:'A'|'B', score:{A,B}, reason?, winner?, players:[P], truck:{hp,maxHp,flipped,seats:[id|null x4],owner,up:{engine,armor,rails,gun,nitro,spikes}}}` on change, at most 10 Hz. Sent whole to a new client, after a rejoin and when the phase, the round or the list of players changes; else as `r {changed fields, truck?:{changed}, players?:[{id, changed}]}`, which the decoder merges, so the game only ever sees a whole `R`
   `P = {id,name,team,role:'hunter'|'animal',species,st:'alive'|'down'|'dead'|'spectate',lives,money,guns:[ids],slots:[id|null x6],up:{dmg,acc,reload,vest},hp,maxHp,kills,deaths,pts,sold,carry:carcassId|null,seat:index|null,downUntil,respawnAt,ping}`
 - `S {ts, a:[[id,x,y,z,yaw,pitch,flags,w,hp]...], wild, gone:[id...], tr:[x,y,z,yaw,pitch,roll,steer,speed], c:[[id,x,y,z,ry]...], shots:[shot...]}` 30 Hz, binary (layout at the top of `shared/snapshot.js`). `a` contains players in play (numeric ids 1..8) and wildlife (ids >= 100; w = species index). `c` = carcasses that moved since the last snapshot; positions are world positions, also for bed carcasses only when loose; carried and bed carcasses are drawn by the client from `C`.
   - Encoded once per tick for everybody as a delta: an actor or a truck missing in the bytes has not changed, and the decoder fills it in again. Actors who left the map are listed in `gone` and disappear at once.
@@ -91,6 +91,18 @@ Allowed in prep (without effect on hunters) and live. The server keeps the coold
 
 ## Loadout
 `LOADOUT`: slots 0-3 guns (the starting pistol takes one), 4-5 explosives. `P.slots` is the truth, `P.guns` the same without gaps. A purchase goes to `slot` when that is free, else to the first free slot of the kind; when the kind is full it replaces `slot`, by default the gun in hand, else the cheapest. The price is reduced by `refundOf(old)` = 50 %; it can be negative. Selling returns the same, the last gun stays. Helpers shared by both sides: `slotFor`, `slotRange`, `canSell`, `refundOf`.
+
+## Things on the maps and the equipment of the truck
+Data: `GADGETS`, `MOUNTED`, `HORN` and the new `UPGRADES` (`gun`, `nitro`, `spikes`) in shared/defs.js. Places: `shared/maps/gadgets.js`; `buildMap` adds `map.gadgets = [{i, type, p, yaw, to?}]`
+and the colliders of what never moves (posts, stands, feeders). Barrels and crates come and go, so they are not in the world: `client/game/gadgets.js` keeps people out of them and tests bullets, bots walk around their cells (`nav.js`).
+The places are plain data found by a seeded search over ground, colliders, roads and spawns; after a change of a map `test/gadgets.test.js` tells which ones no longer fit.
+- State per thing: 0 ready, 1 burning (barrel), 2 used. `gads {s:'0020...'}` one digit per thing in the order of `map.gadgets`, sent at the start of a round or break and to whoever joins; `gad {i, s, by?, id?}` on a change. Nothing else is sent.
+- Client -> server: `shoot.hits` may have `id:'g<i>'`; `act {a:'use', id:i}` eats; melee, kicks, bites and explosions are resolved by the server alone. `loot {id, k:'money'|'ammo'|'heal'|'haste', n}` tells what somebody got (`ammo` comes with an `ammo` event).
+- A trap uses `root` with `k:'trap'`. Damage causes: `barrel` (credited to who lit it), `trap` (nobody), `mounted`.
+- Ziplines and the jumps of people and of the truck are movement: they run on the client and the server learns nothing of them. Wildlife and bots are thrown by the server.
+- Truck: `nitro` (driver) -> event `nitro {by}`, the cooldown is kept in `truck.nitroReady`; the driving itself is `stepTruck(..., {nitro})`. The gun is `shoot {w:'mounted'}` from seat `MOUNTED.seat`; heat is counted by the client only.
+  `client/game/truckGear.js` has both and their overlay (its own element, not part of the HUD). `createTruck()` has optional `aimGun(yaw, pitch)`, `gunShot()` and `gunMuzzle(out)`.
+- `quack` from the wheel during the hunt calls `Game.honk`: ducks and rabbits within `HORN.radius` flee.
 
 ## Client modules
 `client/main.js` (owned by the game-core agent) wires everything. Interfaces:
