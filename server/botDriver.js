@@ -33,13 +33,17 @@ function game(g, p) {
 function errand(g, p) {
   const n = load(g), prey = game(g, p), late = n > 0 && g.match.endsAt - g.now < 35000;
   if (n && dist2d(g.truck.pos, shopPos(g)) > g.map.shop.r - 2 && (n >= FULL || late || !prey || prey.d > FAR)) return { to: shopPos(g), stop: g.map.shop.r - 4, sell: true };
+  if (g.zone && prey?.d > NEAR) { // the hunt has moved on: there first
+    const out = Math.hypot(g.truck.pos[0] - g.zone.x, g.truck.pos[2] - g.zone.z) - g.zone.r;
+    if (out > 25) return { to: [g.zone.x, 0, g.zone.z], stop: g.zone.r * 0.7, sell: false };
+  }
   return prey && prey.d > NEAR ? { to: prey.a.pos, stop: NEAR, sell: false } : null;
 }
 
 /** A hunter on foot who has nothing better to do: may he take the wheel? Then he walks to the truck and gets in. */
 export function fetchTruck(g, p, b) {
   const t = g.truck, d = dist2d(t.pos, p.pos);
-  if (t.flipped || t.seats[0] !== null || g.now < t.holdUntil || g.now < (b.noDrive ?? 0) || d > FETCH || speedOf(t) > 2) return false;
+  if (t.flipped || t.seats[0] !== null || g.now < t.holdUntil || g.now < (b.noDrive ?? 0) || d > (g.zone && Math.hypot(p.pos[0] - g.zone.x, p.pos[2] - g.zone.z) > g.zone.r + 25 ? FETCH * 2.5 : FETCH) || speedOf(t) > 2) return false;
   if (p.carry !== null ? d > dist2d(p.pos, shopPos(g)) - 12 : !errand(g, p) || (game(g, p)?.d ?? 0) < FAR && load(g) < FULL) return false;
   for (const q of g.players.values()) {
     if (q === p || !isHunter(q) || isFoe(g, p, q) || !isAlive(q)) continue;
