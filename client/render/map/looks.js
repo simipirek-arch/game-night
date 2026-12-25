@@ -1,15 +1,15 @@
 // How the weather and the light of each map look. Everything that depends on a map id in the map renderer is here.
 const LOOKS = {
   city: {
-    snow: true, hemi: [0xb4ccf0, 0x7e889e], fill: 0.26, env: 0.56, air: 'snow', backdrop: 'town', skirt: 0xdce4ef, birds: 0x242832, chimneys: true,
+    snow: true, hemi: [0xb4ccf0, 0x7e889e], fill: 0.32, env: 0.66, air: 'snow', backdrop: 'town', skirt: 0xdce4ef, birds: 0x242832, chimneys: true,
     fog: { baseY: -0.5, falloff: 0.045, heightStr: 0.34, sunStr: 0.55, thickColor: 0xcbd5e1, thickNear: 2.5, thickFar: 50 },
   },
   jungle: {
-    snow: false, hemi: [0xe2f0cf, 0x6f7348], fill: 0.3, env: 0.8, air: 'fireflies', backdrop: 'jungle', birds: 0x2c3624, rock: [0.13, 0.195, 0.07, 0.23, 0.31, 0.11],
+    snow: false, hemi: [0xe2f0cf, 0x6f7348], fill: 0.36, env: 0.95, air: 'fireflies', backdrop: 'jungle', birds: 0x2c3624, rock: [0.13, 0.195, 0.07, 0.23, 0.31, 0.11],
     fog: { baseY: -0.8, falloff: 0.075, heightStr: 0.48, sunStr: 0.48, thickColor: 0xb7c6a5, thickNear: 2, thickFar: 50 },
   },
   mountains: {
-    snow: true, hemi: [0xbcd6fa, 0x8a97ad], fill: 0.24, env: 0.52, air: 'snow', birds: 0x20242e, chimneys: true, rock: [0.72, 0.78, 0.88, 0.86, 0.91, 0.98],
+    snow: true, hemi: [0xbcd6fa, 0x8a97ad], fill: 0.36, env: 0.72, air: 'snow', birds: 0x20242e, chimneys: true, rock: [0.72, 0.78, 0.88, 0.86, 0.91, 0.98],
     fog: { baseY: -0.5, falloff: 0.06, heightStr: 0.2, sunStr: 0.35, thickColor: 0xd3dfeb, thickNear: 2.5, thickFar: 50 },
   },
   dogpark: {

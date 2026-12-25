@@ -10,6 +10,7 @@ import { createFoliage } from './map/foliage.js';
 import { createMapPlants } from './map/plants-maps.js';
 import { createGround, createWater } from './map/ground.js';
 import { lookOf } from './map/looks.js';
+import { photoGround, photoWalls } from './map/photos.js';
 import { createAir, createBackdrop, createBirds, createLampHalos, createSky, createSmoke, createSun, generateSkyEnv } from './map/sky.js';
 import { createHeightFog, patchHeightFog } from './map/fog.js';
 
@@ -212,8 +213,14 @@ export function createMapView(map, scene, { quality = 'high', renderer = null, g
     if (requestedQuality === 'auto') applyQuality(q);
   });
 
+  let gone = false;
+  const left = () => gone, late = (e) => { if (!gone) console.warn('photos:', e.message); };
+  const ready = Promise.all([photoWalls(mats, left).catch(late), photoGround(ground.details, ground.kind, left).catch(late)]);
+
   const view = {
     env: envTexture,
+    /** Resolves when the photographed surfaces are in place; the map can be shown before that. */
+    ready,
     get event() { return heightFog.event; },
     setEvent(ev) {
       heightFog.setEvent(ev === 'fog' ? 'fog' : null);
@@ -229,6 +236,7 @@ export function createMapView(map, scene, { quality = 'high', renderer = null, g
       applyQuality(resolveQuality(q));
     },
     dispose() {
+      gone = true;
       unsubQuality?.();
       scene.remove(root);
       parts.forEach((p) => p.dispose());

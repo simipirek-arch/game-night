@@ -186,25 +186,31 @@ const PBR_DRAW = {
       }
     }
   },
-  // Solid stone without layers: soft lumps, chips and thin cracks in every direction
+  // Broken stone: tilted facets in three sizes (the nearest random point owns a flat, slanted piece), so it looks chiselled
   boulder(g, h, ro, S, r) {
-    g.fillStyle = 'rgb(168,166,160)'; g.fillRect(0, 0, S, S);
-    h.fillStyle = grey(128); h.fillRect(0, 0, S, S);
     ro.fillStyle = grey(225); ro.fillRect(0, 0, S, S);
-    const wrap = (f) => { for (const dx of [0, -S, S]) for (const dy of [0, -S, S]) f(dx, dy); };
-    for (let i = 0; i < 90; i++) {
-      const x = r() * S, y = r() * S, q = 9 + r() * 34, v = 105 + r() * 115, n = 5 + Math.floor(r() * 3), a = r() * 6, R = Array.from({ length: n }, () => q * (0.6 + r() * 0.5));
-      g.fillStyle = grey(v, 0.2); h.fillStyle = grey(60 + r() * 150, 0.3);
-      wrap((dx, dy) => { for (const c of [g, h]) { c.beginPath(); R.forEach((d, k) => { const t = a + (k / n) * 6.283; c.lineTo(x + dx + Math.cos(t) * d, y + dy + Math.sin(t) * d); }); c.fill(); } });
+    const octaves = [[4, 1], [9, 0.5], [21, 0.24]].map(([n, amp]) => ({ n, amp, p: Array.from({ length: n * n }, () => [r(), r(), r() - 0.5, (r() - 0.5) * 1.5, (r() - 0.5) * 1.5]) }));
+    const gi = g.createImageData(S, S), hi = h.createImageData(S, S);
+    for (let y = 0, i = 0; y < S; y++) for (let x = 0; x < S; x++, i += 4) {
+      let v = 0, tone = 0;
+      // the borders between the pieces waver a little; whole waves keep the tile seamless
+      const wx = x / S + 0.012 * Math.sin((y / S) * 25.13) + 0.006 * Math.sin((y / S) * 69.1), wy = y / S + 0.012 * Math.sin((x / S) * 25.13 + 2) + 0.006 * Math.sin((x / S) * 62.8);
+      for (const { n, amp, p } of octaves) {
+        const u = wx * n, w = wy * n, cx = Math.floor(u), cy = Math.floor(w);
+        let best = 9, q = null, bx = 0, by = 0;
+        for (let j = -1; j <= 1; j++) for (let k = -1; k <= 1; k++) {
+          const c = p[((cy + j + n) % n) * n + ((cx + k + n) % n)], dx = u - cx - k - c[0], dy = w - cy - j - c[1], d = dx * dx + dy * dy;
+          if (d < best) { best = d; q = c; bx = dx; by = dy; }
+        }
+        v += amp * (q[2] + q[3] * bx + q[4] * by); tone += amp * q[2];
+      }
+      const c = 164 + tone * 46 + v * 26, e = 128 + v * 78;
+      gi.data[i] = c + 2; gi.data[i + 1] = c; gi.data[i + 2] = c - 5; gi.data[i + 3] = 255;
+      hi.data[i] = hi.data[i + 1] = hi.data[i + 2] = e; hi.data[i + 3] = 255;
     }
-    for (let i = 0; i < 15; i++) {
-      let x = r() * S, y = r() * S, a = r() * 6.283; const pts = [[x, y]];
-      for (let k = 0; k < 7; k++) { a += (r() - 0.5) * 1.1; x += Math.cos(a) * 14; y += Math.sin(a) * 14; pts.push([x, y]); }
-      g.strokeStyle = 'rgba(48,46,42,.42)'; h.strokeStyle = grey(16, 0.75); g.lineWidth = 0.8 + r(); h.lineWidth = 1.6 + r();
-      wrap((dx, dy) => { for (const c of [g, h]) { c.beginPath(); for (const [px, py] of pts) c.lineTo(px + dx, py + dy); c.stroke(); } });
-    }
-    speckle(g, 2600, S, r, { lo: 60, hi: 228, a: 0.2, min: 1, max: 2.6 });
-    speckle(h, 3000, S, r, { lo: 40, hi: 235, a: 0.26, min: 1, max: 3.4 });
+    g.putImageData(gi, 0, 0); h.putImageData(hi, 0, 0);
+    speckle(g, 2600, S, r, { lo: 60, hi: 228, a: 0.16, min: 1, max: 2.4 });
+    speckle(h, 2400, S, r, { lo: 60, hi: 215, a: 0.16, min: 1, max: 2.6 });
   },
   moss(g, h, ro, S, r) {
     // Weathered dark limestone base with uneven crevices
@@ -691,7 +697,7 @@ export function createMaterials(maxAniso, used = null, look = {}) {
 export function createGroundDetailMaps(maxAniso, kind) {
   const S = 256;
   const r = rng(404);
-  const pack = (drawFn, strength) => {
+  const pack = (drawFn, strength, tile = 0.45) => {
     const [ac, ag] = canvas(S, S, true);
     const [hc, hg] = canvas(S, S, true);
     const [rc, rg] = canvas(S, S, true);
@@ -701,11 +707,10 @@ export function createGroundDetailMaps(maxAniso, kind) {
     const rDat = rg.getImageData(0, 0, S, S).data;
     const normal = heightDataToNormal(hDat, S, strength, maxAniso);
     const packed = new Uint8Array(S * S * 4);
+    // Colour relative to the average (128 = as painted) and the roughness, like the photos that come later
     for (let i = 0; i < S * S; i++) {
-      packed[i * 4] = aDat[i * 4];
-      packed[i * 4 + 1] = rDat[i * 4];
-      packed[i * 4 + 2] = hDat[i * 4];
-      packed[i * 4 + 3] = 255;
+      packed[i * 4] = packed[i * 4 + 1] = packed[i * 4 + 2] = 128 + (aDat[i * 4] - 128) * 0.52;
+      packed[i * 4 + 3] = rDat[i * 4];
     }
     const info = new THREE.DataTexture(packed, S, S, THREE.RGBAFormat);
     info.wrapS = info.wrapT = THREE.RepeatWrapping;
@@ -715,7 +720,7 @@ export function createGroundDetailMaps(maxAniso, kind) {
     info.magFilter = THREE.LinearFilter;
     info.anisotropy = maxAniso;
     info.needsUpdate = true;
-    return { normal, info };
+    return { normal, info, tile: { value: tile } };
   };
 
   // Sharp-jointed flat-topped cobblestones (clear joints nearby, no wavy rounded domes at grazing angles!)
@@ -738,7 +743,7 @@ export function createGroundDetailMaps(maxAniso, kind) {
     speckle(h, 900, N, rr, { lo: 165, hi: 225, a: 0.14, min: 1, max: 2 });
   }, 1.9);
 
-  const bundle = (a, b, c) => ({ a, b, c, dispose() { for (const k of [a, b, c]) { k.normal.dispose(); k.info.dispose(); } } });
+  const bundle = (a, b, c, d = a) => ({ a, b, c, d, dispose() { for (const k of new Set([a, b, c, d])) { k.normal.dispose(); k.info.dispose(); } } });
   const snowMap = () => pack((g, h, ro, N, rr) => {
       g.fillStyle = grey(134); g.fillRect(0, 0, N, N);
       h.fillStyle = grey(128); h.fillRect(0, 0, N, N);
@@ -809,7 +814,7 @@ export function createGroundDetailMaps(maxAniso, kind) {
     speckle(ro, 1200, N, rr, { lo: 145, hi: 245, a: 0.3, min: 2, max: 6 });
   }, 2.2);
 
-  return kind === 'snow' ? bundle(bankRock(), cobble, snowMap()) : bundle(soil(), cobble, bankRock());
+  return kind === 'snow' ? bundle(bankRock(), cobble, snowMap()) : bundle(soil(), cobble, bankRock(), soil());
 }
 
 /** Procedural Czech poster atlas (3x2 grid) for walls, hoardings and bus stops. */

@@ -17,7 +17,7 @@ const ORIGIN = [0, 0], LEAF_SOLID = [0.75, 0.25]; // the opaque white cell of th
 class Bucket { pos = []; nor = []; uv = []; col = []; }
 
 // Metres per texture repeat; 0 = one repeat per face.
-const SCALE = { plain: 4, plaster: 5, brick: 2, roof: 2.4, stone: 4, cliffRock: 5, wood: 2, metal: 1.6, concrete: 5, moss: 4, cloth: 2, logs: 2.4, fencePanel: 3, crate: 0 };
+export const SCALE = { plain: 4, plaster: 5, brick: 2, roof: 2.4, stone: 4, cliffRock: 5, wood: 2, metal: 1.6, concrete: 5, moss: 4, cloth: 2, logs: 2.4, fencePanel: 3, crate: 0 };
 const FIT = { house: [3, 12.8], panel: [3, 11.2], church: [4, 34] }; // bay width, height of the whole texture (4 bays wide)
 
 export class Mesher {

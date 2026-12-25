@@ -10,7 +10,8 @@ import { createMapView } from './render/mapView.js';
 import * as models from './render/models.js';
 import { createGame } from './game/game.js';
 import { createInput } from './game/input.js';
-import { addEnvLight, prefetchSky } from './game/envLight.js';
+import { addEnvLight } from './game/envLight.js';
+import { prefetchPhotos } from './render/map/photos.js';
 import { installMarket } from './game/market.js';
 import { installModes } from './game/modeUi.js';
 import { withSamples } from './game/sfx.js';
@@ -57,7 +58,7 @@ function getReady({ map: mapId, mode }) {
   clearTimeout(mapTimer);
   mapTimer = setTimeout(() => {
     if (chosen !== mapId || !Object.hasOwn(MAPS, mapId)) return;
-    prefetchSky(mapId);
+    prefetchPhotos();
     const map = buildMap(mapId);
     mapTimer = setTimeout(() => { ready = { id: mapId, map, world: createWorld(map) }; }, 50);
   }, 1500);
@@ -147,9 +148,9 @@ async function load(msg) {
     next = createGame({ map, world, scene, mapView, renderer, ui, audio, net, input, models, createFx, createMapView });
     await progress(0.75, 'Mažu zbraně…');
     if (stale()) { discard(); return; }
-    // The sky for reflections; a slow connection does not hold up the match, it arrives later.
+    // The sky for reflections and the photographed surfaces; a slow connection does not hold up the match, it arrives later.
     const sky = addEnvLight(renderer.gl, next.scene, mapView, msg.map).catch((e) => console.warn('sky:', e.message));
-    await Promise.race([sky, new Promise((resolve) => setTimeout(resolve, 2500))]);
+    await Promise.race([Promise.all([sky, mapView.ready]), new Promise((resolve) => setTimeout(resolve, 2500))]);
     if (stale()) { discard(); return; }
     // Compiles the shaders for this map's light and fog.
     await models.preload(renderer.gl, next.scene, next.camera, (pct) => ui.loading?.(0.75 + pct * 0.2, 'Mažu zbraně…'));

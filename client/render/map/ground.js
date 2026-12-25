@@ -262,12 +262,9 @@ export function createGround(map, { size, aniso, fogUniforms = null }) {
   mat.onBeforeCompile = (s) => {
     s.uniforms.uTypeMask = { value: typeMask };
     s.uniforms.uNoise = { value: noise };
-    s.uniforms.uNrmA = { value: details.a.normal };
-    s.uniforms.uInfA = { value: details.a.info };
-    s.uniforms.uNrmB = { value: details.b.normal };
-    s.uniforms.uInfB = { value: details.b.info };
-    s.uniforms.uNrmC = { value: details.c.normal };
-    s.uniforms.uInfC = { value: details.c.info };
+    for (const [k, layer] of [['A', details.a], ['B', details.b], ['C', details.c], ['D', details.d]]) {
+      s.uniforms[`uNrm${k}`] = { value: layer.normal }; s.uniforms[`uInf${k}`] = { value: layer.info }; s.uniforms[`uTile${k}`] = layer.tile;
+    }
     s.uniforms.uIsCity = { value: winter ? 1.0 : 0.0 };
     s.uniforms.uWet = { value: city ? 1.0 : 0.0 };
     s.uniforms.uWaterY = { value: waterY };
@@ -286,12 +283,8 @@ export function createGround(map, { size, aniso, fogUniforms = null }) {
         varying vec3 vTanX;
         uniform sampler2D uTypeMask;
         uniform sampler2D uNoise;
-        uniform sampler2D uNrmA;
-        uniform sampler2D uInfA;
-        uniform sampler2D uNrmB;
-        uniform sampler2D uInfB;
-        uniform sampler2D uNrmC;
-        uniform sampler2D uInfC;
+        uniform sampler2D uNrmA, uInfA, uNrmB, uInfB, uNrmC, uInfC, uNrmD, uInfD;
+        uniform float uTileA, uTileB, uTileC, uTileD;
         uniform float uIsCity, uWet;
         uniform float uWaterY;`)
       .replace('#include <map_fragment>', `#include <map_fragment>
@@ -301,28 +294,24 @@ export function createGround(map, { size, aniso, fogUniforms = null }) {
 
         // Dual-scale anti-tiled UVs for organic surfaces; single crisp scale for cobblestones (no moire waves!)
         float antiMix = texture2D(uNoise, vGPos.xz * 0.023).r;
-        vec2 uv1 = vGPos.xz * 0.42;
-        vec2 uv2 = vec2(vGPos.x * 0.16 - vGPos.z * 0.09, vGPos.x * 0.09 + vGPos.z * 0.16);
-        vec2 cobUv = vGPos.xz * 0.48;
-
-        vec3 infA = mix(texture2D(uInfA, uv1 * 1.15).rgb, texture2D(uInfA, uv2 * 1.2).rgb, antiMix * 0.45);
-        vec3 infB = texture2D(uInfB, cobUv).rgb;
-        vec3 infC = mix(texture2D(uInfC, uv1 * 0.65).rgb, texture2D(uInfC, uv2 * 0.7).rgb, antiMix * 0.5);
-
-        float microA = (infA.r - 0.5) * 0.52;
-        // Clearer dark cobblestone joints up close, fading gracefully at distance
+        vec2 uv1 = vGPos.xz;
+        vec2 uv2 = vec2(vGPos.x * 0.38 - vGPos.z * 0.21, vGPos.x * 0.21 + vGPos.z * 0.38);
+        vec2 cobUv = vGPos.xz * uTileB;
         vec3 gToCam = cameraPosition - vGPos;
         float gCamDist = length(gToCam);
-        float nearCob = 1.0 - smoothstep(10.0, 32.0, gCamDist);
-        float microB = (infB.r - 0.5) * mix(0.28, 0.66, nearCob);
-        float microC = (infC.r - 0.5) * (uIsCity > 0.5 ? 0.30 : 0.48);
-        float dn = texture2D(uNoise, vGPos.xz * 0.073).r * 0.55 + texture2D(uNoise, vGPos.zx * 0.018).r * 0.45;
 
-        // In jungle: B=grass uses soil/humus detail (infA), A=steep rock/bank uses natural rock detail (infC)
-        float albedoMod = uIsCity > 0.5
-          ? (1.0 + gMask.r * microA + gMask.g * microB + gMask.b * microC + gMask.a * microA * 0.7)
-          : (1.0 + gMask.r * microA + gMask.g * microB + gMask.b * microA * 0.55 + gMask.a * microC);
-        diffuseColor.rgb *= albedoMod * mix(0.84, 1.14, dn);
+        // rgb = colour relative to the painted one (0.5 = the same), a = roughness
+        vec4 infA = mix(texture2D(uInfA, uv1 * uTileA), texture2D(uInfA, uv2 * uTileA), antiMix * 0.5);
+        vec4 infB = texture2D(uInfB, cobUv);
+        vec4 infC = mix(texture2D(uInfC, uv1 * uTileC), texture2D(uInfC, uv2 * uTileC), antiMix * 0.5);
+        vec4 infD = mix(texture2D(uInfD, uv1 * uTileD), texture2D(uInfD, uv2 * uTileD), antiMix * 0.5);
+        float dn = texture2D(uNoise, vGPos.xz * 0.073).r * 0.55 + texture2D(uNoise, vGPos.zx * 0.018).r * 0.45;
+        // Winter: rock or asphalt, cobbles, snow, dirt. Else: soil, cobbles, grass, banks.
+        vec4 gInf = uIsCity > 0.5
+          ? infA * (gMask.r + gMask.a) + infB * gMask.g + infC * gMask.b
+          : infA * gMask.r + infB * gMask.g + infD * gMask.b + infC * gMask.a;
+        gInf = mix(vec4(0.5, 0.5, 0.5, 0.9), gInf, step(0.5, dot(gMask, vec4(1.0))));
+        diffuseColor.rgb *= gInf.rgb * 2.0 * mix(0.84, 1.14, dn);
 
         // City wet asphalt puddles
         float puddleN = texture2D(uNoise, vGPos.xz * 0.068).r * 0.6 + texture2D(uNoise, vGPos.zx * 0.14).r * 0.4;
@@ -333,19 +322,15 @@ export function createGround(map, { size, aniso, fogUniforms = null }) {
         float gWetBank = (1.0 - uIsCity) * (1.0 - smoothstep(uWaterY - 0.05, uWaterY + 0.52, vGPos.y));
         diffuseColor.rgb *= 1.0 - gWetBank * 0.32;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-        float rA = infA.g;
-        float rB = infB.g;
-        float rC = uIsCity > 0.5 ? infC.g * 0.82 : infC.g;
-        roughnessFactor = uIsCity > 0.5
-          ? clamp(gMask.r * rA + gMask.g * rB + gMask.b * rC + gMask.a * 0.88, 0.08, 0.98)
-          : clamp(gMask.r * rA + gMask.g * rB + gMask.b * 0.90 + gMask.a * rC, 0.08, 0.98);
+        roughnessFactor = clamp(gInf.a, 0.08, 0.98);
         roughnessFactor = mix(roughnessFactor, 0.09, gPuddle);
         roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.78, uWet * gMask.g * smoothstep(0.50, 0.78, puddleN));
         roughnessFactor = mix(roughnessFactor, 0.18, gWetBank);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        vec3 nA = mix(texture2D(uNrmA, uv1 * 1.15).xyz, texture2D(uNrmA, uv2 * 1.2).xyz, antiMix * 0.45) * 2.0 - 1.0;
+        vec3 nA = mix(texture2D(uNrmA, uv1 * uTileA).xyz, texture2D(uNrmA, uv2 * uTileA).xyz, antiMix * 0.5) * 2.0 - 1.0;
         vec3 nB = texture2D(uNrmB, cobUv).xyz * 2.0 - 1.0;
-        vec3 nC = mix(texture2D(uNrmC, uv1 * 0.65).xyz, texture2D(uNrmC, uv2 * 0.7).xyz, antiMix * 0.5) * 2.0 - 1.0;
+        vec3 nC = mix(texture2D(uNrmC, uv1 * uTileC).xyz, texture2D(uNrmC, uv2 * uTileC).xyz, antiMix * 0.5) * 2.0 - 1.0;
+        vec3 nD = mix(texture2D(uNrmD, uv1 * uTileD).xyz, texture2D(uNrmD, uv2 * uTileD).xyz, antiMix * 0.5) * 2.0 - 1.0;
 
         // Weaken cobble normal with distance & grazing angle so squares never shimmer like waves
         float nDistFade = 1.0 - smoothstep(7.0, 30.0, gCamDist);
@@ -354,10 +339,10 @@ export function createGround(map, { size, aniso, fogUniforms = null }) {
 
         vec3 gMapN = uIsCity > 0.5
           ? (nA * (gMask.r * 0.78 + gMask.a * 0.55) + nB * (gMask.g * cobbleStr) + nC * (gMask.b * 0.50 * (0.35 + 0.65 * nDistFade)))
-          : (nA * (gMask.r * 0.78 + gMask.b * 0.45) + nB * (gMask.g * cobbleStr) + nC * (gMask.a * 0.82 * (0.4 + 0.6 * nDistFade)));
+          : (nA * (gMask.r * 0.78) + nD * (gMask.b * 0.75) + nB * (gMask.g * cobbleStr) + nC * (gMask.a * 0.82 * (0.4 + 0.6 * nDistFade)));
         gMapN.xy *= 1.0 - gPuddle * 0.92;
         vec3 gT = normalize(vTanX - normal * dot(normal, vTanX));
-        vec3 gB = cross(normal, gT);
+        vec3 gB = cross(gT, normal); // +z, where the texture's v grows
         normal = normalize(gT * gMapN.x + gB * gMapN.y + normal * max(gMapN.z + 0.42, 0.3));`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (uIsCity > 0.5 && gMask.b > 0.2) {
@@ -374,7 +359,7 @@ export function createGround(map, { size, aniso, fogUniforms = null }) {
   const mesh = new THREE.Mesh(geo, mat);
   mesh.receiveShadow = true;
   return {
-    mesh,
+    mesh, details, kind: city ? 'city' : snowy ? 'snow' : 'green',
     dispose() {
       geo.dispose();
       mat.dispose();
