@@ -250,12 +250,17 @@ export const LANDMARK_PROPS = {
       return;
     }
     if (p.style === 'pendant') {
-      const drop = p.drop ?? 0.45, yShade = -drop - 0.072;
-      m.cyl('plain', 0, -drop, 0, 0.025, drop, IRON, 5);
-      m.cyl('plain', 0, -drop - 0.07, 0, 0.22, 0.1, DARK, 8, 0.06);
-      // Downward-facing inner shade reflector cap (ny < 0) so pendant lamps never expose a single-sided back-face from below!
-      quad(m, 'plain', [-0.22, yShade, -0.22], [0.22, yShade, -0.22], [0.22, yShade, 0.22], [-0.22, yShade, 0.22], 0xf5e2b0);
-      m.ball('glow', 0, -drop - 0.17, 0, 0.18, WARM, 0.9, 6);
+      const drop = p.drop ?? 0.45, yBot = -drop - 0.08, yTop = -drop + 0.06, r = 0.24;
+      m.cyl('plain', 0, -drop, 0, 0.024, drop, IRON, 5);
+      // Outer dark round 8-sided cone shade + matching warm downward-facing inner cone (ny < 0, zero flat diamond plate!)
+      m.cyl('plain', 0, yBot, 0, r, yTop - yBot, DARK, 8, 0.055);
+      const topIn = [0, yTop - 0.015, 0], rim = [];
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * PI * 2;
+        rim.push([Math.cos(a) * (r + 0.004), yBot - 0.002, Math.sin(a) * (r + 0.004)]);
+      }
+      for (let i = 0; i < 8; i++) m.poly('plain', [rim[i], rim[(i + 1) % 8], topIn], null, lin(0xffe6ad));
+      m.ball('glow', 0, yBot - 0.05, 0, 0.13, WARM, 0.9, 6);
       return;
     }
     // Wall sconce projecting toward -Z
@@ -2028,17 +2033,24 @@ export const LANDMARK_PROPS = {
       m.tube('stone', [bx * 0.96, 7.9, -9.0], [bx * 0.80, 12.25, -7.96], 0.7, 0.46, 6, i % 2 ? shade(stone, 0.96) : hi);
       m.box('plain', bx, 5.6 + (i % 2) * 0.6, -8.98, 0.68, 0.32, 0.14, GOLD); // carved hair-clasp relief
     }
-    // Upper-back & side textured stone cranial boulders + mossy ridge (strictly outside inner cave walls z=-7.30, x=+-6.70!)
-    for (let i = -2; i <= 2; i++) {
-      m.ball('stone', i * 2.5, 9.6, -8.95, 1.48, i % 2 ? hi : stone, 0.85, 6);
-      m.ball('stone', i * 2.1, 11.4, -8.65, 1.18, i % 2 ? stone : hi, 0.78, 6);
+    // Upper-back & side light masonry cranial boulders of varied sizes + lush moss caps on top (strictly outside inner cave!)
+    const lt1 = mix(stone, 0xd8d0ba, 0.5), lt2 = mix(stone, 0xe4dcc8, 0.62);
+    for (const [bx, by, bz, br, bsy, mTop] of [
+      [-5.2, 9.4, -8.85, 1.35, 0.78, true], [-2.5, 9.9, -9.05, 1.62, 0.82, false], [0.2, 9.5, -9.1, 1.48, 0.8, true],
+      [2.8, 9.8, -8.98, 1.55, 0.84, false], [5.3, 9.3, -8.82, 1.28, 0.76, true],
+      [-4.1, 11.4, -8.55, 1.05, 0.72, true], [-1.5, 11.6, -8.65, 1.24, 0.76, true],
+      [1.6, 11.5, -8.62, 1.18, 0.74, true], [4.2, 11.3, -8.52, 0.96, 0.7, true],
+    ]) {
+      m.ball('plain', bx, by, bz, br, br > 1.4 ? lt1 : lt2, bsy, 6);
+      if (mTop) m.ball('moss', bx, by + br * bsy * 0.62, bz, br * 0.82, moss, 0.42, 6);
     }
     for (const s of [-1, 1]) {
-      m.ball('stone', s * 8.35, 9.8, 1.8, 1.42, stone, 0.85, 6);
-      m.ball('stone', s * 8.35, 9.8, -3.4, 1.42, hi, 0.85, 6);
-      m.ball('moss', s * 3.8, 10.6, -8.85, 1.55, moss, 0.58, 6);
+      m.ball('plain', s * 8.25, 9.6, 2.0, 1.32, lt1, 0.8, 6);
+      m.ball('moss', s * 8.2, 10.45, 2.0, 1.05, moss, 0.42, 6);
+      m.ball('plain', s * 8.32, 10.1, -3.2, 1.48, lt2, 0.82, 6);
+      m.ball('moss', s * 8.25, 11.0, -3.2, 1.12, moss, 0.42, 6);
     }
-    m.ball('moss', 0, 11.3, -8.85, 2.0, moss, 0.55, 6);
+    m.ball('moss', 0, 11.55, -8.55, 1.85, moss, 0.48, 6);
     m.ball('moss', 0, 10.9, 7.6, 1.55, moss, 0.45, 6);
     // 4. Ornate feathered Mesoamerican stone headdress crown crest (y = 11.4..17.2) wrapping front & rear crown!
     m.tube('stone', [-6.6, 11.4, 6.4], [6.6, 11.4, 6.4], 0.74, 0.74, 6, hi);
@@ -2761,21 +2773,20 @@ export const LANDMARK_PROPS = {
       m.cyl('metal', mx, hDrum, mz, 0.09, hLan, iron, 5);
     }
     for (let i = 0; i < 8; i++) {
-      const j = (i + 1) % 8, a0 = (i + 0.5) * (PI / 4), a1 = (j + 0.5) * (PI / 4), am = (a0 + a1) * 0.5;
+      const j = (i + 1) % 8, a0 = (i + 0.5) * (PI / 4), a1 = (j + 0.5) * (PI / 4);
       const x0 = Math.cos(a0) * rLan, z0 = Math.sin(a0) * rLan, x1 = Math.cos(a1) * rLan, z1 = Math.sin(a1) * rLan;
-      // Leave South sector (i === 1 -> am = PI/2) open as gallery doorway below y = hDrum + 2.6!
+      // Leave South sector (i === 1 -> am = PI/2) open as gallery doorway; ALL other sectors open at eye height (1.0..3.65 m)!
       const isSouth = (i === 1);
       if (!isSouth) {
-        // Solid red iron knee-wall (y = 10.8..11.9) + glowing amber lantern glass (y = 11.9..15.1), both sides!
-        quad(m, 'metal', [x0, hDrum, z0], [x0, hDrum + 1.05, z0], [x1, hDrum + 1.05, z1], [x1, hDrum, z1], red);
-        quad(m, 'metal', [x0, hDrum, z0], [x1, hDrum, z1], [x1, hDrum + 1.05, z1], [x0, hDrum + 1.05, z0], 0xece6d8);
-        quad(m, 'glow', [x0, hDrum + 1.05, z0], [x0, yRoof - 0.1, z0], [x1, yRoof - 0.1, z1], [x1, hDrum + 1.05, z1], 0xffe8a6);
-        quad(m, 'glow', [x0, hDrum + 1.05, z0], [x1, hDrum + 1.05, z1], [x1, yRoof - 0.1, z1], [x0, yRoof - 0.1, z0], 0xffdf88);
-      } else {
-        // Transom glass above South gallery doorway (y = 13.4..15.1)
-        quad(m, 'glow', [x0, hDrum + 2.6, z0], [x0, yRoof - 0.1, z0], [x1, yRoof - 0.1, z1], [x1, hDrum + 2.6, z1], 0xffe8a6);
-        quad(m, 'glow', [x0, hDrum + 2.6, z0], [x1, hDrum + 2.6, z1], [x1, yRoof - 0.1, z1], [x0, yRoof - 0.1, z0], 0xffdf88);
+        // Low red-iron knee-wall sill up to 0.98 m ONLY (free 360-degree view & line of fire at eye height 1.6-1.8 m!)
+        quad(m, 'plain', [x0, hDrum, z0], [x0, hDrum + 0.98, z0], [x1, hDrum + 0.98, z1], [x1, hDrum, z1], red);
+        quad(m, 'plain', [x0, hDrum, z0], [x1, hDrum, z1], [x1, hDrum + 0.98, z1], [x0, hDrum + 0.98, z0], 0xece6d8);
+        m.tube('metal', [x0, hDrum + 1.0, z0], [x1, hDrum + 1.0, z1], 0.06, 0.06, 4, iron); // crisp sill rail
       }
+      // Narrow glowing amber upper transom strip right under cupola eaves (y = hDrum + 3.65 .. yRoof - 0.1) + iron frame bar
+      m.tube('metal', [x0, hDrum + 3.62, z0], [x1, hDrum + 3.62, z1], 0.055, 0.055, 4, iron);
+      quad(m, 'glow', [x0, hDrum + 3.65, z0], [x0, yRoof - 0.1, z0], [x1, yRoof - 0.1, z1], [x1, hDrum + 3.65, z1], 0xffe8a6);
+      quad(m, 'glow', [x0, hDrum + 3.65, z0], [x1, hDrum + 3.65, z1], [x1, yRoof - 0.1, z1], [x0, yRoof - 0.1, z0], 0xffdf88);
       // 5. Double-Sided Red Conical Cupola Dome (y = 15.2..19.6 -> outer +Y, inner -Y!)
       const peak = [0, yRoof + 4.4, 0], inPeak = [0, yRoof + 4.1, 0];
       m.poly('metal', [lPts[i], peak, lPts[j]], null, lin(i % 2 ? domeC : shade(domeC, 0.9)));
@@ -2866,13 +2877,12 @@ export const LANDMARK_PROPS = {
 
   /**
    * 30 m organic stranded coastal cargo/trawler ship hull on beach sand (bow points +X, stern -X)!
-   * Tapered curved steel hull with sharp pointed bow prow, rusted-red bottom & weathered navy topsides,
-   * torn jagged steel hull breaches at x in [0.4, 3.6] (N & S), interior curved ribs, rusted anchor & towering mast!
+   * Tapered curved steel hull with sharp pointed bow, weathered navy/rust exterior with rust streaks,
+   * brass portholes & heavy hanging anchor, lighter warm-rusty ribbed interior hold plates, and 12.4 m mast!
    */
   lm_ship_hull(m) {
-    const navy = 0x2f4b66, rust = 0x8f3f2a, red = 0xa8362a, stripe = 0xebe6d8, dark = 0x343c44;
-    // 7 longitudinal hull stations from transom stern (x = -12.6) to sharp pointed bow (x = +15.8)!
-    // Each station: [x, halfBeamBot, halfBeamTop, yGunwale] (port -Z slightly higher than starboard +Z -> authentic stranded list!)
+    const navy = 0x3b5b7a, rust = 0xa64b30, red = 0xb84232, stripe = 0xf0eadc;
+    const inRust = 0x9c6448, inSteel = 0x8d9aa4, inPlate = 0x7b8892;
     const st = [
       [-12.6, 3.4, 4.0, 4.45],
       [-7.2, 4.2, 4.75, 4.35],
@@ -2884,61 +2894,74 @@ export const LANDMARK_PROPS = {
     ];
     for (let k = 0; k < st.length - 1; k++) {
       const [x0, b0, t0, g0] = st[k], [x1, b1, t1, g1] = st[k + 1];
-      const isBreach = (k === 2); // x in [-0.2, 4.2] has torn open hull breach on BOTH sides below y = 3.2!
+      const isBreach = (k === 2);
       const yMid0 = 1.65, yMid1 = 1.65;
       for (const sz of [-1, 1]) {
-        const list = sz > 0 ? -0.28 : 0.28; // subtle visual stranded tilt on outer hull sides!
+        const list = sz > 0 ? -0.28 : 0.28;
         const yT0 = g0 + list, yT1 = g1 + list;
         if (!isBreach) {
-          // Lower rusted-red hull plating (y = 0 -> 1.65) + upper navy topside (y = 1.65 -> gunwale), both outer & inner!
           const p00 = [x0, 0, sz * b0], p10 = [x1, 0, sz * b1];
           const p01 = [x0, yMid0, sz * (b0 + t0) * 0.5], p11 = [x1, yMid1, sz * (b1 + t1) * 0.5];
           const p02 = [x0, yT0, sz * t0], p12 = [x1, yT1, sz * t1];
+          // Outer weathered hull ('plain' avoids dark metal-corner UV artifact!) + lighter warm-rusty interior hold plating!
           if (sz > 0) {
-            quad(m, 'metal', p00, p10, p11, p01, k % 2 ? red : rust);
-            quad(m, 'metal', p01, p11, p12, p02, navy);
-            quad(m, 'metal', p10, p00, p01, p11, dark); // inner hold plating
-            quad(m, 'metal', p11, p01, p02, p12, 0x454e58);
+            quad(m, 'plain', p00, p10, p11, p01, k % 2 ? red : rust);
+            quad(m, 'plain', p01, p11, p12, p02, navy);
+            quad(m, 'plain', p10, p00, p01, p11, k % 2 ? inRust : shade(inRust, 0.92));
+            quad(m, 'plain', p11, p01, p02, p12, k % 2 ? inSteel : inPlate);
           } else {
-            quad(m, 'metal', p10, p00, p01, p11, k % 2 ? red : rust);
-            quad(m, 'metal', p11, p01, p02, p12, navy);
-            quad(m, 'metal', p00, p10, p11, p01, dark);
-            quad(m, 'metal', p01, p11, p12, p02, 0x454e58);
+            quad(m, 'plain', p10, p00, p01, p11, k % 2 ? red : rust);
+            quad(m, 'plain', p11, p01, p02, p12, navy);
+            quad(m, 'plain', p00, p10, p11, p01, k % 2 ? inRust : shade(inRust, 0.92));
+            quad(m, 'plain', p01, p11, p12, p02, k % 2 ? inSteel : inPlate);
           }
-          // Crisp white sheer waterline stripe along outer hull
           m.tube('plain', [x0, yMid0 + 0.15, sz * ((b0 + t0) * 0.5 + 0.06)], [x1, yMid1 + 0.15, sz * ((b1 + t1) * 0.5 + 0.06)], 0.1, 0.1, 4, stripe);
         } else {
-          // Upper deck bulwark ribbon ABOVE the torn walk-through breach (y = 3.15 -> gunwale) + jagged torn steel plates!
           const p01 = [x0, 3.15, sz * t0], p11 = [x1, 3.15, sz * t1], p02 = [x0, yT0, sz * t0], p12 = [x1, yT1, sz * t1];
           if (sz > 0) {
-            quad(m, 'metal', p01, p11, p12, p02, navy);
-            quad(m, 'metal', p11, p01, p02, p12, 0x454e58);
+            quad(m, 'plain', p01, p11, p12, p02, navy);
+            quad(m, 'plain', p11, p01, p02, p12, inSteel);
           } else {
-            quad(m, 'metal', p11, p01, p02, p12, navy);
-            quad(m, 'metal', p01, p11, p12, p02, 0x454e58);
+            quad(m, 'plain', p11, p01, p02, p12, navy);
+            quad(m, 'plain', p01, p11, p12, p02, inSteel);
           }
-          // Jagged torn rust teeth framing the breach edges (strictly at x = 0.0 and x = 4.0 -> leaves x in [0.4, 3.6] wide open!)
           m.tube('metal', [0.0, 0.1, sz * 4.5], [0.55, 2.9, sz * 4.8], 0.28, 0.12, 4, rust);
           m.tube('metal', [4.0, 0.1, sz * 4.5], [3.55, 2.9, sz * 4.8], 0.28, 0.12, 4, rust);
         }
       }
     }
-    // Rounded pointed bow stempost, bow deck cap & rusted iron anchor hanging onto the beach sand!
+    // Exterior Rust Streaks dripping from gunwales & 6 Brass-Rimmed Glowing Portholes on both sides!
+    for (const sz of [-1, 1]) {
+      for (const [px, pz] of [[-9.6, 4.3], [-6.2, 4.68], [-2.8, 4.76], [5.8, 4.46], [8.0, 3.92]]) {
+        // Brass porthole bezel + warm glowing cabin glass
+        m.tube('plain', [px, 2.55, sz * (pz - 0.05)], [px, 2.55, sz * (pz + 0.12)], 0.36, 0.36, 8, GOLD);
+        m.tube('glow', [px, 2.55, sz * (pz - 0.02)], [px, 2.55, sz * (pz + 0.14)], 0.24, 0.24, 7, 0xffdf94);
+        // Weathered vertical rust streak weeping down from porthole/scupper!
+        m.box('plain', px + 0.4, 1.35, sz * (pz - 0.06), 0.32, 1.85, 0.06, 0x9c4628);
+      }
+      // Interior riveted steel hull ribs, horizontal stringer beams & welded wall plates inside the Cargo Hold!
+      for (const rx of [-10.2, -7.8, -5.4, -2.8, 5.2, 7.6]) {
+        const rz = rx > 6.5 ? 3.95 : 4.22;
+        m.box('metal', rx, 0, sz * rz, 0.22, 3.35, 0.26, 0xb46242);
+      }
+      m.box('metal', -5.4, 1.65, sz * 4.28, 10.6, 0.16, 0.18, 0x7d8a94);
+      m.box('metal', 6.4, 1.65, sz * 4.12, 4.2, 0.16, 0.18, 0x7d8a94);
+    }
+    // Rounded pointed bow stempost, bow deck cap & heavy rusted iron anchor + chain hanging onto sand!
     m.tube('metal', [15.5, 0, 0], [15.85, 5.75, 0], 0.28, 0.2, 6, rust);
-    quad(m, 'wood', [11.2, 3.62, 3.0], [15.6, 5.1, 0.18], [15.6, 5.1, -0.18], [11.2, 3.62, -3.0], 0x8f6b46); // raised forecastle prow deck
-    m.tube('metal', [13.2, 3.4, 2.1], [13.8, 0.2, 3.2], 0.08, 0.08, 5, 0x5c3626); // anchor chain
-    m.box('metal', 13.8, 0.1, 3.2, 0.22, 1.35, 0.22, rust);
-    m.tube('metal', [13.8, 0.3, 2.6], [13.8, 0.3, 3.8], 0.14, 0.14, 5, rust); // anchor flukes
-    // Interior steel hull ribs inside the Cargo Hold (strictly at |z| >= 4.05 -> never blocks hold walkways!)
-    for (const rx of [-9.4, -5.6, -2.0, 5.6, 8.2]) {
-      for (const sz of [-1, 1]) m.box('metal', rx, 0, sz * 4.25, 0.22, 3.4, 0.28, rust);
+    quad(m, 'wood', [11.2, 3.62, 3.0], [15.6, 5.1, 0.18], [15.6, 5.1, -0.18], [11.2, 3.62, -3.0], 0x9b764e);
+    for (const sz of [-1, 1]) {
+      m.tube('metal', [12.4, 3.5, sz * 2.1], [13.2, 0.18, sz * 3.1], 0.09, 0.09, 5, 0x6b3e28);
+      m.box('metal', 13.2, 0.1, sz * 3.1, 0.24, 1.48, 0.24, rust);
+      m.tube('metal', [13.2, 0.32, sz * 2.45], [13.2, 0.32, sz * 3.75], 0.15, 0.15, 5, rust);
+      m.box('metal', 13.2, 1.25, sz * 3.1, 0.14, 0.16, 0.85, rust); // anchor stock crossbar
     }
     // Towering Rusted Steel Mast (x = 5.4, y = 3.6..12.4 m), Yardarm, Crow's Nest & Red Smokestack!
     m.cyl('metal', 5.4, 3.6, 0, 0.24, 8.8, 0xd8d2c4, 7, 0.12);
     m.tube('metal', [5.4, 9.6, -3.2], [5.4, 9.6, 3.2], 0.09, 0.09, 5, rust);
-    m.cyl('metal', 5.4, 8.2, 0, 0.72, 0.85, rust, 8); // crow's nest basket
+    m.cyl('metal', 5.4, 8.2, 0, 0.72, 0.85, rust, 8);
     m.ball('glow', 5.4, 12.45, 0, 0.18, WARM, 1, 5);
-    m.cyl('metal', -7.2, 9.2, -1.6, 0.65, 2.6, red, 8, 0.58); // ship funnel smokestack
+    m.cyl('metal', -7.2, 9.2, -1.6, 0.65, 2.6, red, 8, 0.58);
     m.cyl('metal', -7.2, 11.4, -1.6, 0.62, 0.45, DARK, 8);
   },
 
@@ -3074,5 +3097,70 @@ export const LANDMARK_PROPS = {
     for (let i = -5; i <= 5; i++) m.box('cloth', i * (w / 11), 1.38, 0, 0.04, 0.8, 0.03, 0xe8e2d2);
     for (const ny of [1.62, 1.9]) m.box('cloth', 0, ny, 0, w, 0.035, 0.03, 0xe8e2d2);
     m.ball('plain', 0.8, 0.14, 0.65, 0.14, 0xf2c144, 1, 6); // bright beach volleyball!
+  },
+
+  /** Slung sailor canvas hammock strung with ropes between two timber posts (along local X). */
+  lm_hammock(m, p) {
+    const c = p.c ?? 0xdfd3ba;
+    for (const sx of [-1.25, 1.25]) m.cyl('wood', sx, 0, 0, 0.06, 1.45, 0x7a4e2b, 5);
+    for (let i = 0; i < 4; i++) {
+      const t0 = i / 4, t1 = (i + 1) / 4, x0 = -1.0 + t0 * 2.0, x1 = -1.0 + t1 * 2.0;
+      const y0 = 1.28 - Math.sin(t0 * PI) * 0.46, y1 = 1.28 - Math.sin(t1 * PI) * 0.46;
+      quad(m, 'cloth', [x0, y0, 0.34], [x1, y1, 0.34], [x1, y1, -0.34], [x0, y0, -0.34], c);
+      quad(m, 'cloth', [x0, y0 - 0.03, -0.34], [x1, y1 - 0.03, -0.34], [x1, y1 - 0.03, 0.34], [x0, y0 - 0.03, 0.34], shade(c, 0.82));
+    }
+    for (const sx of [-1, 1]) m.tube('cloth', [sx * 1.0, 1.28, 0], [sx * 1.25, 1.38, 0], 0.03, 0.03, 4, 0xc8a464);
+  },
+
+  /** Open wooden pirate/smuggler treasure chest brimming with gold coins & a rubber ducky (front faces -Z). */
+  lm_treasure_chest(m) {
+    m.box('wood', 0, 0, 0, 1.25, 0.62, 0.76, 0x6b4324);
+    for (const sx of [-0.45, 0.45]) m.box('metal', sx, 0.02, 0, 0.1, 0.62, 0.8, 0x383e46);
+    m.box('wood', 0, 0.62, 0.34, 1.25, 0.52, 0.12, 0x7c4e2a); // propped-open lid
+    m.box('glow', 0, 0.58, -0.02, 1.06, 0.14, 0.58, GOLD);     // gleaming pile of gold coins!
+    m.ball('plain', 0.18, 0.82, -0.04, 0.14, 0xffd83b, 0.9, 6); // golden rubber ducky treasure!
+    m.box('plain', 0.18, 0.8, -0.18, 0.08, 0.05, 0.08, 0xe86c2c);
+  },
+
+  /**
+   * Backlit beach-bar back-wall shelving packed with colourful tropical bottles, bar blender,
+   * tropical fruit bowl & two carved colourful Tiki masks flanking the shelves (front faces -Z).
+   */
+  lm_tiki_backbar(m) {
+    const wood = 0x7c4e28, dark = 0x4f3018;
+    // Wide backlit timber liquor display cabinet (w = 4.4 m, h = 2.4 m)
+    m.box('wood', 0, 0, 0.24, 4.4, 2.38, 0.36, wood);
+    m.box('glow', 0, 1.05, 0.08, 4.1, 1.18, 0.04, 0xffd98a); // warm backlit shelf panel!
+    const bCols = [0x3ec4d6, 0xe85a4a, 0xf2c144, 0x5cb846, 0xf5f0e2, 0xff8c42];
+    for (const sy of [1.08, 1.62]) {
+      m.box('wood', 0, sy, 0.0, 4.2, 0.06, 0.32, dark, { bottom: true });
+      for (let i = 0; i < 10; i++) {
+        const bx = -1.8 + i * 0.4;
+        m.cyl('plain', bx, sy + 0.06, -0.02, 0.055, 0.28 + (i % 2) * 0.08, bCols[i % bCols.length], 5);
+      }
+    }
+    // Countertop Blender (glowing cyan smoothie) + Tropical Fruit Basket (pineapple, melon, oranges!)
+    m.box('metal', -0.9, 1.05, -0.1, 0.24, 0.18, 0.24, 0xe85a4a);
+    m.cyl('glow', -0.9, 1.23, -0.1, 0.11, 0.32, 0x7cf0e4, 6); // smoothie blender jar
+    m.box('wood', 0.85, 1.05, -0.08, 0.72, 0.12, 0.38, 0xb87a42);
+    m.ball('plain', 0.68, 1.26, -0.08, 0.13, 0xf2c144, 1.35, 5); // pineapple
+    m.ball('moss', 0.68, 1.44, -0.08, 0.1, 0x4f913c, 0.6, 5);
+    m.ball('plain', 0.96, 1.22, -0.06, 0.12, 0x5cb846, 1, 5);    // melon
+    m.ball('plain', 1.12, 1.2, -0.12, 0.09, 0xff8c42, 1, 5);     // orange
+    // Two carved colourful Tiki Masks flanking the backlit bar shelves (x = +-2.65)!
+    for (const s of [-1, 1]) {
+      const mx = s * 2.65;
+      m.box('wood', mx, 1.15, 0.16, 0.62, 1.18, 0.16, 0x8c562c);
+      m.box('plain', mx, 2.02, 0.06, 0.56, 0.24, 0.06, s > 0 ? 0x3ec4d6 : 0xe85a4a); // headdress
+      for (const ex of [-0.14, 0.14]) m.ball('glow', mx + ex, 1.82, 0.06, 0.08, 0xffe468, 0.8, 5);
+      m.box('plain', mx, 1.34, 0.06, 0.38, 0.22, 0.06, 0xf6f0de); // big toothy tiki grin
+    }
+  },
+
+  /** Cheerful round striped beach pouf floor cushion. */
+  lm_beach_cushion(m, p) {
+    const c = p.c ?? 0xe85a4a;
+    m.cyl('cloth', 0, 0, 0, 0.54, 0.28, c, 8, 0.5);
+    m.cyl('cloth', 0, 0.28, 0, 0.44, 0.06, 0xf6f0de, 8);
   },
 };
