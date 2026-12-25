@@ -5,6 +5,7 @@ import { rng } from '../../../shared/rng.js';
 import { canvas, css, texture, noiseTexture, createGroundDetailMaps } from './textures.js';
 import { patchHeightFog } from './fog.js';
 import { lookOf } from './looks.js';
+import { createTerrain } from './terrain.js';
 import { PALETTES } from './props-maps.js';
 
 const COLORS = {
@@ -180,11 +181,11 @@ function paintGround(map, N) {
 }
 
 /**
- * Encodes groundType(x, z) into a smooth 256x256 RGBA mask texture for per-surface PBR detail.
+ * Encodes groundType(x, z) into a smooth RGBA mask texture for per-surface PBR detail.
  * In jungle, cobbles (G) are restricted strictly to paved temple/ruins circles; steep 'stone' banks use natural rock (A)!
  */
 function buildGroundTypeMask(map) {
-  const n = 256, S = map.half * 2, city = map.id === 'city', snowy = map.env.snow;
+  const n = map.half > 110 ? 1024 : 256, S = map.half * 2, city = map.id === 'city', snowy = map.env.snow;
   const cobbleAreas = !city ? map.paint.filter((o) => o.tex === 'cobble') : [];
   const inCobble = (x, z) => {
     for (const o of cobbleAreas) {
@@ -229,22 +230,6 @@ function buildGroundTypeMask(map) {
 }
 
 export function createGround(map, { size, aniso, fogUniforms = null }) {
-  const n = map.half * 2, v = n + 1, pos = new Float32Array(v * v * 3), uv = new Float32Array(v * v * 2), idx = new Uint32Array(n * n * 6);
-  for (let j = 0, p = 0, q = 0; j < v; j++) for (let i = 0; i < v; i++) {
-    const x = i - map.half, z = j - map.half;
-    pos[p++] = x; pos[p++] = map.heightAt(x, z); pos[p++] = z;
-    uv[q++] = i / n; uv[q++] = 1 - j / n;
-  }
-  for (let j = 0, p = 0; j < n; j++) for (let i = 0; i < n; i++) {
-    const a = j * v + i, b = a + 1, c = a + v, d = c + 1;
-    idx.set([a, c, b, b, c, d], p); p += 6;
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-  geo.setIndex(new THREE.BufferAttribute(idx, 1));
-  geo.computeVertexNormals();
-
   const city = map.id === 'city', snowy = !city && !!map.env.snow, winter = city || snowy; // the shader of the winter maps
   const tex = texture(paintGround(map, size), { repeat: false, aniso });
   const typeMask = buildGroundTypeMask(map);
@@ -356,12 +341,11 @@ export function createGround(map, { size, aniso, fogUniforms = null }) {
   mat.customProgramCacheKey = () => 'ground-pbr';
   if (fogUniforms) patchHeightFog(mat, fogUniforms, 'ground-hf');
 
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.receiveShadow = true;
+  const { mesh, setQuality } = createTerrain(map, mat);
   return {
-    mesh, details, kind: city ? 'city' : snowy ? 'snow' : 'green',
+    mesh, setQuality, details, kind: city ? 'city' : snowy ? 'snow' : 'green',
     dispose() {
-      geo.dispose();
+      mesh.dispose();
       mat.dispose();
       tex.dispose();
       typeMask.dispose();
@@ -386,7 +370,7 @@ const WATER_NOISE = `
 
 export function createWater(map, env, fogUniforms = null) {
   // 256x256 bilinear depth map matches the 1m height grid smoothly while cutting load-time heightAt calls by 4x
-  const n = 256, data = new Uint8Array(n * n), S = map.half * 2;
+  const n = map.half > 110 ? 512 : 256, data = new Uint8Array(n * n), S = map.half * 2;
   for (let j = 0; j < n; j++) {
     const z = ((j + 0.5) / n) * S - map.half;
     for (let i = 0; i < n; i++) {

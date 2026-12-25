@@ -1,8 +1,9 @@
 // Trees and bushes of the later maps: props of type 'plant'. Self-contained (own leaf atlas and material), so it does not depend on foliage.js.
 import * as THREE from 'three';
 import { rng } from '../../../shared/rng.js';
-import { Mesher, lin, mix } from './mesh.js';
+import { lin, mix } from './mesh.js';
 import { patchHeightFog } from './fog.js';
+import { createInstances, plantLods } from './instances.js';
 
 const BROAD = [0.02, 0.02, 0.48, 0.98], FINE = [0.52, 0.52, 0.98, 0.98], SOLID = [0.75, 0.25, 0.75, 0.25];
 
@@ -38,6 +39,7 @@ function broad(m, r, { h, rad, bark, boughs, R, low, high, cards, size = 1.9, ce
   for (const [x, y, z, q] of tops) crown(m, r, [x, y, z], q, sy, cards, size, cell, low, high);
 }
 function blades(m, r, n, h, w, lean, c0, c1, spread = 0.32) {
+  if (m.lean) { n = Math.ceil(n / (m.lean + 1.4)); w *= 1 + m.lean * 0.75; }
   for (let i = 0; i < n; i++) { const a = r() * 6.28, d = r() * spread, x = Math.cos(a) * d, z = Math.sin(a) * d, b = r() * 6.28, H = h * (0.6 + r() * 0.5), l = lean * (0.4 + r()), px = Math.cos(b) * w, pz = Math.sin(b) * w; m.poly('leaf', [[x - px, 0, z - pz], [x + px, 0, z + pz], [x + Math.cos(a) * l, H, z + Math.sin(a) * l]], [SOLID, SOLID, SOLID], [lin(c0), lin(c0), lin(c1)], [[0, 1, 0], [0, 1, 0], [0, 1, 0]]); }
 }
 
@@ -61,7 +63,7 @@ const BUILD = {
 const FLAT = new Set(['leaves', 'flowers', 'dune', 'reeds']); // no shadow
 
 export function createMapPlants(map, fogUniforms = null) {
-  const group = new THREE.Group(), groups = new Map(), trash = [], thin = [], wind = { value: 0 };
+  const group = new THREE.Group(), groups = new Map(), trash = [], wind = { value: 0 }, instances = createInstances(map.half);
   for (const p of map.props) if (p.type === 'plant') { const key = `${p.kind}:${p.v || 0}`; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(p); }
   if (groups.size) {
     const tex = atlas(), mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.45, vertexColors: true, side: THREE.DoubleSide, roughness: 0.78 });
@@ -83,20 +85,24 @@ export function createMapPlants(map, fogUniforms = null) {
     mat.customProgramCacheKey = () => 'map-plants';
     if (fogUniforms) patchHeightFog(mat, fogUniforms, 'plants-hf');
     trash.push(tex, mat);
-    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), col = new THREE.Color(), r = rng(23);
+    const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), r = rng(23);
     for (const [key, list] of groups) {
-      const [kind, v] = key.split(':'), m = new Mesher();
-      BUILD[kind](m, rng(300 + +v * 19 + kind.length));
-      const geo = m.geometry('leaf'), mesh = new THREE.InstancedMesh(geo, mat, list.length);
-      list.forEach((p, i) => { mesh.setMatrixAt(i, M.compose(P.set(p.x, p.y, p.z), Q.setFromAxisAngle(Y, p.ry), S.setScalar(p.s))); const b = 0.86 + r() * 0.28; mesh.setColorAt(i, col.setRGB(b * (0.92 + r() * 0.16), b, b * (0.9 + r() * 0.12))); });
-      mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = !FLAT.has(kind);
-      if (FLAT.has(kind)) thin.push([mesh, list.length]);
-      group.add(mesh); trash.push(geo, mesh);
+      const [kind, v] = key.split(':'), lods = plantLods(BUILD[kind], () => rng(300 + +v * 19 + kind.length)), flat = FLAT.has(kind);
+      lods[0].computeBoundingBox();
+      const height = lods[0].boundingBox.max.y;
+      instances.add({
+        lods, material: mat, shadow: !flat, thin: flat, height, far: height < 3 ? [24, 60] : [36, 100], reach: flat ? 90 : height < 3 ? 170 : Infinity,
+        items: list.map((p) => {
+          const b = 0.86 + r() * 0.28, color = [b * (0.92 + r() * 0.16), b, b * (0.9 + r() * 0.12)];
+          return { matrix: M.compose(P.set(p.x, p.y, p.z), Q.setFromAxisAngle(Y, p.ry), S.setScalar(p.s)).toArray(), color, x: p.x, z: p.z };
+        }),
+      });
     }
+    group.add(instances.group);
   }
   return {
-    group, update(t) { wind.value = t; },
-    setQuality(q) { for (const [m, n] of thin) m.count = Math.ceil(n * (q === 'low' ? 0.4 : q === 'medium' ? 0.75 : 1)); },
-    dispose() { trash.forEach((d) => d.dispose()); },
+    group, update(t, camera) { wind.value = t; if (camera) instances.update(camera); },
+    setQuality: instances.setQuality,
+    dispose() { instances.dispose(); trash.forEach((d) => d.dispose()); },
   };
 }

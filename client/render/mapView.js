@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { getActiveGL, getActiveRenderer } from '../game/renderer.js';
 import { Mesher } from './map/mesh.js';
+import { tileMesher } from './map/chunks.js';
 import { canvas, createMaterials, posterAtlas, signAtlas, texture } from './map/textures.js';
 import { buildProps } from './map/props.js';
 import { createFoliage } from './map/foliage.js';
@@ -16,7 +17,10 @@ import { createHeightFog, patchHeightFog } from './map/fog.js';
 
 const NO_SHADOW = new Set(['sign', 'glow', 'poster', 'ice']);
 
-export function createMapView(map, scene, { quality = 'high', renderer = null, gl = null } = {}) {
+/** Lets the browser draw and answer between two steps, so that loading never freezes the page. */
+const breathe = () => new Promise((resolve) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); resolve(); }; c.port2.postMessage(0); });
+
+export async function createMapView(map, scene, { quality = 'high', renderer = null, gl = null } = {}) {
   const env = map.env, look = lookOf(map), root = new THREE.Group(), parts = [], updates = [];
   root.name = `map:${map.id}`;
   const own = (part, ...objects) => { parts.push(part); objects.forEach((o) => root.add(o)); return part; };
@@ -74,6 +78,7 @@ export function createMapView(map, scene, { quality = 'high', renderer = null, g
   scene.userData.sunColor = new THREE.Color(env.sunColor);
 
   const aniso = resolvedQuality === 'low' ? 2 : 8;
+  await breathe();
   const ground = own(createGround(map, {
     size: resolvedQuality === 'low' ? 1024 : 2048,
     aniso,
@@ -93,10 +98,12 @@ export function createMapView(map, scene, { quality = 'high', renderer = null, g
   // Build static prop buckets first so we only synthesize procedural PBR materials actually used by this map
   const signProps = map.props.filter((p) => p.type === 'sign');
   const signs = signProps.length ? signAtlas(signProps) : null;
-  const mesher = new Mesher(), geometries = [];
-  buildProps(mesher, map, { city: look.snow, signs: signs ? signs.rects : [] });
+  await breathe();
+  const mesher = tileMesher(Mesher, map.half);
+  await buildProps(mesher, map, { city: look.snow, signs: signs ? signs.rects : [] }, breathe);
+  await breathe();
 
-  const used = new Set(mesher.buckets.keys());
+  const used = new Set(mesher.names);
   used.add('boulder'); // drawn by the instanced rocks of foliage.js
 
   const { mats, textures, shared } = createMaterials(aniso, used, look);
@@ -142,19 +149,19 @@ export function createMapView(map, scene, { quality = 'high', renderer = null, g
     patchHeightFog(mat, heightFog.uniforms, `mat-${name}-hf`);
   }
 
-  for (const name of mesher.buckets.keys()) {
-    const g = mesher.geometry(name), mesh = new THREE.Mesh(g, mats[name]);
+  const world = [];
+  for (const name of mesher.names) {
+    const mesh = mesher.mesh(name, mats[name]);
     mesh.name = name;
     mesh.castShadow = !NO_SHADOW.has(name);
     mesh.receiveShadow = !NO_SHADOW.has(name);
-    mesh.frustumCulled = false;
-    geometries.push(g);
+    world.push(mesh);
     root.add(mesh);
+    await breathe();
   }
-  mesher.buckets.clear();
   own({
     dispose() {
-      geometries.forEach((g) => g.dispose());
+      world.forEach((m) => m.dispose());
       Object.values(mats).forEach((m) => m.dispose());
       textures.forEach((t) => t.dispose());
       signs?.texture.dispose();
@@ -162,9 +169,11 @@ export function createMapView(map, scene, { quality = 'high', renderer = null, g
     },
   });
 
+  await breathe();
   const foliage = own(createFoliage(map, heightFog.uniforms, shared.boulder));
   root.add(foliage.group);
 
+  await breathe();
   const plants = own(createMapPlants(map, heightFog.uniforms));
   root.add(plants.group);
 
@@ -177,6 +186,7 @@ export function createMapView(map, scene, { quality = 'high', renderer = null, g
   const backdrop = own(createBackdrop(map, heightFog.uniforms));
   root.add(backdrop.group);
 
+  await breathe();
   const halos = own(createLampHalos(map, heightFog.uniforms));
   root.add(halos.group);
 
@@ -201,6 +211,8 @@ export function createMapView(map, scene, { quality = 'high', renderer = null, g
   function applyQuality(q) {
     resolvedQuality = q;
     sun.setQuality(q);
+    ground.setQuality(q);
+    mesher.set.scale = q === 'low' ? 0.55 : q === 'medium' ? 0.75 : q === 'ultra' ? 1.3 : 1;
     foliage.setQuality(q);
     plants.setQuality(q);
     air.mesh.visible = q !== 'low';
@@ -230,7 +242,7 @@ export function createMapView(map, scene, { quality = 'high', renderer = null, g
     update(dt, camera, time) {
       twinkle.value = time;
       heightFog.update(dt);
-      for (const u of updates) u.update(time);
+      for (const u of updates) u.update(time, camera);
       sun.update(camera);
     },
     setQuality(q) {

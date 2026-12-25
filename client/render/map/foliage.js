@@ -1,10 +1,11 @@
 // Instanced trees (with lush leaf clusters, sunlit tips and subsurface translucency), layered wind-swept grass, ferns, and rocks.
 import * as THREE from 'three';
 import { rng } from '../../../shared/rng.js';
-import { Mesher, lin, mix, shade } from './mesh.js';
+import { lin, mix, shade } from './mesh.js';
 import { CELL, SNOWY, leafAtlas } from './textures.js';
 import { patchHeightFog } from './fog.js';
 import { lookOf } from './looks.js';
+import { createGrass, createInstances, plantLods } from './instances.js';
 
 const SOLID = [CELL.solid, CELL.solid, CELL.solid, CELL.solid];
 const WHITE = 0xf4f8ff;
@@ -40,6 +41,12 @@ function cluster(m, r, [x, y, z], rad, sy, count, size, cell, low, high, core) {
 
 /** Curved blade of quads: fern fronds, palm leaves, big tropical leaves. */
 function frond(m, base, a, len, width, rise, droop, cell, c0, c1, segs = 4) {
+  if (m.lean) { // distant: fewer and wider ones with fewer joints
+    m.fronds = (m.fronds ?? 0) + 1;
+    if (m.fronds % (m.lean + 1)) return;
+    segs = m.lean === 1 ? 3 : 2; width *= 1.45;
+  }
+  m.strip = true;
   const dx = Math.cos(a), dz = Math.sin(a), P = [];
   for (let i = 0; i <= segs; i++) {
     const t = i / segs;
@@ -54,9 +61,11 @@ function frond(m, base, a, len, width, rise, droop, cell, c0, c1, segs = 4) {
     const A = mix(c0, c1, t0), B = mix(c0, c1, t1), n = [dx * 0.22, 0.96, dz * 0.22], N = [n, n, n, n];
     m.poly('leaf', [q(P[i], -1, w0), q(P[i], 1, w0), q(P[i + 1], 1, w1), q(P[i + 1], -1, w1)], [[cell[0], v0], [cell[2], v0], [cell[2], v1], [cell[0], v1]], [A, A, B, B], N);
   }
+  m.strip = false;
 }
 
 function blades(m, r, n, h, w, lean, c0, c1) {
+  if (m.lean) { n = Math.ceil(n / (m.lean + 1.4)); w *= 1 + m.lean * 0.75; }
   for (let i = 0; i < n; i++) {
     const a = r() * 6.28, d = r() * 0.36, x = Math.cos(a) * d, z = Math.sin(a) * d, b = r() * 6.28;
     const H = h * (0.62 + r() * 0.55), l = lean * (0.45 + r()), px = Math.cos(b) * w, pz = Math.sin(b) * w;
@@ -70,7 +79,7 @@ const BUILD = {
     tube(m, [0, 0, 0], [0, 5.6, 0], 0.22, 0.08, 6, 0x563f30, 0x6b523e);
     let y = 1.0, R = 2.05;
     for (let i = 0; i < 5; i++) {
-      const h = 2.0 - i * 0.18, n = 11, base = i * 1.3 + r();
+      const h = 2.0 - i * 0.18, n = [11, 7, 5][m.lean ?? 0], base = i * 1.3 + r();
       const ring = Array.from({ length: n * 2 + 1 }, (_, j) => {
         const a = base + (j % (n * 2)) * Math.PI / n, q = j % 2 ? R * 0.76 : R * (0.95 + r() * 0.1);
         return [Math.cos(a) * q, y - (j % 2 ? 0 : 0.22), -Math.sin(a) * q];
@@ -81,7 +90,7 @@ const BUILD = {
       for (let j = 0; j < n * 2; j++) {
         m.poly('leaf', [ring[j], ring[j + 1], mid[j + 1], mid[j]], SOLID, [j % 2 ? D : mix(G, WHITE, 0.58), j % 2 ? mix(G, WHITE, 0.58) : D, G, G]);
         m.poly('leaf', [mid[j], mid[j + 1], tip], SOLID, [mix(G, WHITE, j % 4 < 2 ? 0.82 : 0.42), mix(G, WHITE, 0.68), lin(WHITE)]);
-        m.poly('leaf', [ring[j + 1], ring[j], [0, y + 0.35, 0]], SOLID, D);
+        if (!m.lean) m.poly('leaf', [ring[j + 1], ring[j], [0, y + 0.35, 0]], SOLID, D);
       }
       // Extra frosted pine bough cards on outer tips for organic silhouette
       for (let j = 0; j < 6; j++) {
@@ -161,6 +170,8 @@ const BUILD = {
   dryGrass(m, r) { blades(m, r, 11, 0.58, 0.024, 0.24, 0x8f7d58, 0xe0cea0); },
 };
 const GRASSY = new Set(['grass', 'tallGrass', 'reed', 'dryGrass']);
+const LOW = new Set(['grass', 'tallGrass', 'reed', 'dryGrass', 'bush', 'snowBush', 'hedge', 'fern', 'bigleaf', 'jungleBush']);
+const TALL = { fir: 9, bare: 8, kapok: 17, palm: 11 };
 
 // Craggy stepped rock geometry with semi-faceted normals and clean cylindrical UVs
 // (makes tall waterfall pillars look like rugged natural cliff rocks instead of smooth capsules).
@@ -234,7 +245,7 @@ function createRockMaterial(tex, look) {
 }
 
 export function createFoliage(map, fogUniforms = null, rockTextures = null) {
-  const group = new THREE.Group(), disposables = [], thin = [], wind = { value: 0 }, look = lookOf(map), bare = look.snow, jungle = map.id === 'jungle';
+  const group = new THREE.Group(), disposables = [], wind = { value: 0 }, look = lookOf(map), bare = look.snow, jungle = map.id === 'jungle';
   const atlas = leafAtlas();
   const sunDir = new THREE.Vector3(...map.env.sun).normalize();
   const sunColor = new THREE.Color(map.env.sunColor);
@@ -293,42 +304,16 @@ export function createFoliage(map, fogUniforms = null, rockTextures = null) {
 
   const groups = new Map(), add = (key, item) => { if (!groups.has(key)) groups.set(key, []); groups.get(key).push(item); };
   for (const p of map.props) if (p.type === 'tree' || p.type === 'bush') add(`${p.kind}:${p.v || 0}`, p); else if (p.type === 'rock') add(`rock:${p.v}`, p);
-  const r = rng(11);
+  const r = rng(11), around = map.half / 80;
 
-  // Layered grass & edge ferns (scenery only, no collider changes)
-  if (!bare) {
-    // Layer 1: Dense lush grass carpet across meadows
-    for (let i = 0; i < 15500; i++) {
-      const x = (r() * 2 - 1) * (map.half - 0.6), z = (r() * 2 - 1) * (map.half - 0.6);
-      if (map.groundType(x, z) === 'grass' && map.groundType(x + 0.4, z) === 'grass' && map.groundType(x - 0.4, z) === 'grass') {
-        add(`grass:${i % 2}`, { x, y: map.heightAt(x, z) - 0.04, z, ry: r() * 6.28, s: 0.58 + r() * r() * 0.92 });
-      }
-    }
-    // Layer 2: Taller swaying meadow grass tufts + grass & fern fringes around the dirt camp yard (fixes flat yard edges!)
-    for (let i = 0; i < 3800; i++) {
-      const x = (r() * 2 - 1) * (map.half - 0.8), z = (r() * 2 - 1) * (map.half - 0.8);
-      const gt = map.groundType(x, z);
-      if (gt === 'grass') {
-        add(`tallGrass:${i % 2}`, { x, y: map.heightAt(x, z) - 0.04, z, ry: r() * 6.28, s: 0.72 + r() * 0.75 });
-      }
-    }
-    // Grass tufts & ferns encroaching around the perimeter of the hunting camp yard
-    const { x: sx, z: sz } = map.shop;
-    for (let i = 0; i < 160; i++) {
-      const a = r() * 6.283, dist = 11.2 + r() * 5.0;
-      const gx = sx + Math.cos(a) * dist, gz = sz + Math.sin(a) * dist;
-      if (Math.abs(gx) > map.half - 2 || Math.abs(gz) > map.half - 2) continue;
-      const kind = jungle && r() < 0.25 ? 'fern' : (r() < 0.5 ? 'tallGrass' : 'grass');
-      add(`${kind}:0`, { x: gx, y: map.heightAt(gx, gz) - 0.04, z: gz, ry: r() * 6.28, s: 0.65 + r() * 0.65 });
-    }
-    // Dense rainforest canopy covering all cliff tops & background slopes (fixes bare background hills!)
-    if (jungle) for (let i = 0; i < 230; i++) {
+  if (jungle) {
+    // Dense canopy on the slopes behind the edge, bushes and ferns along its top
+    for (let i = 0; i < 230 * around; i++) {
       const s = i % 4, a = -map.half - 12 + r() * (map.half * 2 + 24), o = map.half + 2.5 + r() * 24, k = r();
       const p = s === 0 ? [a, -o] : s === 1 ? [a, o] : s === 2 ? [-o, a] : [o, a];
       add(`${k < 0.68 ? 'kapok' : 'palm'}:${i % 2}`, { x: p[0], y: k < 0.68 ? 2.2 : 7.8, z: p[1], ry: r() * 6.28, s: 0.85 + r() * 0.6 });
     }
-    // Lush bushes & ferns along the top edge of the perimeter cliffs
-    if (jungle) for (let i = 0; i < 180; i++) {
+    for (let i = 0; i < 180 * around; i++) {
       const s = i % 4, a = -map.half - 4 + r() * (map.half * 2 + 8), o = map.half + 1.0 + r() * 9;
       const p = s === 0 ? [a, -o] : s === 1 ? [a, o] : s === 2 ? [-o, a] : [o, a];
       add(`${i % 2 ? 'jungleBush' : 'fern'}:0`, { x: p[0], y: 8.8 + r() * 1.4, z: p[1], ry: r() * 6.28, s: 1.2 + r() * 1.0 });
@@ -336,27 +321,39 @@ export function createFoliage(map, fogUniforms = null, rockTextures = null) {
   }
 
   const M = new THREE.Matrix4(), Qt = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), col = new THREE.Color();
+  const instances = createInstances(map.half);
   for (const [key, list] of groups) {
-    const [kind, v] = key.split(':'), isRock = kind === 'rock';
-    let geo;
-    if (isRock) geo = rockGeometry(40 + +v);
-    else { const m = new Mesher(); BUILD[kind](m, rng(100 + +v * 17 + kind.length)); geo = m.geometry('leaf'); }
-    const mesh = new THREE.InstancedMesh(geo, isRock ? rock : leaf, list.length);
-    list.forEach((p, i) => {
-      Qt.setFromAxisAngle(Y, p.ry); P.set(p.x, p.y, p.z); if (isRock) S.set(p.r, p.h, p.r); else S.setScalar(p.s);
-      mesh.setMatrixAt(i, M.compose(P, Qt, S));
-      if (isRock) col.set(p.c ?? (bare ? 0x9a9ca3 : 0x948e76)).multiplyScalar(0.88 + r() * 0.24);
-      else { const b = 0.88 + r() * 0.24, t = GRASSY.has(kind) && look.grass || [1, 1, 1]; col.setRGB(b * (0.94 + r() * 0.14) * t[0], b * t[1], b * (0.91 + r() * 0.12) * t[2]); }
-      mesh.setColorAt(i, col);
+    const [kind, v] = key.split(':'), isRock = kind === 'rock', flat = GRASSY.has(kind), low = LOW.has(kind);
+    const lods = isRock ? [rockGeometry(40 + +v)] : plantLods(BUILD[kind], () => rng(100 + +v * 17 + kind.length));
+    instances.add({
+      lods, material: isRock ? rock : leaf, shadow: !flat, thin: flat, height: isRock ? 5 : TALL[kind] ?? 2, far: low ? [24, 60] : [36, 100], reach: flat ? 80 : low ? 170 : Infinity,
+      items: list.map((p) => {
+        Qt.setFromAxisAngle(Y, p.ry); P.set(p.x, p.y, p.z); if (isRock) S.set(p.r, p.h, p.r); else S.setScalar(p.s);
+        if (isRock) col.set(p.c ?? (bare ? 0x9a9ca3 : 0x948e76)).multiplyScalar(0.88 + r() * 0.24);
+        else { const b = 0.88 + r() * 0.24, t = flat && look.grass || [1, 1, 1]; col.setRGB(b * (0.94 + r() * 0.14) * t[0], b * t[1], b * (0.91 + r() * 0.12) * t[2]); }
+        return { matrix: M.compose(P, Qt, S).toArray(), color: [col.r, col.g, col.b], x: p.x, z: p.z };
+      }),
     });
-    mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = !GRASSY.has(kind);
-    if (GRASSY.has(kind)) thin.push([mesh, list.length]);
-    group.add(mesh); disposables.push(geo, mesh);
   }
+  group.add(instances.group);
+
+  // Grass wherever the player goes: thick on meadows, thin at their edges, dry stalks sticking out of the snow.
+  const at = (x, z) => map.groundType(x, z), dry = (map.waterLevel ?? -99) + 0.1, tint = look.grass ?? [1, 1, 1];
+  const meadow = (x, z) => at(x, z) === 'grass' && map.heightAt(x, z) > dry, edge = (x, z) => { const t = at(x, z); return t === 'grass' ? map.heightAt(x, z) > dry : t === 'dirt' && [[0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]].some(([a, b]) => at(x + a, z + b) === 'grass'); };
+  const drift = (x, z) => at(x, z) === 'snow' && Math.sin(x * 0.11 + Math.sin(z * 0.07) * 2) + Math.sin(z * 0.13 + x * 0.05) > 0.25;
+  const grassLods = (kind, v = 0) => plantLods(BUILD[kind], () => rng(100 + v * 17 + kind.length), 2);
+  const grass = createGrass(map, leaf, bare
+    ? [{ lods: grassLods('dryGrass'), density: 0.34, grows: drift, scale: [0.4, 1.15], tint: [1.06, 1.04, 1.02] }]
+    : [
+      { lods: grassLods('grass'), density: 2.6, grows: meadow, scale: [0.55, 1.4], tint },
+      { lods: grassLods('grass', 1), density: 1.1, grows: edge, scale: [0.5, 1.2], tint: tint.map((v) => v * 1.08) },
+      { lods: grassLods('tallGrass'), density: 0.45, grows: edge, scale: [0.7, 1.4], tint },
+    ], rng);
+  group.add(grass.group);
   return {
     group,
-    update(t) { wind.value = t; },
-    setQuality(q) { for (const [m, n] of thin) m.count = Math.ceil(n * (q === 'low' ? 0.35 : q === 'medium' ? 0.7 : 1)); },
-    dispose() { disposables.forEach((d) => d.dispose()); },
+    update(t, camera) { wind.value = t; if (camera) { instances.update(camera); grass.update(camera); } },
+    setQuality(q) { instances.setQuality(q); grass.setQuality(q); },
+    dispose() { instances.dispose(); grass.dispose(); disposables.forEach((d) => d.dispose()); },
   };
 }

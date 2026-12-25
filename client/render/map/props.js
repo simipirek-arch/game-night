@@ -619,12 +619,15 @@ function buildCables(m, map) {
 const REGISTRIES = [PROPS, MAP_PROPS, LANDMARK_PROPS];
 const builderOf = (type) => { for (const set of REGISTRIES) if (set[type]) return set[type]; return null; };
 
-export function buildProps(m, map, ctx) {
+/** breathe = optional, returns a promise; awaited every few milliseconds, so that a big map does not block the page. */
+export async function buildProps(m, map, ctx, breathe = null) {
+  let since = performance.now();
   for (const p of map.props) {
     const f = builderOf(p.type);
     if (!f) continue; // instanced types and the waterfall are drawn elsewhere
     m.at(p.x, p.y, p.z, p.ry, 1);
     f(m, p, ctx);
+    if (breathe && performance.now() - since > 12) { await breathe(); since = performance.now(); }
   }
   if (ctx.city) buildCables(m, map);
   m.at();
