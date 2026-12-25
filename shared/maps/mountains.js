@@ -4,10 +4,10 @@
 
 import { gadgetsOf } from './gadgets.js';
 import { clamp, createKit, heightGrid, smooth, lerp } from './kit.js';
-import { curve3, roadField } from './parts.js';
+import { curve3 } from './parts.js';
 import { createTown } from './town.js';
 import { LANDMARKS } from './lots.js';
-import { createWild, levels, nearestY, pad, routes } from './wild.js';
+import { createWild, levels, nearestY, pad, routes, wayField } from './wild.js';
 
 const HALF = 256, CORE = 90, PI = Math.PI, V = 2, TOP = 30; // height of the valley floor and of the upper plateau
 const SHOP = { x: 69, z: 52 };
@@ -45,8 +45,8 @@ const RING = [
 ];
 const WAYS = [
   [[-34, -71, 30], [-38, -92], [-34, -116], [-30, -138], [-30, -156]],                                      // the hut in the core - plateau
-  [[56, -57, 28.8], [57, -78], [66, -102], [84, -126], [104, -154]],                                        // gondola - ridge
-  [[50, 60, V], [60, 74], [92, 80], [130, 80], [160, 80], [186, 80], [204, 90]],                            // camp - ski slope
+  [[26, -69, 30], [31, -82], [50, -101], [84, -126], [104, -154]],                                        // gondola - ridge
+  [[36, 74, V], [48, 82], [70, 85], [94, 81], [130, 80], [160, 80], [186, 80], [204, 90]],                            // camp - ski slope
   [[8, 79, V], [10, 96], [30, 112], [54, 126], [64, 152], [60, 182], [60, 209]],                            // village - east bank of the lake
   [[-22, 78, V], [-30, 96], [-50, 116], [-62, 142], [-64, 172, 1.4], [-62, 192], [-58, 208]],               // west bank
   [[-50, 116], [-80, 108], [-116, 84], [-150, 78], [-184, 84, 13.4]],                                       // village - gorge
@@ -132,8 +132,8 @@ let field, roads, river, level, flat;
 function terrain() {
   flat = levels(CORE + 6, FLAT.map(([x, z, r, b, y]) => [x, z, r, 0, b, y]));
   roads = [...ROADS, ...routes(base, [{ pts: RING, closed: true, seg: 4 }, ...WAYS.map((pts) => ({ pts, seg: 4, straight: pts.length < 5 && pts[1][2] === MINE.y }))])];
-  field = roadField(HALF, roads);
-  river = roadField(HALF, [RIVER], 4.6, 8.6);
+  field = wayField(HALF, CORE, roads);
+  river = wayField(HALF, CORE, [RIVER], 4.6, 8.6, 1);
   const near = (x, z) => nearestY(roads, x, z, 9);
   level = levels(HALF, [
     [MINE.x + 32, MINE.z + 28, 34, 30, 8, MINE.y], [ICE.x + 28, ICE.z + 24, 30, 26, 8, ICE.y], pad(CAMP, 1, 7), pad(FORT, 2, 7),
@@ -170,7 +170,7 @@ function height(x, z) {
   // The lakes lie in bowls, the frozen river in its bed
   h = river.blend(x, z, h);
   for (const l of [LAKE, LAKE2]) {
-    const d = Math.hypot((x - l.x) / l.rx, (z - l.z) / l.rz);
+    const lx = (x - l.x) / l.rx, lz = (z - l.z) / l.rz, d = Math.sqrt(lx * lx + lz * lz);
     if (d < 1.3) h = lerp(l.y, h, smooth(1, l === LAKE ? 1.28 : 1.2, d));
   }
   return e > CORE - 10 ? level(x, z, h) : h;
@@ -488,7 +488,7 @@ function piste(k, t, w) {
   // Ski jump: run down the ramp and fly over the lower slope
   const jx = 98, a = k.h(jx, -62) + 12, b = k.h(jx, -24) + 2.6;
   k.ramp(jx - 2.6, b, -60, jx + 2.6, a, -26, 'z-', 'wood', 0xb58a58, { side: ['wood', DARK] }); k.box(jx - 2.6, a - 0.3, -64, jx + 2.6, a, -60, 'wood', 0xb58a58);
-  for (const z of [-62, -52, -42, -32]) for (const s of [-2.2, 2.2]) { const h = k.h(jx + s, z), y = z === -62 ? a - 0.3 : b; k.box(jx + s - 0.25, h - 0.6, z - 0.25, jx + s + 0.25, y, z + 0.25, 'wood', DARK); }
+  for (const z of [-62, -52, -42, -32]) for (const s of [-2.2, 2.2]) { const h = k.h(jx + s, z), y = z === -62 ? a - 0.3 : b; if (y > h) k.box(jx + s - 0.25, h - 0.6, z - 0.25, jx + s + 0.25, y, z + 0.25, 'wood', DARK); }
   k.box(jx - 2.6, b - 4, -43, jx + 2.6, b, -26, 'snow', 0xe6eef8, SNOWY); // no nook under the low end
   for (const s of [-2.75, 2.6]) k.ramp(jx + s, b + 0.4, -60, jx + s + 0.15, a + 0.7, -26, 'z-', 'wood', 0xc8372d);
   { const g = k.h(jx, -66), n = Math.round((a - g) / 2.4), h = (a - g) / n; k.zigzag(jx - 1.5, -64.1 - 7.7 - (n % 2 ? 0 : 0), 0, n, h, 4.6, 1.5, 'wood', W, g); if (n % 2 === 0) k.box(jx - 1.5, a - 0.2, -73.3, jx + 1.5, a, -64, 'wood', W); else k.box(jx - 1.5, a - 0.2, -67.2, jx + 1.5, a, -64, 'wood', W); }
@@ -558,7 +558,7 @@ function gorge(k, t, w) {
     for (const s of [-1, 1]) {
       const cx = Math.round(x + nx * s * 9.4), cz = Math.round(z + nz * s * 9.4), top = k.h(x + nx * s * 14, z + nz * s * 14);
       if (Math.abs(cx + 184) < 9 || top - k.h(x, z) < 4 || !k.free(cx, cz, 2, 9) || i % 7 === 3 && s > 0) continue;
-      const ex = k.range(2, 3.2), ez = k.range(2, 3.2); t.crag(cx - ex, cz - ez, cx + ex, cz + ez, top + k.range(-2.6, 1.6), { c: ROCK });
+      const ex = k.range(2, 3.2), ez = k.range(2, 3.2); t.crag(cx - ex, cz - ez, cx + ex, cz + ez, Math.max(top + k.range(-2.6, 1.6), t.high(cx - ex, cz - ez, cx + ex, cz + ez) + 0.4), { c: ROCK });
     }
   }
   // Stairs down to the ice on both sides of the road bridge, icefall upstream, boulders on the ice

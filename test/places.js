@@ -41,7 +41,7 @@ export function findPlaces(map, world = createWorld(map), seed = 77) {
   const ok = (x, z, room) => {
     const y = map.heightAt(x, z);
     if (Math.abs(x) > map.half - 12 || Math.abs(z) > map.half - 12 || Math.max(Math.abs(x), Math.abs(z)) < 82 || !reach(x, z) || (map.waterLevel !== null && y < map.waterLevel + 0.3)) return false;
-    if (Math.abs(world.groundAt(x, z, y + 2.4) - y) > 0.02 || world.collideCircle(x, z, room, y + 0.15, y + 2.2)[2]) return false;
+    if (Math.abs(world.groundAt(x, z, y + 2.6) - y) > 0.02 || world.collideCircle(x, z, room, y + 0.15, y + 2.2)[2]) return false;
     return !lots.some((l) => { const w = l.q & 1 ? l.d : l.w, d = l.q & 1 ? l.w : l.d; return Math.abs(x - l.x) < w / 2 + 2 && Math.abs(z - l.z) < d / 2 + 2; });
   };
   map.districts.forEach((d, i) => {
@@ -54,7 +54,7 @@ export function findPlaces(map, world = createWorld(map), seed = 77) {
       }
     };
     const open = (x, z) => Math.hypot(x - shop.x, z - shop.z);
-    put(PER_DISTRICT.animals, found.animals, (x, z, t) => shop.hunters.every((h) => Math.hypot(h.x - x, h.z - z) > 48) && apart(x, z, 16 * (1 - t * 0.7), found.animals), 1);
+    put(PER_DISTRICT.animals, found.animals, (x, z, t) => [...shop.hunters, ...map.shops[0].hunters].every((h) => Math.hypot(h.x - x, h.z - z) > 48) && apart(x, z, 16 * (1 - t * 0.7), found.animals), 1);
     put(PER_DISTRICT.wildlife, found.wildlife, (x, z, t) => open(x, z) > 38 && apart(x, z, 13 * (1 - t * 0.7), found.wildlife), 0.8);
     for (const type of ['barrel', 'crate', 'trap', 'stand', 'feeder']) {
       const g = GADGETS[type], list = found.gadgets[type];

@@ -16,20 +16,20 @@ const BUCKET = 32;
 export function routes(base, defs, { grade = 0.15, rounds = 40 } = {}) {
   const done = [];
   for (const { pts, closed = false, seg = 6, straight = false } of defs) {
-    const line = straight ? subdivide(pts, seg) : curve(pts.map(([x, z]) => [x, z]), closed, seg), n = line.length, pin = new Map();
-    pts.forEach((p, i) => { if (p[2] !== undefined) pin.set(i * seg, p[2]); });
-    if (closed && pin.has(0)) pin.set(n - 1, pin.get(0));
-    if (!closed) for (const i of [0, n - 1]) if (!pin.has(i)) { const y = nearestY(done, ...line[i]); if (y !== null) pin.set(i, y); }
-    const ys = line.map(([x, z], i) => pin.get(i) ?? base(x, z)), d = line.map((p, i) => (i ? Math.hypot(p[0] - line[i - 1][0], p[1] - line[i - 1][1]) : 0));
+    const line = straight ? subdivide(pts, seg) : curve(pts.map(([x, z]) => [x, z]), closed, seg), n = line.length, pin = new Float64Array(n).fill(NaN), free = (i) => pin[i] !== pin[i];
+    pts.forEach((p, i) => { if (p[2] !== undefined) pin[i * seg] = p[2]; });
+    if (closed) pin[n - 1] = pin[0];
+    if (!closed) for (const i of [0, n - 1]) if (free(i)) pin[i] = nearestY(done, ...line[i]) ?? NaN;
+    const ys = line.map(([x, z], i) => (free(i) ? base(x, z) : pin[i])), d = line.map((p, i) => (i ? Math.hypot(p[0] - line[i - 1][0], p[1] - line[i - 1][1]) : 0));
     for (let r = 0; r < rounds; r++) {
       for (let i = 0; i < n; i++) {
-        if (pin.has(i)) continue;
+        if (!free(i)) continue;
         const a = i ? ys[i - 1] : closed ? ys[n - 2] : ys[i], b = i < n - 1 ? ys[i + 1] : closed ? ys[1] : ys[i];
         ys[i] = ys[i] * 0.4 + (a + b) * 0.3;
       }
-      for (let i = 1; i < n; i++) if (!pin.has(i)) ys[i] = limit(ys[i], ys[i - 1], d[i] * grade);
-      for (let i = n - 2; i >= 0; i--) if (!pin.has(i)) ys[i] = limit(ys[i], ys[i + 1], d[i + 1] * grade);
-      if (closed) ys[0] = ys[n - 1] = pin.get(0) ?? (ys[0] + ys[n - 1]) / 2;
+      for (let i = 1; i < n; i++) if (free(i)) ys[i] = limit(ys[i], ys[i - 1], d[i] * grade);
+      for (let i = n - 2; i >= 0; i--) if (free(i)) ys[i] = limit(ys[i], ys[i + 1], d[i + 1] * grade);
+      if (closed) ys[0] = ys[n - 1] = free(0) ? (ys[0] + ys[n - 1]) / 2 : pin[0];
     }
     done.push(line.map(([x, z], i) => [x, z, Math.round(ys[i] * 1000) / 1000]));
   }
@@ -41,6 +41,34 @@ export function nearestY(roads, x, z, within = 7) {
   let y = null, d = within;
   for (const r of roads) for (const p of r) { const l = Math.hypot(p[0] - x, p[1] - z); if (l < d) { d = l; y = p[2]; } }
   return y;
+}
+
+const POOL = []; // the grids of wayField, used again by the next map: three times a megabyte per slot
+/**
+ * `roadField` of parts.js for big maps: every whole metre inside of the core, every second one outside, as `heightGrid` with step 2 asks for them.
+ * blend(x, z, h) pulls h onto the ways (flat for `flat` metres from the middle, gone after `reach`), dist(x, z) = metres to the next way.
+ * Good until the next call with the same slot.
+ */
+export function wayField(half, core, ways, flat = 4.3, reach = 11, slot = 0) {
+  const n = half * 2 + 1, [D, W, Y] = (POOL[slot] ??= [0, 0, 0].map(() => new Float32Array(n * n))), r2 = reach * reach, a0 = half - core, a1 = half + core;
+  const lim = (v) => (v < -half ? 0 : v > half ? n - 1 : Math.round(v + half)), even = (v) => { const i = Math.round((v + half) / 2) * 2; return i < 0 ? 0 : i > n - 1 ? n - 1 : i; };
+  const at = (x, z) => (x > -core && x < core && z > -core && z < core ? lim(z) * n + lim(x) : even(z) * n + even(x));
+  D.fill(1e6); W.fill(0); Y.fill(0);
+  for (const pts of ways) for (let s = 1; s < pts.length; s++) {
+    const [ax, az, ay] = pts[s - 1], [bx, bz, by] = pts[s], dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1, len = Math.sqrt(l2);
+    const i0 = lim(Math.min(ax, bx) - reach), j0 = lim(Math.min(az, bz) - reach), i1 = lim(Math.max(ax, bx) + reach), j1 = lim(Math.max(az, bz) + reach), out = i1 < a0 || i0 > a1 || j1 < a0 || j0 > a1, step = out ? 2 : 1;
+    for (let j = out ? j0 + (j0 & 1) : j0; j <= j1; j += step) for (let i = out ? i0 + (i0 & 1) : i0; i <= i1; i += step) {
+      const px = i - half - ax, pz = j - half - az, u = (px * dx + pz * dz) / l2, t = u < 0 ? 0 : u > 1 ? 1 : u, ex = px - dx * t, ez = pz - dz * t, d2 = ex * ex + ez * ez;
+      if (d2 > r2) continue;
+      const k = j * n + i, d = Math.sqrt(d2), f = 1 - d / reach, w = len * f * f / (d2 + 0.6);
+      if (d < D[k]) D[k] = d;
+      W[k] += w; Y[k] += w * (ay + (by - ay) * t);
+    }
+  }
+  return {
+    dist: (x, z) => D[at(x, z)],
+    blend(x, z, h) { const k = at(x, z), d = D[k]; return d > reach || !W[k] ? h : lerp(h, Y[k] / W[k], 1 - smooth(flat, reach, d)); },
+  };
 }
 
 /**
@@ -56,7 +84,7 @@ export function levels(half, list, raw) {
   return (x, z, h) => {
     for (const p of cells[c(x) * n + c(z)]) {
       let e;
-      if (p.d) { const a = Math.max(0, Math.abs(x - p.x) - p.w), b = Math.max(0, Math.abs(z - p.z) - p.d); e = Math.sqrt(a * a + b * b); } else e = Math.max(0, Math.hypot(x - p.x, z - p.z) - p.w);
+      if (p.d) { const a = Math.max(0, Math.abs(x - p.x) - p.w), b = Math.max(0, Math.abs(z - p.z) - p.d); e = Math.sqrt(a * a + b * b); } else { const a = x - p.x, b = z - p.z; e = Math.max(0, Math.sqrt(a * a + b * b) - p.w); }
       if (e < p.b) h = lerp(p.y, h, smooth(0, p.b, e));
     }
     return h;
