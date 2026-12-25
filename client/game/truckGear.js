@@ -11,10 +11,10 @@ const PITCH_MIN = -0.6; // the gun does not reach lower
 
 function gauge() {
   const root = document.createElement('div');
-  root.style.cssText = 'position:fixed;left:50%;bottom:118px;transform:translateX(-50%);width:210px;padding:7px 12px 9px;border-radius:9px;background:rgba(14,17,20,.66);color:#fff;font:600 12px/1.3 system-ui,sans-serif;letter-spacing:.04em;pointer-events:none;z-index:6;display:none;text-shadow:0 1px 2px #000';
+  root.style.cssText = 'position:fixed;left:50%;bottom:6.3rem;transform:translateX(-50%);width:21rem;padding:.35rem .7rem .5rem;border-radius:.35rem;background:rgb(24 16 11 / .92);border:.16rem solid var(--line);color:var(--cream);font:600 .85rem/1.3 var(--body);pointer-events:none;z-index:6;display:none;text-shadow:0 1px 2px #000';
   const head = document.createElement('div'), name = document.createElement('span'), note = document.createElement('span'), track = document.createElement('div'), bar = document.createElement('div');
-  head.style.cssText = 'display:flex;justify-content:space-between;margin-bottom:5px'; note.style.cssText = 'opacity:.85;font-weight:500';
-  track.style.cssText = 'height:6px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden'; bar.style.cssText = 'height:100%;width:100%;transform-origin:left;border-radius:3px';
+  head.style.cssText = 'display:flex;justify-content:space-between;margin-bottom:.25rem'; note.style.cssText = 'opacity:.85;font-weight:500';
+  track.style.cssText = 'height:.45rem;border-radius:.15rem;background:rgba(255,255,255,.18);overflow:hidden'; bar.style.cssText = 'height:100%;width:100%;transform-origin:left;border-radius:3px';
   head.append(name, note); track.append(bar); root.append(head, track); document.body.append(root);
   let last = '';
   return {

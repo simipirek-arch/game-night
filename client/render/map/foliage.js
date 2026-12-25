@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { rng } from '../../../shared/rng.js';
 import { Mesher, lin, mix, shade } from './mesh.js';
-import { CELL, leafAtlas } from './textures.js';
+import { CELL, SNOWY, leafAtlas } from './textures.js';
 import { patchHeightFog } from './fog.js';
 import { lookOf } from './looks.js';
 
@@ -199,7 +199,7 @@ function rockGeometry(seed) {
 /** Stone textured from three sides in metres, so neither tall pillars nor flat slabs stretch it; moss or snow grows on what faces up. */
 function createRockMaterial(tex, look) {
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
-  const top = (look.rock ?? [0.76, 0.81, 0.9, 0.88, 0.92, 0.98]).map((v) => v.toFixed(3)), snow = look.snow;
+  const top = (look.rock ?? SNOWY).map((v) => v.toFixed(3)), snow = look.snow;
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uRockMap: { value: tex.map }, uRockNrm: { value: tex.normalMap }, uMacroNoise: { value: tex.macroNoise } });
     s.vertexShader = s.vertexShader
@@ -219,7 +219,7 @@ function createRockMaterial(tex, look) {
         vec2 rx = vRP.zy * .3, ry = vRP.xz * .3, rz = vRP.xy * .3;
         vec3 rt = texture2D(uRockMap, rx).rgb * rw.x + texture2D(uRockMap, ry).rgb * rw.y + texture2D(uRockMap, rz).rgb * rw.z;
         float rm = texture2D(uMacroNoise, (vRP.xz + vRP.y) * .06).r, rm2 = texture2D(uMacroNoise, vRP.xz * .21 + .3).r;
-        diffuseColor.rgb *= rt * mix(1.05, 1.5, rm);
+        diffuseColor.rgb *= rt * mix(1.7, 2.4, rm);
         float grown = smoothstep(${snow ? '.42, .7' : '.5, .92'}, rn.y + (rm2 - .5) * ${snow ? '.3' : '.7'} + (rt.g - .5) * .35);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(${top.slice(0, 3)}), vec3(${top.slice(3)}), rm2) * (.75 + rt.g * .5), grown * ${snow ? '.96' : '.85'});`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>

@@ -340,7 +340,7 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0 0.35em; border: 0.1rem
 
 .carry { position: absolute; left: 50%; bottom: 6.6rem; transform: translateX(-50%); white-space: nowrap; padding: 0.22rem 0.85rem; background: rgb(20 14 9 / 0.92); border: 0.14rem solid var(--sun); border-radius: 2rem; font-size: 0.88rem; box-shadow: var(--drop); }
 
-.state-box { position: absolute; left: 50%; top: 68%; width: 30rem; transform: translateX(-50%); text-align: center; padding: 0.6rem 1rem 0.8rem; background: rgb(24 16 11 / 0.94); border: 0.2rem solid var(--rust); border-radius: 0.4rem; box-shadow: var(--drop); }
+.state-box { position: absolute; left: 50%; top: 74%; width: 30rem; transform: translateX(-50%); text-align: center; padding: 0.6rem 1rem 0.8rem; background: rgb(24 16 11 / 0.94); border: 0.2rem solid var(--rust); border-radius: 0.4rem; box-shadow: var(--drop); }
 .state-title { font: 2rem var(--display); color: var(--sun); }
 .bleed-bar { height: 0.6rem; margin-top: 0.4rem; }
 .bleed-bar i { background: var(--rust); }
@@ -493,7 +493,7 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0 0.35em; border: 0.1rem
 .streak-callout.show { animation: streak-stamp 0.38s cubic-bezier(0.2, 1.6, 0.4, 1); }
 @keyframes streak-stamp { from { opacity: 0; transform: translateX(-50%) rotate(-7deg) scale(1.55); } }
 
-.toasts { position: absolute; left: 50%; bottom: 13rem; z-index: 5; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 0.3rem; }
+.toasts { position: absolute; left: 50%; bottom: 13.8rem; z-index: 5; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 0.3rem; }
 .toasts li { max-width: 40rem; padding: 0.35rem 1rem; text-align: center; background: var(--cream); color: var(--ink); border: 0.16rem solid var(--line); border-radius: 0.3rem; box-shadow: var(--drop); }
 .toasts .toast-error { background: var(--rust); color: #fff; }
 .toasts .toast-good { background: var(--moss); }

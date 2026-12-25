@@ -70,8 +70,17 @@ export function createMapPlants(map, fogUniforms = null) {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind;').replace('#include <begin_vertex>', `#include <begin_vertex>
         vec2 wp = instanceMatrix[3].xz; float wh = clamp(position.y, 0., 12.), amp = wh * (wh < 2.5 ? .03 : .012);
         transformed.x += sin(uWind * 1.3 + wp.x * .35 + position.y * .6) * amp; transformed.z += cos(uWind * 1.1 + wp.y * .3 + position.y * .5) * amp;`);
-      s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
+      s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
+        .replace('#include <common>', '#include <common>\nuniform vec3 uSunDir, uSunCol; varying vec3 vLeafPos;')
+        // Light shines through the leaves, and a crown is never black inside
+        .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+          float through = pow(clamp(dot(normalize(vLeafPos - cameraPosition), uSunDir), 0., 1.), 3.);
+          reflectedLight.directDiffuse += diffuseColor.rgb * uSunCol * (through * .5 + .13);
+          reflectedLight.indirectDiffuse *= 1.45;`);
+      s.uniforms.uSunDir = { value: new THREE.Vector3(...map.env.sun).normalize() }; s.uniforms.uSunCol = { value: new THREE.Color(map.env.sunColor) };
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;').replace('#include <project_vertex>', '#include <project_vertex>\nvLeafPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;');
     };
+    mat.customProgramCacheKey = () => 'map-plants';
     if (fogUniforms) patchHeightFog(mat, fogUniforms, 'plants-hf');
     trash.push(tex, mat);
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), col = new THREE.Color(), r = rng(23);

@@ -562,15 +562,21 @@ export function createWater(map, env, fogUniforms = null) {
     `,
   });
 
+  const outer = [], geos = [];
   const mat = make(0), fallMat = make(1);
   const geo = new THREE.PlaneGeometry(S, S).rotateX(-Math.PI / 2);
+  if (map.props.some((p) => p.type === 'sea')) {
+    // The open sea south of the map; beyond the edge the depth of the last metre goes on
+    const far = 900, sea = new THREE.PlaneGeometry(far * 2 + S, far).rotateX(-Math.PI / 2).translate(0, 0, map.half + far / 2), sides = new THREE.Mesh(sea, mat);
+    sides.position.y = map.waterLevel; sides.renderOrder = 2; outer.push(sides); geos.push(sea);
+  }
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.y = map.waterLevel;
   mesh.renderOrder = 2;
 
   const group = new THREE.Group();
-  group.add(mesh);
-  const geos = [geo];
+  group.add(mesh, ...outer);
+  geos.push(geo);
 
   for (const p of map.props) {
     if (p.type === 'waterfall') {

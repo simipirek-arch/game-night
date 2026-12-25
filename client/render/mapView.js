@@ -98,7 +98,7 @@ export function createMapView(map, scene, { quality = 'high', renderer = null, g
   const used = new Set(mesher.buckets.keys());
   used.add('boulder'); // drawn by the instanced rocks of foliage.js
 
-  const { mats, textures, shared } = createMaterials(aniso, used);
+  const { mats, textures, shared } = createMaterials(aniso, used, look);
   const posters = used.has('poster') ? posterAtlas(aniso) : null;
   if (signs && used.has('sign')) {
     mats.sign = new THREE.MeshStandardMaterial({
@@ -257,13 +257,13 @@ function createSellZone(map) {
   const decal = texture(c, { repeat: false }), dg = new THREE.PlaneGeometry(r * 2, r * 2).rotateX(-Math.PI / 2).rotateY(map.shop.yaw + Math.PI);
   const dm = new THREE.MeshBasicMaterial({ map: decal, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), disc = new THREE.Mesh(dg, dm);
   disc.position.set(x, y + 0.03, z); disc.renderOrder = 1; group.add(disc);
-  const uT = { value: 0 }, beamMat = (h, a) => new THREE.ShaderMaterial({
+  const uT = { value: 0 }, beamMat = (h, a, soft) => new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uT },
-    vertexShader: 'varying float vY, vFar; void main(){ vY = position.y; vFar = smoothstep(4., 22., length((modelMatrix * vec4(position, 1.)).xz - cameraPosition.xz)); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    vertexShader: 'varying float vY, vFar, vRim; void main(){ vec3 n = normalize(normalMatrix * vec3(normal.x, 0., normal.z)), v = (modelViewMatrix * vec4(position, 1.)).xyz; vRim = abs(dot(n, normalize(v))); vY = position.y; vFar = smoothstep(4., 22., length((modelMatrix * vec4(position, 1.)).xz - cameraPosition.xz)); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     // Faint from close by, so that it does not hide what happens at the shop.
-    fragmentShader: `varying float vY, vFar; uniform float uT; void main(){ float k = 1. - vY / ${h.toFixed(1)}; gl_FragColor = vec4(1., .66, .16, k * k * ${a.toFixed(2)} * (.15 + .85 * vFar) * (.85 + .15 * sin(uT * 2. - vY * .8))); }`,
+    fragmentShader: `varying float vY, vFar, vRim; uniform float uT; void main(){ float k = 1. - vY / ${h.toFixed(1)}; gl_FragColor = vec4(1., .66, .16, k * k * vRim * ${soft ? 'vRim * vRim * ' : ''}${a.toFixed(2)} * (.15 + .85 * vFar) * (.85 + .15 * sin(uT * 2. - vY * .8))); }`,
   });
-  for (const [rad, h, a] of [[r, 1.6, 0.4], [0.9, 60, 0.42]]) { const cg = new THREE.CylinderGeometry(rad, rad, h, 40, 1, true).translate(0, h / 2, 0), cm = beamMat(h, a), m = new THREE.Mesh(cg, cm); m.position.set(x, y, z); m.renderOrder = 3; group.add(m); trash.push(cg, cm); }
+  for (const [rad, h, a] of [[r, 1.6, 0.4], [0.9, 60, 0.42]]) { const cg = new THREE.CylinderGeometry(rad, rad, h, 40, 1, true).translate(0, h / 2, 0), cm = beamMat(h, a, rad < 2), m = new THREE.Mesh(cg, cm); m.position.set(x, y, z); m.renderOrder = 3; group.add(m); trash.push(cg, cm); }
   const [sc, s] = canvas(512, 192);
   s.fillStyle = 'rgba(28,20,12,.88)'; s.beginPath(); s.roundRect(6, 6, 500, 180, 34); s.fill(); s.strokeStyle = '#ffc22e'; s.lineWidth = 10; s.stroke();
   s.fillStyle = '#ffd86b'; s.textAlign = 'center'; s.textBaseline = 'middle'; s.font = '900 104px "Trebuchet MS", sans-serif'; s.fillText('VÝKUP', 256, 100);

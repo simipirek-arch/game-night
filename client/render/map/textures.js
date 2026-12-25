@@ -172,56 +172,20 @@ const PBR_DRAW = {
   },
   // Natural stratified cliff & boulder rock WITHOUT rectangular block joints: layered sedimentary cracks + rough grain
   cliffRock(g, h, ro, S, r) {
-    g.fillStyle = 'rgb(154,150,136)'; g.fillRect(0, 0, S, S);
-    h.fillStyle = grey(128); h.fillRect(0, 0, S, S);
-    ro.fillStyle = grey(224); ro.fillRect(0, 0, S, S);
-    // Undulating horizontal rock strata bands (seamless wrap in X)
-    const bands = 14;
-    for (let j = 0; j < bands; j++) {
-      const yBase = (j / bands) * S;
-      const bandH = S / bands + 4;
-      const tone = 132 + r() * 58;
-      const warm = 0.94 + r() * 0.12;
-      g.fillStyle = `rgba(${(tone * warm) | 0},${(tone * 0.98) | 0},${(tone * 0.86) | 0},0.55)`;
-      h.fillStyle = grey(95 + r() * 115, 0.52);
-      ro.fillStyle = grey(185 + r() * 55, 0.55);
-      const phase = r() * 6.283, amp = 3 + r() * 7;
-      for (const dy of [0, -S, S]) {
-        g.beginPath(); h.beginPath(); ro.beginPath();
-        for (let i = 0; i <= 16; i++) {
-          const x = (i / 16) * S;
-          const y = yBase + dy + Math.sin((i / 16) * 6.283 + phase) * amp + Math.sin((i / 16) * 12.566 - phase) * (amp * 0.4);
-          if (i === 0) { g.moveTo(x, y); h.moveTo(x, y); ro.moveTo(x, y); }
-          else { g.lineTo(x, y); h.lineTo(x, y); ro.lineTo(x, y); }
-        }
-        g.lineTo(S, yBase + dy + bandH); g.lineTo(0, yBase + dy + bandH); g.closePath(); g.fill();
-        h.lineTo(S, yBase + dy + bandH); h.lineTo(0, yBase + dy + bandH); h.closePath(); h.fill();
-        ro.lineTo(S, yBase + dy + bandH); ro.lineTo(0, yBase + dy + bandH); ro.closePath(); ro.fill();
+    PBR_DRAW.boulder(g, h, ro, S, r);
+    // A few broad, uneven beds; many thin parallel lines would look like planks
+    for (let j = 0; j < 4; j++) {
+      const y0 = (j + r() * 0.6) * (S / 4), t = 10 + r() * 22, ph = r() * 6.283, v = r() < 0.5 ? 70 : 215;
+      g.fillStyle = grey(v, 0.13); h.fillStyle = grey(v, 0.3);
+      for (const dy of [0, -S, S]) for (const c of [g, h]) {
+        const edge = (x, k) => Math.sin((x / S) * 6.283 + ph + k) * 9 + Math.sin((x / S) * 18.85 + ph * 2 + k) * 4 + Math.sin((x / S) * 44 - ph) * 2;
+        c.beginPath();
+        for (let x = 0; x <= S; x += 8) c.lineTo(x, y0 + dy + edge(x, 0));
+        for (let x = S; x >= 0; x -= 8) c.lineTo(x, y0 + dy + t + edge(x, 1.5));
+        c.fill();
       }
     }
-    // Jagged layered rock fissures & diagonal fracture cracks
-    for (let i = 0; i < 28; i++) {
-      let x = r() * S, y = r() * S;
-      const horiz = r() < 0.65;
-      const lw = 1.2 + r() * 2.2;
-      g.strokeStyle = `rgba(42,40,34,${0.32 + r() * 0.28})`; g.lineWidth = lw;
-      h.strokeStyle = grey(18, 0.72); h.lineWidth = lw + 0.8;
-      ro.strokeStyle = grey(248, 0.6); ro.lineWidth = lw + 1;
-      g.beginPath(); h.beginPath(); ro.beginPath();
-      g.moveTo(x, y); h.moveTo(x, y); ro.moveTo(x, y);
-      for (let k = 0; k < 6; k++) {
-        x += horiz ? (10 + r() * 26) : (r() - 0.5) * 18;
-        y += horiz ? (r() - 0.5) * 10 : (10 + r() * 24);
-        g.lineTo(x, y); h.lineTo(x, y); ro.lineTo(x, y);
-      }
-      g.stroke(); h.stroke(); ro.stroke();
-    }
-    // Rough craggy rock grain & mineral flecks
-    speckle(g, 2200, S, r, { lo: 68, hi: 220, a: 0.14, min: 1, max: 3.5 });
-    speckle(h, 2600, S, r, { lo: 45, hi: 235, a: 0.28, min: 1, max: 4.5 });
-    speckle(ro, 1000, S, r, { lo: 165, hi: 248, a: 0.25, min: 1.5, max: 5 });
   },
-  // Darker, irregular, richly textured weathered temple moss (fixes bright flat green stripe on temple tops!)
   // Solid stone without layers: soft lumps, chips and thin cracks in every direction
   boulder(g, h, ro, S, r) {
     g.fillStyle = 'rgb(168,166,160)'; g.fillRect(0, 0, S, S);
@@ -523,6 +487,7 @@ const FACADE = {
   },
 };
 
+export const SNOWY = [0.76, 0.81, 0.9, 0.88, 0.92, 0.98]; // linear, two shades
 const MAT_CONFIG = {
   plain:      { size: 128, roughness: 0.72, metalness: 0.04, normalScale: 0.25 },
   plaster:    { size: 256, roughness: 0.92, metalness: 0.0,  normalScale: 0.48, dampBase: true },
@@ -563,10 +528,10 @@ function patchWorldWeathering(mat, macroNoise, cfg, name) {
           float mA = texture2D(uMacroNoise, muv * 0.065).r;
           float mB = texture2D(uMacroNoise, muv.yx * 0.17 + 0.29).r;
           float upMask = smoothstep(0.30, 0.78, vWNrm.y + (mA - 0.5) * 0.48);
-          float edgeMoss = smoothstep(5.4, 9.2, vWPos.y) * smoothstep(0.32, 0.74, mA * 0.65 + mB * 0.35);
-          float mMask = clamp(max(upMask, edgeMoss * 0.85), 0.0, 0.90);
+          float edgeMoss = ${cfg.edge ? 'smoothstep(5.4, 9.2, vWPos.y) * smoothstep(0.32, 0.74, mA * 0.65 + mB * 0.35)' : '0.0'};
+          float mMask = clamp(max(upMask, edgeMoss * 0.85), 0.0, ${cfg.snow ? '0.97' : '0.90'});
           float det = clamp(dot(diffuseColor.rgb, vec3(0.35, 0.45, 0.20)) * 3.4, 0.52, 1.48);
-          vec3 mossCol = mix(vec3(0.095, 0.145, 0.052), vec3(0.165, 0.225, 0.082), mB) * det;
+          vec3 mossCol = mix(vec3(${cfg.growth.slice(0, 3)}), vec3(${cfg.growth.slice(3)}), mB) * ${cfg.snow ? 'mix(1.0, det, 0.15)' : 'det'};
           diffuseColor.rgb = mix(diffuseColor.rgb, mossCol, mMask);
         }` : cfg.darkMoss ? `
         {
@@ -602,7 +567,7 @@ function patchWorldWeathering(mat, macroNoise, cfg, name) {
         float rVar = texture2D(uMacroNoise, (abs(vWNrm.y) > 0.65 ? vWPos.xz : vec2(vWPos.x + vWPos.z, vWPos.y)) * 0.043).r;
         roughnessFactor = clamp(roughnessFactor + (rVar - 0.5) * 0.18, 0.08, 0.98);`);
   };
-  mat.customProgramCacheKey = () => `pbr-${name}`;
+  mat.customProgramCacheKey = () => `pbr-${name}-${cfg.growth ?? ''}`;
   return mat;
 }
 
@@ -648,7 +613,7 @@ function createFakeRoomGlassMaterial(macroNoise) {
 /**
  * Builds only the procedural PBR materials needed by `used` (a Set of bucket names), cutting load time and VRAM.
  */
-export function createMaterials(maxAniso, used = null) {
+export function createMaterials(maxAniso, used = null, look = {}) {
   const mats = {}, textures = [], shared = {};
   const keep = (t) => { t.anisotropy = maxAniso; textures.push(t); return t; };
   const macroNoise = keep(noiseTexture());
@@ -657,7 +622,8 @@ export function createMaterials(maxAniso, used = null) {
   for (const name of Object.keys(PBR_DRAW)) {
     const sIdx = seed++;
     if (used && !used.has(name)) continue;
-    const cfg = MAT_CONFIG[name] ?? MAT_CONFIG.plain;
+    let cfg = MAT_CONFIG[name] ?? MAT_CONFIG.plain;
+    if (cfg.mossTop) cfg = { ...cfg, snow: look.snow, edge: look.backdrop === 'jungle', growth: (look.rock ?? SNOWY).map((v) => v.toFixed(3)) };
     const S = cfg.size ?? 256;
     const [c, g] = canvas(S);
     const [hc, h] = canvas(S, S, true);

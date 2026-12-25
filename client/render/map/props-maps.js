@@ -14,6 +14,19 @@ const SNOW = 0xf4f8ff, IRON = 0x454c56, DARK = 0x2b2e35, PI = Math.PI;
 const quad = (m, mat, a, b, c, d, col) => m.poly(mat, [a, b, c, d], null, Array.isArray(col) ? col : lin(col));
 /** Quad visible from both sides. */
 const sheet = (m, mat, a, b, c, d, col) => { quad(m, mat, a, b, c, d, col); quad(m, mat, d, c, b, a, shade(col, 0.8)); };
+/** Rows of points (seen from outside: left to right, rows bottom to top) as one smooth, textured surface. col(j, i) = colour of a corner. */
+function skin(m, mat, P, col, closed = false) {
+  const R = P.length, n = P[0].length, at = (j, i) => P[Math.min(R - 1, Math.max(0, j))][closed ? (i + n) % n : Math.min(n - 1, Math.max(0, i))];
+  const N = P.map((row, j) => row.map((_, i) => {
+    const a = at(j, i - 1), b = at(j, i + 1), c = at(j - 1, i), d = at(j + 1, i), u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - c[0], d[1] - c[1], d[2] - c[2]];
+    const x = u[1] * v[2] - u[2] * v[1], y = u[2] * v[0] - u[0] * v[2], z = u[0] * v[1] - u[1] * v[0], l = Math.hypot(x, y, z) || 1;
+    return [(x * m.c + z * m.s) / l, y / l, (z * m.c - x * m.s) / l];
+  }));
+  for (let j = 0; j < R - 1; j++) for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const k = (i + 1) % n, q = [[j, i], [j, k], [j + 1, k], [j + 1, i]];
+    m.poly(mat, q.map(([a, b]) => P[a][b]), null, q.map(([a, b]) => col(a, b)), q.map(([a, b]) => N[a][b]));
+  }
+}
 const seedOf = (p) => rng((Math.round(p.x * 31 + p.z * 17 + p.y * 7) >>> 0) + 5);
 const wheel = (m, x, y, z, r, w, c = 0x24262b) => { m.tube('plain', [x - w / 2, y, z], [x + w / 2, y, z], r, r, 12, c); m.tube('plain', [x + w / 2, y, z], [x - w / 2, y, z], r, r, 12, c); };
 const legs = (m, x, z, h, t, c) => { for (const a of [-x, x]) for (const b of [-z, z]) m.box('plain', a, 0, b, t, h, t, c); };
@@ -25,15 +38,13 @@ export const MAP_PROPS = {
     const nx = Math.max(1, Math.round(p.sx / cell)), nz = Math.max(1, Math.round(p.sz / cell)), ny = Math.max(1, Math.round(H / cell)), top = p.top ?? (ctx.city ? SNOW : 0x9aa35c);
     const face = (n, at) => {
       const P = Array.from({ length: ny + 1 }, (_, j) => Array.from({ length: n + 1 }, (_, i) => at(i / n, j / ny, i === 0 || i === n || j === 0 || j === ny ? 0 : (r() - 0.62) * 2 * amp)));
-      for (let j = 0; j < ny; j++) for (let i = 0; i < n; i++) {
-        const [a, b, c, d] = [P[j][i], P[j][i + 1], P[j + 1][i + 1], P[j + 1][i]], v = 0.8 + 0.2 * (j / ny) + r() * 0.24, lip = j === ny - 1 && !soft;
-        m.poly(soft ? 'moss' : 'plain', [a, b, c], soft ? [[0, 0], [0.4, 0], [0.4, 0.4]] : null, shade(base, v)); m.poly(soft ? 'moss' : 'plain', [a, c, d], soft ? [[0, 0], [0.4, 0.4], [0, 0.4]] : null, lip && r() < 0.5 ? mix(shade(base, v), top, 0.55) : shade(base, v * (0.9 + r() * 0.16)));
-      }
+      const tone = P.map((row, j) => row.map(() => shade(base, (0.78 + 0.22 * (j / ny) + r() * 0.12) * (soft ? 1 : 1.5))));
+      skin(m, soft ? 'moss' : 'cliffRock', P, (j, i) => tone[j][i]);
     };
     face(nx, (u, v, d) => [X * (2 * u - 1), H * v, Z + d]); face(nx, (u, v, d) => [X * (1 - 2 * u), H * v, -Z - d]);
     face(nz, (u, v, d) => [X + d, H * v, Z * (1 - 2 * u)]); face(nz, (u, v, d) => [-X - d, H * v, Z * (2 * u - 1)]);
     const T = Array.from({ length: nz + 1 }, (_, j) => Array.from({ length: nx + 1 }, (_, i) => [X * (2 * i / nx - 1), H + (i % nx && j % nz ? r() * (soft ? 0.12 : 0.1) : 0), Z * (1 - 2 * j / nz)]));
-    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) quad(m, soft ? 'moss' : 'plain', T[j][i], T[j][i + 1], T[j + 1][i + 1], T[j + 1][i], shade(top, 0.93 + r() * 0.1));
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) quad(m, soft ? 'moss' : 'cliffRock', T[j][i], T[j][i + 1], T[j + 1][i + 1], T[j + 1][i], soft ? shade(top, 0.93 + r() * 0.1) : shade(base, 1.4));
     if (p.under) quad(m, 'plain', [-X, 0, -Z], [X, 0, -Z], [X, 0, Z], [-X, 0, Z], shade(base, 0.6));
   },
   tileroof(m, p) {
@@ -55,12 +66,9 @@ export const MAP_PROPS = {
     const n = p.ys.length - 1, rows = [-2, 0.18, 0.42, 0.7, 1], P = [];
     m.at(0, 0, 0, turn * PI / 2);
     for (let j = 0; j < rows.length; j++) P.push(p.ys.map((y, i) => { const ends = i === 0 || i === n, x = -H + Math.min(2 * H, i * p.step), h = p.h * (alps ? 0.75 + 0.5 * Math.abs(Math.sin(i * 0.7 + turn)) : 1); return [ends ? x : x + (j ? (r() - 0.5) * 1.3 : 0), y + (j ? rows[j] * h + (j < 4 ? (r() - 0.5) * 0.8 : r()) : -2), -H - (ends ? 0 : j > 1 ? r() * 0.7 + j * 0.12 : 0.02)]; }));
-    for (let j = 0; j < rows.length - 1; j++) for (let i = 0; i < n; i++) {
-      const [a, b, c, d] = [P[j][i], P[j][i + 1], P[j + 1][i + 1], P[j + 1][i]], k = shade(C[0], 0.78 + r() * 0.36), g = r() < (alps ? 0.3 : 0.2) + j * 0.08 ? mix(k, C[1], 0.75) : k;
-      m.poly('plain', [a, b, c], null, k); m.poly('plain', [a, c, d], null, g);
-    }
-    const back = P[4].map(([x, y]) => [x * (1 + 34 / H), y + (alps ? 13 + 9 * Math.sin(x * 0.09 + turn * 2) + r() * 5 : 1.5), -H - 34]);
-    for (let i = 0; i < n; i++) { m.poly('plain', [P[4][i], P[4][i + 1], back[i + 1]], null, shade(C[2], 0.92 + r() * 0.12)); m.poly('plain', [P[4][i], back[i + 1], back[i]], null, alps && r() < 0.35 ? mix(C[0], C[2], 0.3) : shade(C[2], 0.92 + r() * 0.12)); }
+    const back = [0.5, 1].map((t) => P[4].map(([x, y]) => [x * (1 + 34 * t / H), y + (alps ? (13 + 9 * Math.sin(x * 0.09 + turn * 2) + r() * 5) * t ** 0.8 : 1.5 * t + r() * 0.5), -H - 34 * t]));
+    const all = [...P, ...back], park = p.kind === 'park', tone = all.map((row, j) => row.map(() => (j < 5 ? shade(C[0], (0.85 + r() * 0.22) * (park ? 1 : 1.45)) : shade(alps || !park ? C[0] : C[2], alps || !park ? 1.45 : 0.9 + r() * 0.12))));
+    skin(m, park ? 'plain' : 'cliffRock', all, (j, i) => tone[j][i]);
   },
   backdrop(m, p) {
     const H = p.half, r = rng(77), alps = p.kind === 'alps';
@@ -70,15 +78,19 @@ export const MAP_PROPS = {
       return;
     }
     const peak = (x, z, R, h, rock, cap) => {
-      const n = 9, rings = [1, 0.62, 0.3], P = rings.map((q, j) => Array.from({ length: n }, (_, i) => { const a = (i / n) * 6.283, R2 = R * q * (0.8 + r() * 0.4); return [x + Math.cos(a) * R2, -4 + h * [0, 0.4, 0.74][j] * (0.86 + r() * 0.28), z - Math.sin(a) * R2]; })), tip = [x, h, z];
-      for (let i = 0; i < n; i++) { const k = (i + 1) % n; for (let j = 0; j < 2; j++) { const lo = j ? mix(rock, cap, 0.35 + r() * 0.5) : rock; m.poly('plain', [P[j][i], P[j][k], P[j + 1][k]], null, shade(lo, 0.85 + r() * 0.3)); m.poly('plain', [P[j][i], P[j + 1][k], P[j + 1][i]], null, shade(j ? cap : mix(rock, cap, r() * 0.6), 0.85 + r() * 0.2)); } m.poly('plain', [P[2][i], P[2][k], tip], null, shade(cap, 0.92 + r() * 0.1)); }
+      const n = 18, rings = [[1, 0], [0.8, 0.2], [0.62, 0.4], [0.44, 0.6], [0.27, 0.78], [0.12, 0.92], [0.01, 1]], ph = r() * 6.283;
+      // Ridges run from the top down; between them it falls back
+      const ridge = Array.from({ length: n }, (_, i) => 1 + 0.2 * Math.sin((i / n) * 6.283 * 3 + ph) + 0.13 * Math.sin((i / n) * 6.283 * 5 - ph) + (r() - 0.5) * 0.12);
+      const P = rings.map(([q, y]) => Array.from({ length: n }, (_, i) => { const a = (i / n) * 6.283, f = R * q * (1 + (ridge[i] - 1) * Math.min(1, 1.6 - q)); return [x + Math.cos(a) * f, -4 + h * Math.min(1, y * (1 + (r() - 0.5) * 0.16)), z - Math.sin(a) * f]; }));
+      const tone = P.map((row, j) => row.map((_, i) => mix(shade(rock, 0.85 + r() * 0.25), cap, Math.min(1, Math.max(0, (rings[j][1] - 0.25) * 1.5 + (ridge[i] - 1) * 1.6 + (r() - 0.5) * 0.35)))));
+      skin(m, 'plain', P, (j, i) => tone[j][i], true);
     };
     for (let i = 0; i < 22; i++) {
-      const a = (i / 22) * 6.283 + r() * 0.2, dz = Math.sin(a), d = alps ? 200 + r() * 70 : 190 + r() * 60;
+      const a = (i / 22) * 6.283 + r() * 0.2, dz = Math.sin(a), d = H + (alps ? 110 + r() * 70 : 100 + r() * 60);
       if (p.kind === 'coast' && dz > 0.1) continue; // open sea in the south
       peak(Math.cos(a) * d, dz * d, alps ? 58 + r() * 30 : 60 + r() * 20, alps ? 75 + r() * 60 - dz * 20 : 18 + r() * 22, alps ? 0x7f8aa0 : 0x7d8c5a, alps ? 0xf2f6ff : 0x93a35f);
     }
-    if (p.kind === 'coast') for (const [x, z, R, h] of [[-150, 210, 34, 20], [120, 250, 44, 26]]) peak(x, z, R, h, 0x9b8f7c, 0x84955a);
+    if (p.kind === 'coast') for (const [x, z, R, h] of [[-150, 120, 34, 20], [120, 160, 44, 26]]) peak(x, H + z, R, h, 0x9b8f7c, 0x84955a);
   },
   lampion(m, p) { m.box('plain', 0, 0, 0, 0.5, 0.1, 0.5, IRON); m.box('glow', 0, -0.12, 0, 0.4, 0.12, 0.4, p.c, { bottom: true }); },
   window2(m, p) { quad(m, 'plain', [0.65, -0.1, -0.03], [-0.65, -0.1, -0.03], [-0.65, 1.1, -0.03], [0.65, 1.1, -0.03], 0xf1ebdd); quad(m, 'glow', [0.5, 0, -0.05], [-0.5, 0, -0.05], [-0.5, 1, -0.05], [0.5, 1, -0.05], p.c ?? 0xf0b860); m.box('plain', 0, 0, -0.06, 0.06, 1, 0.03, 0xf1ebdd); for (const s of [-1, 1]) m.box('plain', s * 0.86, -0.05, -0.05, 0.34, 1.1, 0.05, 0x8f3b30); },
@@ -153,7 +165,7 @@ export const MAP_PROPS = {
   ball2(m, p) { m.ball('plain', 0, 0, 0, p.r, p.c, 1, 16); for (const s of [-1, 1]) for (let i = 0; i < 14; i++) { const P = (t) => { const a = t * PI * 2 / 14, x = s * (0.45 + 0.35 * Math.cos(a * 1)), y = Math.sin(a), l = Math.hypot(x, y, Math.cos(a) * 0.9); return [x / l * p.r * 1.005, y / l * p.r * 1.005, Math.cos(a) * 0.9 / l * p.r * 1.005]; }; m.tube('plain', P(i), P(i + 1), 0.05, 0.05, 4, 0xf4f0e4, { caps: false }); } },
   hydrant(m) { const c = 0xd1352a; m.cyl('plain', 0, 0, 0, 0.8, 0.2, shade(c, 0.7), 14); m.cyl('plain', 0, 0.2, 0, 0.58, 1.7, c, 14); m.cyl('plain', 0, 1.8, 0, 0.74, 0.16, shade(c, 0.8), 14); m.ball('plain', 0, 1.98, 0, 0.58, c, 0.95, 12); m.cyl('plain', 0, 2.48, 0, 0.17, 0.22, 0xf0c040, 6); for (const s of [-1, 1]) { m.tube('plain', [s * 0.5, 1.25, 0], [s * 0.78, 1.25, 0], 0.26, 0.26, 10, 0xf0c040); } m.tube('plain', [0, 1.1, -0.5], [0, 1.1, -0.76], 0.33, 0.33, 10, 0xf0c040); },
   // Bay
-  sea(m, p) { const H = p.half, c = 0x5b8a96, F = 700; quad(m, 'plain', [-F, -0.03, F], [F, -0.03, F], [F, -0.03, H], [-F, -0.03, H], c); },
+  sea() {}, // the open sea is a part of the water in ground.js
   buoys(m, p) { const n = Math.round(p.half * 2 / 5); for (let i = 0; i <= n; i++) { const x = -p.half + (i * p.half * 2) / n; m.ball('plain', x, 0.12, 0, 0.42, i % 2 ? 0xd8402c : 0xf4f0e4, 1, 8); if (i % 6 === 3) { m.cyl('plain', x, 0.2, 0, 0.36, 1.7, 0xd8402c, 8, 0.1); m.ball('glow', x, 2, 0, 0.16, 0xffc040, 1, 5); } if (i < n) for (let j = 0; j < 3; j++) { const q = p.half * 2 / n, y = (t) => 0.1 - 0.5 * t * (1 - t); m.tube('plain', [x + q * j / 3, y(j / 3), 0], [x + q * (j + 1) / 3, y((j + 1) / 3), 0], 0.05, 0.05, 4, 0xc9b183, { caps: false }); } } },
   lighthouse(m, p) {
     const n = 8, h = p.h / n; for (let i = 0; i < n; i++) m.cyl('plaster', 0, i * h, 0, p.r + 0.02, h, i % 2 ? 0xc8402f : 0xf3eee0, 22, p.r + 0.02);

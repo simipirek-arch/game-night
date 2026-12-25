@@ -5,7 +5,7 @@ const LOOKS = {
     fog: { baseY: -0.5, falloff: 0.045, heightStr: 0.34, sunStr: 0.55, thickColor: 0xcbd5e1, thickNear: 2.5, thickFar: 50 },
   },
   jungle: {
-    snow: false, hemi: [0xe2f0cf, 0x6f7348], fill: 0.22, env: 0.66, air: 'fireflies', backdrop: 'jungle', birds: 0x2c3624, rock: [0.095, 0.145, 0.052, 0.165, 0.225, 0.082],
+    snow: false, hemi: [0xe2f0cf, 0x6f7348], fill: 0.3, env: 0.8, air: 'fireflies', backdrop: 'jungle', birds: 0x2c3624, rock: [0.13, 0.195, 0.07, 0.23, 0.31, 0.11],
     fog: { baseY: -0.8, falloff: 0.075, heightStr: 0.48, sunStr: 0.48, thickColor: 0xb7c6a5, thickNear: 2, thickFar: 50 },
   },
   mountains: {
