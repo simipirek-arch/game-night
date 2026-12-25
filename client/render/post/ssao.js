@@ -32,7 +32,7 @@ float ign(vec2 p) {
 }
 
 void main() {
-  float rawD = texture2D(tDepth, vUv).r;
+  float rawD = textureLod(tDepth, vUv, 0.0).r;
   if (rawD < ${VIEW_DEPTH_CUTOFF} || rawD >= 0.9999) {
     gl_FragColor = vec4(1.0);
     return;
@@ -48,10 +48,10 @@ void main() {
   vec3 P = viewPosAt(vUv, z0);
 
   // Reconstruct view-space normal using minimum-depth-difference cross neighbors to avoid silhouette halos
-  float dL = texture2D(tDepth, vUv - vec2(uTexel.x, 0.0)).r;
-  float dR = texture2D(tDepth, vUv + vec2(uTexel.x, 0.0)).r;
-  float dB = texture2D(tDepth, vUv - vec2(0.0, uTexel.y)).r;
-  float dT = texture2D(tDepth, vUv + vec2(0.0, uTexel.y)).r;
+  float dL = textureLod(tDepth, vUv - vec2(uTexel.x, 0.0), 0.0).r;
+  float dR = textureLod(tDepth, vUv + vec2(uTexel.x, 0.0), 0.0).r;
+  float dB = textureLod(tDepth, vUv - vec2(0.0, uTexel.y), 0.0).r;
+  float dT = textureLod(tDepth, vUv + vec2(0.0, uTexel.y), 0.0).r;
 
   float zL = dL < ${VIEW_DEPTH_CUTOFF} ? z0 : linearizeDepth(dL);
   float zR = dR < ${VIEW_DEPTH_CUTOFF} ? z0 : linearizeDepth(dR);
@@ -93,7 +93,7 @@ void main() {
   for (int i = 0; i < 8; i++) {
     vec2 suv = vUv + (rot * dirs[i]) * uvScale;
     if (suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0) continue;
-    float sd = texture2D(tDepth, suv).r;
+    float sd = textureLod(tDepth, suv, 0.0).r;
     if (sd < ${VIEW_DEPTH_CUTOFF} || sd >= 0.9999) continue;
     float sz = linearizeDepth(sd);
     vec3 S = viewPosAt(suv, sz);
@@ -126,13 +126,13 @@ float linearizeDepth(float d) {
 }
 
 void main() {
-  float d0 = texture2D(tDepth, vUv).r;
+  float d0 = textureLod(tDepth, vUv, 0.0).r;
   if (d0 < ${VIEW_DEPTH_CUTOFF} || d0 >= 0.9999) {
     gl_FragColor = vec4(1.0);
     return;
   }
   float z0 = linearizeDepth(d0);
-  float sum = texture2D(tAO, vUv).r * 0.28;
+  float sum = textureLod(tAO, vUv, 0.0).r * 0.28;
   float wSum = 0.28;
 
   // 4 symmetric taps (total 5-tap separable bilateral blur)
@@ -146,20 +146,20 @@ void main() {
     vec2 off = uStep * fi;
 
     vec2 uvA = vUv + off;
-    float dA = texture2D(tDepth, uvA).r;
+    float dA = textureLod(tDepth, uvA, 0.0).r;
     if (dA >= ${VIEW_DEPTH_CUTOFF} && dA < 0.9999) {
       float zA = linearizeDepth(dA);
       float wA = bw * exp(-abs(zA - z0) * 2.2 / max(z0 * 0.12, 0.25));
-      sum += texture2D(tAO, uvA).r * wA;
+      sum += textureLod(tAO, uvA, 0.0).r * wA;
       wSum += wA;
     }
 
     vec2 uvB = vUv - off;
-    float dB = texture2D(tDepth, uvB).r;
+    float dB = textureLod(tDepth, uvB, 0.0).r;
     if (dB >= ${VIEW_DEPTH_CUTOFF} && dB < 0.9999) {
       float zB = linearizeDepth(dB);
       float wB = bw * exp(-abs(zB - z0) * 2.2 / max(z0 * 0.12, 0.25));
-      sum += texture2D(tAO, uvB).r * wB;
+      sum += textureLod(tAO, uvB, 0.0).r * wB;
       wSum += wB;
     }
   }

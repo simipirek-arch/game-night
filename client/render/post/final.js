@@ -95,11 +95,11 @@ void main() {
   vec3 color;
   if (ca > 0.0002) {
     vec2 dir = centered * ca;
-    color.r = texture2D(tColor, clamp(uv + dir, vec2(0.001), vec2(0.999))).r;
-    color.g = texture2D(tColor, uv).g;
-    color.b = texture2D(tColor, clamp(uv - dir, vec2(0.001), vec2(0.999))).b;
+    color.r = textureLod(tColor, clamp(uv + dir, vec2(0.001), vec2(0.999)), 0.0).r;
+    color.g = textureLod(tColor, uv, 0.0).g;
+    color.b = textureLod(tColor, clamp(uv - dir, vec2(0.001), vec2(0.999)), 0.0).b;
   } else {
-    color = texture2D(tColor, uv).rgb;
+    color = textureLod(tColor, uv, 0.0).rgb;
   }
 
   // Light radial speed-streak softening at the very edges during slides/sprints (keeps center crisp)
@@ -107,31 +107,31 @@ void main() {
     float sm = uSpeed * smoothstep(0.22, 0.7, r);
     vec2 stepDir = centered * (0.011 * sm);
     vec3 blur = (
-      texture2D(tColor, clamp(uv - stepDir, vec2(0.001), vec2(0.999))).rgb +
-      texture2D(tColor, clamp(uv - stepDir * 2.0, vec2(0.001), vec2(0.999))).rgb
+      textureLod(tColor, clamp(uv - stepDir, vec2(0.001), vec2(0.999)), 0.0).rgb +
+      textureLod(tColor, clamp(uv - stepDir * 2.0, vec2(0.001), vec2(0.999)), 0.0).rgb
     ) * 0.5;
     color = mix(color, blur, sm * 0.45);
   }
 
   // Depth lookup (viewmodel is < 0.052, sky is >= 0.9999)
-  float rawDepth = uUseDepth > 0.5 ? texture2D(tDepth, uv).r : 0.5;
+  float rawDepth = uUseDepth > 0.5 ? textureLod(tDepth, uv, 0.0).r : 0.5;
   bool isViewmodel = uUseDepth > 0.5 && rawDepth < ${VIEW_DEPTH_CUTOFF};
   bool isSky = uUseDepth > 0.5 && rawDepth >= 0.9999;
 
   // Apply half-res SSAO cleanly (never on viewmodel or sky, and gently reduced on bright emissives)
   if (uUseAO > 0.5 && !isViewmodel && !isSky) {
-    float ao = texture2D(tAO, uv).r;
+    float ao = textureLod(tAO, uv, 0.0).r;
     float luma = dot(color, vec3(0.2126, 0.7152, 0.0722));
     float aoWeight = 1.0 - smoothstep(0.75, 2.2, luma) * 0.75;
     color *= mix(1.0, ao, aoWeight);
   }
 
   // HDR Bloom
-  color += texture2D(tBloom, uv).rgb * uBloomStrength;
+  color += textureLod(tBloom, uv, 0.0).rgb * uBloomStrength;
 
   // Quarter-res sun shafts (ultra)
   if (uUseRays > 0.5) {
-    float rays = texture2D(tRays, uv).r;
+    float rays = textureLod(tRays, uv, 0.0).r;
     color += uSunColor * rays * uRaysStrength;
   }
 

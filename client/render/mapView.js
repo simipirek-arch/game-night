@@ -1,16 +1,17 @@
-// Draws a map from shared/maps: merged static props, instanced foliage, painted terrain, water,
-// procedural sky + PMREM environment map, balanced lighting + texel-snapped sun shadows, height fog, lamp halos.
+// Draws a map from shared/maps: merged PBR static props, instanced foliage with translucency, PBR terrain,
+// upgraded water & waterfall, procedural sky + PMREM environment map, texel-snapped sun shadows,
+// height fog with 'fog' event, wall-safe lamp halos, distant mountains/skyline, chimney/campfire smoke, and birds.
 import * as THREE from 'three';
 import { getActiveGL, getActiveRenderer } from '../game/renderer.js';
 import { Mesher } from './map/mesh.js';
-import { canvas, createMaterials, signAtlas, texture } from './map/textures.js';
+import { canvas, createMaterials, posterAtlas, signAtlas, texture } from './map/textures.js';
 import { buildProps } from './map/props.js';
 import { createFoliage } from './map/foliage.js';
 import { createGround, createWater } from './map/ground.js';
-import { createAir, createLampHalos, createSky, createSun, generateSkyEnv } from './map/sky.js';
+import { createAir, createBackdrop, createBirds, createLampHalos, createSky, createSmoke, createSun, generateSkyEnv } from './map/sky.js';
 import { createHeightFog, patchHeightFog } from './map/fog.js';
 
-const NO_SHADOW = new Set(['sign', 'glow']);
+const NO_SHADOW = new Set(['sign', 'glow', 'poster', 'ice']);
 
 export function createMapView(map, scene, { quality = 'high', renderer = null, gl = null } = {}) {
   const env = map.env, city = map.id === 'city', root = new THREE.Group(), parts = [], updates = [];
@@ -33,7 +34,7 @@ export function createMapView(map, scene, { quality = 'high', renderer = null, g
     fogEvent: scene.userData.fogEvent,
   };
 
-  // Atmospheric height fog with Mie sun scattering + 'fog' weather event support
+  // Atmospheric height fog with Mie sun scattering + dense 'fog' weather event
   const heightFog = own(createHeightFog(map, scene));
 
   // Procedural sky + PMREM environment map set as scene.environment
@@ -45,7 +46,7 @@ export function createMapView(map, scene, { quality = 'high', renderer = null, g
   if (envRT) {
     own({ dispose() { envRT.dispose(); } });
     scene.environment = envTexture;
-    scene.environmentIntensity = city ? 0.52 : 0.62;
+    scene.environmentIntensity = city ? 0.56 : 0.66;
   }
 
   // Precompile post-processing shaders during map loading so gameplay has zero first-frame hitch
@@ -70,9 +71,10 @@ export function createMapView(map, scene, { quality = 'high', renderer = null, g
   scene.userData.sunDir = sun.dir.clone();
   scene.userData.sunColor = new THREE.Color(env.sunColor);
 
+  const aniso = resolvedQuality === 'low' ? 2 : 8;
   const ground = own(createGround(map, {
     size: resolvedQuality === 'low' ? 2048 : 4096,
-    aniso: resolvedQuality === 'low' ? 2 : 8,
+    aniso,
     fogUniforms: heightFog.uniforms,
   }));
   root.add(ground.mesh);
@@ -80,20 +82,32 @@ export function createMapView(map, scene, { quality = 'high', renderer = null, g
   if (city) {
     // Snowfields beyond the fence, under the surrounding town
     const g = new THREE.RingGeometry(map.half * 1.0, 420, 4, 1, Math.PI / 4).rotateX(-Math.PI / 2);
-    const mat = patchHeightFog(new THREE.MeshLambertMaterial({ color: 0xdfe6f0 }), heightFog.uniforms, 'skirt-hf');
+    const mat = patchHeightFog(new THREE.MeshStandardMaterial({ color: 0xdce4ef, roughness: 0.78, metalness: 0.0 }), heightFog.uniforms, 'skirt-hf');
     const mesh = new THREE.Mesh(g, mat);
     mesh.position.y = -0.06;
     own({ dispose() { g.dispose(); mat.dispose(); } }, mesh);
   }
 
-  // Static props, one mesh per material
-  const { mats, textures } = createMaterials(resolvedQuality === 'low' ? 2 : 8);
+  // Static props, one merged mesh per PBR material bucket
+  const { mats, textures } = createMaterials(aniso);
   const signs = signAtlas(map.props.filter((p) => p.type === 'sign'));
-  mats.sign = new THREE.MeshLambertMaterial({
+  const posters = posterAtlas(aniso);
+  mats.sign = new THREE.MeshStandardMaterial({
     map: signs.texture,
     emissive: 0xffffff,
     emissiveMap: signs.texture,
     emissiveIntensity: 0.55,
+    roughness: 0.45,
+    metalness: 0.08,
+    vertexColors: true,
+  });
+  mats.poster = new THREE.MeshStandardMaterial({
+    map: posters,
+    roughness: 0.78,
+    metalness: 0.0,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -2,
     vertexColors: true,
   });
   mats.glow = new THREE.MeshBasicMaterial({ vertexColors: true });
@@ -131,6 +145,7 @@ export function createMapView(map, scene, { quality = 'high', renderer = null, g
       Object.values(mats).forEach((m) => m.dispose());
       textures.forEach((t) => t.dispose());
       signs.texture.dispose();
+      posters.dispose();
     },
   });
 
@@ -143,8 +158,17 @@ export function createMapView(map, scene, { quality = 'high', renderer = null, g
     updates.push(water);
   }
 
+  const backdrop = own(createBackdrop(map, heightFog.uniforms));
+  root.add(backdrop.group);
+
   const halos = own(createLampHalos(map, heightFog.uniforms));
   root.add(halos.group);
+
+  const smoke = own(createSmoke(map, heightFog.uniforms));
+  root.add(smoke.group);
+
+  const birds = own(createBirds(map, heightFog.uniforms));
+  root.add(birds.mesh);
 
   const air = own(createAir(map.id));
   root.add(air.mesh);
@@ -152,7 +176,7 @@ export function createMapView(map, scene, { quality = 'high', renderer = null, g
   const zone = own(createSellZone(map));
   root.add(zone.group);
 
-  updates.push(sky, foliage, halos, air, zone);
+  updates.push(sky, foliage, halos, smoke, birds, air, zone);
 
   root.traverse((o) => { if (o.isMesh || o.isPoints) { o.updateMatrixWorld(); o.matrixAutoUpdate = false; } });
   zone.sprite.matrixAutoUpdate = true;
@@ -163,6 +187,8 @@ export function createMapView(map, scene, { quality = 'high', renderer = null, g
     sun.setQuality(q);
     foliage.setQuality(q);
     air.mesh.visible = q !== 'low';
+    smoke.group.visible = q !== 'low';
+    birds.mesh.visible = q !== 'low';
   }
 
   // Keep mapView synced when renderer resolves/adjusts 'auto' quality

@@ -2,13 +2,13 @@
 import * as THREE from 'three';
 
 const NORMAL_CONFIG = {
-  city:   { baseY: -0.5, falloff: 0.045, heightStr: 0.36, sunStr: 0.55, thickColor: 0xc8d2de, thickNear: 6, thickFar: 48 },
-  jungle: { baseY: -0.8, falloff: 0.075, heightStr: 0.52, sunStr: 0.48, thickColor: 0xb9c7a8, thickNear: 5, thickFar: 44 },
+  city:   { baseY: -0.5, falloff: 0.045, heightStr: 0.34, sunStr: 0.55, thickColor: 0xcbd5e1, thickNear: 2.5, thickFar: 28 },
+  jungle: { baseY: -0.8, falloff: 0.075, heightStr: 0.48, sunStr: 0.48, thickColor: 0xb7c6a5, thickNear: 2.0, thickFar: 26 },
 };
 
 /**
  * Manages scene.fog, scene.background and shared shader uniforms for height fog with sun scattering.
- * Call setEvent('fog' | null) to transition smoothly between normal visibility and thick fog.
+ * Call setEvent('fog' | null) to transition smoothly between normal visibility and thick fog (visibility ~25-30m).
  */
 export function createHeightFog(map, scene) {
   const env = map.env;
@@ -48,8 +48,8 @@ export function createHeightFog(map, scene) {
     uniforms.uFogNear.value = near;
     uniforms.uFogFar.value = far;
     uniforms.uFogColor.value.copy(baseColor).lerp(thickColor, k);
-    uniforms.uFogHeightStr.value = cfg.heightStr + (0.68 - cfg.heightStr) * k;
-    uniforms.uFogSunStr.value = cfg.sunStr * (1 - k * 0.65);
+    uniforms.uFogHeightStr.value = cfg.heightStr + (0.95 - cfg.heightStr) * k;
+    uniforms.uFogSunStr.value = cfg.sunStr * (1 - k * 0.92);
     uniforms.uFogEvent.value = k;
 
     scene.fog.near = near;
@@ -70,7 +70,7 @@ export function createHeightFog(map, scene) {
         if (currentEvent !== targetEvent) apply(targetEvent);
         return;
       }
-      const step = dt > 0 ? 1 - Math.exp(-dt * 2.2) : 1;
+      const step = dt > 0 ? 1 - Math.exp(-dt * 2.4) : 1;
       apply(currentEvent + (targetEvent - currentEvent) * step);
     },
     dispose() {},
@@ -112,10 +112,11 @@ const FRAG_APPLY = `
   vec3 hfDelta = vHfWorldPos - cameraPosition;
   float hfDist = length( hfDelta );
   vec3 hfDir = hfDelta / max( hfDist, 0.0001 );
-  float hfLinear = smoothstep( uFogNear * 0.65, uFogFar, hfDist );
-  float hfLow = exp( -max( 0.0, vHfWorldPos.y - uFogBaseY ) * uFogFalloff );
-  float hfMist = ( 1.0 - exp( -hfDist * ( 0.0085 + uFogEvent * 0.032 ) * hfLow ) ) * uFogHeightStr;
-  float hfFactor = clamp( max( hfLinear, hfMist ), 0.0, 0.96 );
+  float hfLinear = smoothstep( uFogNear * mix( 0.65, 0.25, uFogEvent ), uFogFar, hfDist );
+  float hfLow = exp( -max( 0.0, vHfWorldPos.y - uFogBaseY ) * mix( uFogFalloff, 0.015, uFogEvent ) );
+  float hfMist = ( 1.0 - exp( -hfDist * ( 0.008 + uFogEvent * 0.115 ) * hfLow ) ) * uFogHeightStr;
+  float hfDense = ( 1.0 - exp( -hfDist * hfDist * 0.0038 ) ) * uFogEvent;
+  float hfFactor = clamp( max( max( hfLinear, hfMist ), hfDense ), 0.0, mix( 0.96, 1.0, uFogEvent ) );
   float hfSun = max( dot( hfDir, uFogSunDir ), 0.0 );
   vec3 hfCol = mix( uFogColor, uFogSunColor * 1.15, ( pow( hfSun, 6.0 ) * 0.72 + pow( hfSun, 24.0 ) * 0.28 ) * uFogSunStr );
   gl_FragColor.rgb = mix( gl_FragColor.rgb, hfCol, hfFactor );

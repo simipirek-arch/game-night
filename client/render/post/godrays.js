@@ -33,7 +33,7 @@ void main() {
   for (int i = 0; i < SAMPLES; i++) {
     uv -= stepUv;
     if (uv.x >= 0.0 && uv.x <= 1.0 && uv.y >= 0.0 && uv.y <= 1.0) {
-      float d = texture2D(tDepth, uv).r;
+      float d = textureLod(tDepth, uv, 0.0).r;
       // Only sky pixels (depth >= 0.9998) transmit sunlight; world geometry and viewmodel occlude it
       float sky = step(0.99975, d);
       accum += sky * decay;
@@ -53,11 +53,11 @@ varying vec2 vUv;
 
 void main() {
   vec2 d = uTexel * 1.25;
-  float c = texture2D(tInput, vUv).r * 0.25;
-  c += texture2D(tInput, vUv + vec2(-d.x, -d.y)).r * 0.1875;
-  c += texture2D(tInput, vUv + vec2( d.x, -d.y)).r * 0.1875;
-  c += texture2D(tInput, vUv + vec2(-d.x,  d.y)).r * 0.1875;
-  c += texture2D(tInput, vUv + vec2( d.x,  d.y)).r * 0.1875;
+  float c = textureLod(tInput, vUv, 0.0).r * 0.25;
+  c += textureLod(tInput, vUv + vec2(-d.x, -d.y), 0.0).r * 0.1875;
+  c += textureLod(tInput, vUv + vec2( d.x, -d.y), 0.0).r * 0.1875;
+  c += textureLod(tInput, vUv + vec2(-d.x,  d.y), 0.0).r * 0.1875;
+  c += textureLod(tInput, vUv + vec2( d.x,  d.y), 0.0).r * 0.1875;
   gl_FragColor = vec4(c, c, c, 1.0);
 }
 `;
