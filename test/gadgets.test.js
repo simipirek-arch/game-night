@@ -20,7 +20,7 @@ const ROADS = new Set(['asphalt', 'dirt', 'water']);
 for (const id of Object.keys(MAPS)) {
   test(`${id}: things stand on free ground away from the roads, the shop and the spawns`, () => {
     const map = buildMap(id), world = createWorld(map), list = map.gadgets, count = (t) => list.filter((x) => x.type === t).length;
-    assert.ok(list.length >= 15 && list.length <= 30, `${list.length} things`);
+    assert.ok(list.length >= 15 && list.length <= (map.districts ? 160 : 30), `${list.length} things`);
     for (const [t, n] of [['barrel', 8], ['crate', 6], ['trap', 4], ['stand', 2], ['feeder', 2]]) assert.ok(count(t) >= n, `${t}: ${count(t)}`);
     if (['dogpark', 'city', 'bay'].includes(id)) assert.ok(count('trampoline') >= 1);
     if (['mountains', 'jungle', 'city', 'bay'].includes(id)) assert.ok(count('zipline') >= 1);

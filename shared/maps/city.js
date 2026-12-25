@@ -1,10 +1,14 @@
 // Město: a small Czech town on a snowy afternoon. x grows to the east, z to the south.
+// This file has the core (+-80 m, the whole map of v2) and puts the map together; the eight districts around it are in cityDistricts.js.
 // Ring road at +-60, square in the middle, butcher's yard (shop) in the north-east,
 // panel blocks in the south-west, construction site and park in the south-east.
 
+import { WATER, districts, outerHeight, streets as roadsAround } from './cityDistricts.js';
+import { gadgetsOf } from './gadgets.js';
 import { createKit, heightGrid, smooth } from './kit.js';
+import { createTown } from './town.js';
 
-const HALF = 80;
+const HALF = 256, CORE = 80;
 const PI = Math.PI;
 const SHOP = { x: 38, z: -38 };
 
@@ -29,8 +33,9 @@ function height(x, z) {
 
 export function build() {
   const k = createKit({ half: HALF, seed: 1225, baseType: 'snow' });
-  const heightAt = heightGrid(HALF, height);
+  const heightAt = heightGrid(HALF, (x, z) => (Math.max(Math.abs(x), Math.abs(z)) <= CORE ? height(x, z) : outerHeight(x, z)), { core: CORE, step: 2 });
   k.setHeight(heightAt);
+  const t = createTown(k), truck = { x: SHOP.x + 6, z: SHOP.z, yaw: -PI / 2 };
 
   const hunters = [[-6, 9.6], [-2, 9.8], [2, 9.8], [6, 9.6], [-8, 11.2], [-4, 11.4], [0, 11.4], [4, 11.4]].map(([x, z]) => ({ x: SHOP.x + x, z: SHOP.z + z, yaw: Math.atan2(x, z) })); // facing the shop and the truck
   const animals = [
@@ -43,6 +48,9 @@ export function build() {
   ].map(([x, z]) => ({ x, z }));
 
   k.keep.push(...hunters, ...animals, ...wildlife);
+  for (const { p, to } of gadgetsOf('city', heightAt)) for (const q of [p, to ?? p]) if (Math.max(Math.abs(q[0]), Math.abs(q[2])) < CORE) k.keep.push({ x: q[0], z: q[2] });
+  t.district('core', 'Náměstí', 0, 0, 100);
+  t.ownShop({ ...SHOP, r: 9, yaw: PI, truck, hunters });
 
   ground(k);
   square(k);
@@ -55,12 +63,14 @@ export function build() {
   park(k);
   outskirts(k);
   streets(k);
+  roadsAround(t, k);
   greenery(k);
+  districts(t, k);
 
   return {
-    id: 'city', half: HALF, heightAt, groundType: k.groundType, waterLevel: null,
+    id: 'city', half: HALF, heightAt, groundType: k.groundType, waterLevel: WATER, ...t.finish('city', { hunters, animals, wildlife }),
     colliders: k.colliders, props: k.props, paint: k.paint, baseType: 'snow',
-    spawns: { hunters, animals, wildlife }, truck: { x: SHOP.x + 6, z: SHOP.z, yaw: -PI / 2 }, shop: { ...SHOP, r: 9, yaw: PI },
+    truck, shop: { ...SHOP, r: 9, yaw: PI },
     env: {
       sky: [0x4f7fb8, 0xf6cfa6], fog: [0xe6cdb8, 70, 260], sun: [-0.62, 0.5, 0.52], sunColor: 0xffd9a8, sunI: 2.5,
       hemi: [0xcfdcf2, 0xa89c98, 1.9], ambientSound: 'city',
@@ -303,14 +313,15 @@ function outskirts(k) {
     k.sign(72, 4.3, z, 1, 9, 3, t, b, '#fff4d8', { thick: 0.3, border: true }); k.solid(71.85, 2.8, z - 4.5, 72.15, 5.8, z + 4.5, 'wood');
     for (const d of [-3, 3]) { k.prop('pole', 72.25, 0, z + d, 0, { h: 5.6, r: 0.14, c: 0x59616b }); k.cylinder(72.25, z + d, 0, 5.6, 0.14, 'metal'); }
   }
-  // Boundary: concrete fence all the way round, town behind it
-  const C = 0xb4b2ad, h = 3, H = HALF;
-  for (const [a, b, c, d] of [[-H - 0.5, -H - 0.5, H + 0.5, -H], [-H - 0.5, H, H + 0.5, H + 0.5], [-H - 0.5, -H, -H, H], [H, -H, H + 0.5, H]]) k.box(a, 0, b, c, h, d, 'fencePanel', C, { ...snowTop(), tag: 'stone' });
-  const P = [0xe7cf9d, 0x9fc3cf, 0xd9a58c, 0xb8c79a, 0xd8d4cc, 0xe0b8b0];
-  for (let s = 0; s < 4; s++) for (let i = 0; i < 6; i++) {
-    const along = -92 + i * 34 + k.range(-3, 3), w = k.range(18, 27), d = 11, hh = 2.8 * Math.floor(k.range(3, 8)), off = 90 + k.range(0, 8), c = P[(i + s * 2) % 6];
-    const r = s === 0 ? [along, -off - d, along + w, -off] : s === 1 ? [along, off, along + w, off + d] : s === 2 ? [-off - d, along, -off, along + w] : [off, along, off + d, along + w];
-    k.box(r[0], 0, r[1], r[2], hh, r[3], 'panel', c, { noCol: true, top: ['plain', 0xf4f8ff], far: true });
+  // The old edge of the town: a concrete fence with gaps where roads, rails and paths lead out
+  const G = { n: [[-10.6, 2.6], [8, 11], [45.4, 58.6], [-66, -62]], s: [[-15.6, -2.4], [-60, -56], [26, 30], [60, 64]], w: [[-7.6, 5.6], [53.4, 66.6], [70.4, 77.6], [-42, -38], [32, 36], [-70, -66]], e: [[-23.2, -9.8], [51.8, 65.2], [70.4, 77.6], [-62, -58], [20, 24], [38, 42]] };
+  for (const [side, gaps] of Object.entries(G)) {
+    let from = -CORE;
+    for (const [a, b] of [...gaps].sort((p, q) => p[0] - q[0]).concat([[CORE, CORE]])) {
+      const o = side === 'n' || side === 'w' ? -CORE - 0.4 : CORE;
+      if (side === 'n' || side === 's') k.box(from, 0, o, a, 3, o + 0.4, 'fencePanel', 0xb4b2ad, { ...snowTop(), tag: 'stone' }); else k.box(o, 0, from, o + 0.4, 3, a, 'fencePanel', 0xb4b2ad, { ...snowTop(), tag: 'stone' });
+      from = b;
+    }
   }
 }
 

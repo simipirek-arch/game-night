@@ -5,6 +5,7 @@
 import { lerp } from './kit.js';
 import { createParts } from './parts.js';
 import { PLACES } from './places.js';
+import { LANDMARKS } from './lots.js';
 
 const PI = Math.PI;
 const SNOW = ['plain', 0xf4f8ff];
@@ -54,7 +55,7 @@ export function createTown(k, { top = SNOW } = {}) {
     },
     /** Entrance of the network of burrows: a hole in a mound that opens to local +z. */
     burrow(x, z, name, q = 0) {
-      const [mx, mz] = turn(x, z, q, 0, -1.5), y = k.h(x, z), h = turn(x, z, q, 0, -0.35);
+      const [mx, mz] = turn(x, z, q, 0, -1.8), y = k.h(x, z), h = turn(x, z, q, 0, -0.65);
       k.rock(mx, mz, 1.1, 1.25, y, 0x8f7a63);
       k.prop('hole', h[0], y - 0.35, h[1], (q + 2) * PI / 2, { s: 0.75 });
       map.burrows.push({ x, z, name });
@@ -67,6 +68,17 @@ export function createTown(k, { top = SNOW } = {}) {
       map.lots.push(lot);
       k.areas.push(r);
       return lot;
+    },
+
+    /** Puts the landmarks meant for this map on its lots, in the order of the list; simple(lot) builds something where none fits. */
+    landmarks(id, simple, list = LANDMARKS) {
+      const names = Object.keys(list).filter((n) => list[n].maps.includes(id));
+      for (const lot of map.lots) {
+        const i = names.findIndex((n) => list[n].w <= lot.w && list[n].d <= lot.d);
+        if (i < 0) { simple(lot); continue; }
+        [lot.landmark] = names.splice(i, 1);
+        list[lot.landmark].build(k, lot.x, lot.z, lot.q, lot.y);
+      }
     },
 
     // --- roads ---
@@ -106,7 +118,7 @@ export function createTown(k, { top = SNOW } = {}) {
     /**
      * House with a ground floor to walk through. o: h height of the ground floor, c colour, up = metres of solid floors above (0 = none), roof = 0 flat with a parapet | height of
      * the gable, ridge 'x'|'z', roofC, doors [[side n|e|s|w, position along the wall, width?]], windows false|true, inside 'shop'|'flat'|'store'|'pub'|'hall'|'empty', floor [type, colour],
-     * open: sides without a wall (arcade), stairs: side of an outside staircase to a flat roof, mat
+     * open: sides without a wall (arcade), rim: sides of a flat roof with a parapet, all by default, stairs: side of an outside staircase to a flat roof, mat
      */
     shell(x0, z0, x1, z1, o = {}) {
       const { h = 3.2, c = 0xe8dcc0, up = 0, roof = 0, ridge = x1 - x0 > z1 - z0 ? 'x' : 'z', doors = [], windows = true, inside = 'empty', open = '', mat = 'plaster' } = o;
@@ -143,7 +155,7 @@ export function createTown(k, { top = SNOW } = {}) {
       k.box(x0, wallTop, z0, x1, wallTop + deck, z1, mat === 'house' ? 'plaster' : mat, c, flatTop);
       let a = wallTop + deck;
       if (up) { k.house(x0, z0, x1, z1, up, roof, ridge, o.upC ?? c, { y: a, mat: o.upMat, roofC: o.roofC }); a += up; } else if (roof) gable(x0, z0, x1, z1, a, roof, ridge, c, o.roofC);
-      else parapet(x0, z0, x1, z1, a, c);
+      else parapet(x0, z0, x1, z1, a, c, o.rim);
       if (inside !== 'empty') furnish(x0 + w, z0 + w, x1 - w, z1 - w, y, inside, h);
       if (o.sign) { const [side, text, bg, fg] = o.sign, m = { n: [(x0 + x1) / 2, z0 - 0.06, 0], s: [(x0 + x1) / 2, z1 + 0.06, 2], w: [x0 - 0.06, (z0 + z1) / 2, 1], e: [x1 + 0.06, (z0 + z1) / 2, 3] }[side]; k.sign(m[0], y + h - 0.1, m[1], m[2], Math.min(8, (side === 'n' || side === 's' ? x1 - x0 : z1 - z0) * 0.7), 0.75, text, bg ?? '#23456b', fg ?? '#fff4d8'); }
       if (o.stairs) t.stairs(x0, z0, x1, z1, o.stairs, a - y, y);
@@ -236,10 +248,10 @@ export function createTown(k, { top = SNOW } = {}) {
   /** Like k.free, but pavements and lots do not matter: nothing solid within r. */
   function clearOf(x, z, r) { const a = k.areas.splice(0); const ok = k.free(x, z, r, 5); k.areas.push(...a); return ok && !map.lots.some((l) => overlap(area(l.x, l.z, l.q, -l.w / 2, -l.d / 2, l.w / 2, l.d / 2), [x, z, x, z], 1)); }
 
-  function parapet(x0, z0, x1, z1, a, c) {
-    const p = 0.4, w = 0.25;
-    k.box(x0, a, z0, x1, a + p, z0 + w, 'plaster', c, lit); k.box(x0, a, z1 - w, x1, a + p, z1, 'plaster', c, lit);
-    k.box(x0, a, z0 + w, x0 + w, a + p, z1 - w, 'plaster', c, lit); k.box(x1 - w, a, z0 + w, x1, a + p, z1 - w, 'plaster', c, lit);
+  function parapet(x0, z0, x1, z1, a, c, sides = 'nesw') {
+    const p = 0.4, w = 0.25, put = (side, ...r) => { if (sides.includes(side)) k.box(r[0], a, r[1], r[2], a + p, r[3], 'plaster', c, lit); };
+    put('n', x0, z0, x1, z0 + w); put('s', x0, z1 - w, x1, z1);
+    put('w', x0, z0 + w, x0 + w, z1 - w); put('e', x1 - w, z0 + w, x1, z1 - w);
   }
   function gable(x0, z0, x1, z1, a, roof, ridge, c, rc = 0xb0583c) {
     const b = a + roof, o = { side: ['plaster', c], tag: 'stone' };
