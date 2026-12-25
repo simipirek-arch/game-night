@@ -490,7 +490,7 @@ function piste(k, t, w) {
   k.ramp(jx - 2.6, b, -60, jx + 2.6, a, -26, 'z-', 'wood', 0xb58a58, { side: ['wood', DARK] }); k.box(jx - 2.6, a - 0.3, -64, jx + 2.6, a, -60, 'wood', 0xb58a58);
   for (const z of [-62, -52, -42, -32]) for (const s of [-2.2, 2.2]) { const h = k.h(jx + s, z), y = z === -62 ? a - 0.3 : b; if (y > h) k.box(jx + s - 0.25, h - 0.6, z - 0.25, jx + s + 0.25, y, z + 0.25, 'wood', DARK); }
   k.box(jx - 2.6, b - 4, -43, jx + 2.6, b, -26, 'snow', 0xe6eef8, SNOWY); // no nook under the low end
-  for (const s of [-2.75, 2.6]) k.ramp(jx + s, b + 0.4, -60, jx + s + 0.15, a + 0.7, -26, 'z-', 'wood', 0xc8372d);
+  for (const s of [-2.75, 2.6]) k.ramp(jx + s, b + 0.4, -60, jx + s + 0.15, a + 0.7, -26, 'z-', 'wood', 0x8a5f38);
   { const g = k.h(jx, -66), n = Math.round((a - g) / 2.4), h = (a - g) / n; k.zigzag(jx - 1.5, -64.1 - 7.7 - (n % 2 ? 0 : 0), 0, n, h, 4.6, 1.5, 'wood', W, g); if (n % 2 === 0) k.box(jx - 1.5, a - 0.2, -73.3, jx + 1.5, a, -64, 'wood', W); else k.box(jx - 1.5, a - 0.2, -67.2, jx + 1.5, a, -64, 'wood', W); }
   k.sign(jx, a + 1.2, -64.1, 0, 5, 1, 'MŮSTEK K-90 (KACHEN)', '#2f62a3', '#ffffff', { border: true, thick: 0.1 });
   // Rock walls in the bends of the serpentines

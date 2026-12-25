@@ -1,9 +1,15 @@
-// Prales: an overgrown stepped temple between a river and a grove of giant trees.
-// x grows to the east, z to the south. Hunting camp (shop) in the north-east, ruins in the south-east.
+// Prales: an overgrown stepped temple between a river and a grove of giant trees, and the jungle around it.
+// x grows to the east, z to the south. The core (+-82 m) is the whole map of v2: hunting camp (shop) in the north-east, ruins in the south-east.
+// Around it a ring road through eight districts (jungleDistricts.js). The river rises under the waterfall in the north, runs through the core, spreads
+// into the swamp in the south and leaves through a cave. All water lies at WATER.
 
+import { gadgetsOf } from './gadgets.js';
 import { createKit, heightGrid, smooth, lerp, curve, distToPath } from './kit.js';
+import { createTown } from './town.js';
+import { createWild, levels, nearestY, pad, routes, wayField } from './wild.js';
+import { BAMBOO, CABINS, DISTRICTS, LOTS, MASSIF, build as districts, wilderness } from './jungleDistricts.js';
 
-const HALF = 82;
+const HALF = 256, C = 82, CORE = 84;
 const PI = Math.PI;
 const G = 0.4; // height of flat ground (roads, temple, camp)
 const WATER = -0.55;
@@ -17,11 +23,60 @@ const NORTH = curve([[10, 8], [6, -8], [6, -26], [2, -38], [-6, -50]], false);
 const ROADS = [LOOP, INNER, NORTH];
 const FLAT = [[T.x, T.z, 25, 6], [SHOP.x, SHOP.z, 17, 7], [52, 34, 15, 6], [-68, 34, 9, 6]]; // x, z, radius, blend
 
-function height(x, z) {
+// --- the land around the core ---
+
+const LAKE = { x: 18, z: -166, rx: 34, rz: 29 }, SWAMP = { x: 9, z: 164, rx: 49, rz: 38 };
+const ISLANDS = [[-22, 150, 6], [4, 146, 7], [34, 158, 7], [-20, 180, 7], [22, 184, 6], [42, 140, 5]]; // dry places in the swamp: x, z, radius
+const FORD = { x: 24, z: -118 };
+const D = 1.2; // height of the two bridges for the truck
+const RING = [
+  [10, -118, 0.3], [38, -119, 0.3], [62, -123], [90, -124], [114, -131], [140, -127], [174, -119], [207, -110], [221, -82], [214, -46], [205, -5], [214, 40], [205, 84], [213, 124], [225, 164], [210, 204], [172, 222], [126, 222], [85, 216], [48, 222], [14, 222, D], [-14, 222, D],
+  [-50, 218], [-94, 222], [-134, 215], [-180, 222], [-214, 204], [-223, 165], [-206, 125], [-215, 86], [-205, 45], [-216, 0], [-208, -45], [-219, -84], [-211, -125], [-223, -170], [-206, -211], [-160, -221], [-116, -205], [-93, -166], [-77, -130], [-36, -120],
+];
+const WAYS = [
+  [[207, -110], [226, -160], [206, -212], [160, -229], [112, -216], [72, -229], [0, -234], [-60, -229], [-116, -205]],     // around the massif in the north
+  [[-57.6, -1, G + 0.5], [-78, -2], [-98, 8], [-118, 9], [-141, 25], [-173, 33], [-205, 45]],                              // through Vetvov
+  [[-50, -40, G], [-49, -62], [-61, -84], [-77, -130]],                                                                    // to the pyramid
+  [[-28, -52, G], [-19, -70], [-20, -92], [-36, -120]],                                                                    // to the lake
+  [[60, 14, G], [76, 9], [103, 4], [132, 18], [168, 28], [205, 18]],                                                       // through the research camp
+  [[103, 4], [118, -38], [126, -84], [140, -127]],                                                                         // to the wreck
+  [[66, 50, G], [80, 50], [98, 63], [116, 98], [113, 150], [120, 186], [126, 222]],                                        // to the lost city
+  [[50, 59, G], [52, 80], [60, 110], [66, 150], [70, 186], [85, 216]],                                                     // east bank
+  [[-30, 49.3, G], [-35, 72], [-38, 110], [-47, 150], [-51, 186], [-50, 218]],                                             // west bank
+  [[-38, 110], [-6, 112], [6, 112, D], [30, 112, D], [60, 110]],                                                           // bridge over the river
+  [[-38, 110], [-80, 112], [-122, 124], [-164, 122], [-206, 125]],                                                         // to the head of the god
+];
+const RIVER = curve([[18, -160], [20, -142], [FORD.x, FORD.z], [28, -101], ...Array.from({ length: 12 }, (_, i) => { const z = -88 + i * 16; return [riverX(z), z]; }), [18, 104], [18, 118], [12, 140], [16, 164], [6, 186], [0, 206], [0, 236], [-6, 262]], false, 5);
+
+let field, stream, level, roads;
+/** Hills without roads and water. */
+function hills(x, z) {
+  const e = Math.max(Math.abs(x), Math.abs(z));
+  let h = 1.5 + 1.5 * Math.sin(x * 0.071 + 1.3) * Math.cos(z * 0.083) + 0.9 * Math.sin(x * 0.13 - z * 0.11 + 2);
+  if (e > CORE) h += smooth(CORE, 130, e) * (0.9 + 1.9 * Math.sin(x * 0.023 + 0.7) * Math.cos(z * 0.027 + 0.4));
+  return h;
+}
+function terrain() {
+  const base = (x, z) => Math.max(0.4, hills(x, z));
+  roads = routes(base, [{ pts: RING, closed: true, seg: 4 }, ...WAYS.map((pts) => ({ pts, seg: 4 }))], { grade: 0.11 });
+  field = wayField(HALF, CORE, roads, 4.2, 9.5);
+  stream = wayField(HALF, CORE, [RIVER.map(([x, z]) => [x, z, 0])], 4.2, 14, 1);
+  const near = (x, z) => nearestY(roads, x, z, 9), [mx, mz, mw, md] = MASSIF;
+  level = levels(HALF, [
+    [mx + mw / 2, mz + md / 2, mw / 2 + 3, md / 2 + 0.5, 4, 0.1], pad(BAMBOO, 1, 6),
+    ...DISTRICTS.map(([, , , , , x, z, q]) => { const [dx, dz] = [[0, 1], [1, 0], [0, -1], [-1, 0]][q]; return [x, z, q & 1 ? 15.5 : 13.5, q & 1 ? 13.5 : 15.5, 6, near(x + dx * 20, z + dz * 20)]; }),
+    ...LOTS.map(([, x, z, q, w, d, y]) => [x, z, (q & 1 ? d : w) / 2 + 1.6, (q & 1 ? w : d) / 2 + 1.6, 7, y]),
+    ...CABINS.map((c) => pad(c, 1.6, 5)),
+  ], (x, z) => Math.max(0.4, field.blend(x, z, base(x, z))));
+}
+/** Distance to the middle of an ellipse as a share of its size, crooked at the edge. */
+const oval = (o, x, z) => { const a = (x - o.x) / o.rx, b = (z - o.z) / o.rz; return Math.sqrt(a * a + b * b) + 0.07 * Math.sin(x * 0.21) * Math.sin(z * 0.19 + 1); };
+
+function coreHeight(x, z) {
   // Hills
   let h = 1.5 + 1.5 * Math.sin(x * 0.071 + 1.3) * Math.cos(z * 0.083) + 0.9 * Math.sin(x * 0.13 - z * 0.11 + 2) + 0.35 * Math.sin(x * 0.31) * Math.sin(z * 0.29 + 1);
   h = Math.max(h, 0.15);
-  // Higher banks at the edges of the map
+  // Higher ground where the map of v2 ended
   h += 2.2 * smooth(64, 80, Math.max(Math.abs(x), Math.abs(z)));
   let flat = 0;
   for (const r of ROADS) flat = Math.max(flat, 1 - smooth(4.2, 9.5, distToPath(r, x, z)));
@@ -29,6 +84,7 @@ function height(x, z) {
   h = lerp(h, G, flat);
   // Humps on the long straights
   for (const [hx, hz, a] of [[-57, -2, 0.6], [61, 4, 0.5]]) h += a * Math.exp(-((z - hz) ** 2) / 5) * (1 - smooth(4, 6.5, Math.abs(x - hx)));
+  if (field.dist(x, z) < 9.5 && Math.max(Math.abs(x), Math.abs(z)) > 58) h = field.blend(x, z, h);
   // River bed; a shallow ford where the main loop crosses in the north
   const d = Math.abs(x - riverX(z));
   const ford = 1 - smooth(4.5, 9, Math.abs(z + 46)), pool = Math.exp(-((z + 14) ** 2) / 90) * 0.5;
@@ -36,20 +92,53 @@ function height(x, z) {
   return lerp(lerp(-1.25 - pool, -0.85, ford), h, smooth(4.2, w, d));
 }
 
+function height(x, z) {
+  const e = Math.max(Math.abs(x), Math.abs(z));
+  if (e <= C) return coreHeight(x, z);
+  let h = Math.max(0.25, hills(x, z) + 0.35 * Math.sin(x * 0.31) * Math.sin(z * 0.29 + 1)) + 2.2 * smooth(116, 82, e);
+  if (e > 240) h = lerp(h, 2.6, smooth(240, 256, e));
+  h = field.blend(x, z, h);
+  // The lake under the waterfall and the swamp with its islands
+  const l = oval(LAKE, x, z);
+  if (l < 1.3) h = lerp(-1.75, h, smooth(0.72, 1.2, l));
+  const s = oval(SWAMP, x, z);
+  if (s < 1.2) {
+    let y = -0.95 + 1.5 * smooth(0.45, 0.95, Math.sin(x * 0.19 + 1) * Math.cos(z * 0.17 + 0.5) + 0.35 * Math.sin(x * 0.37 - z * 0.29));
+    for (const [ix, iz, r] of ISLANDS) { const d = Math.hypot(x - ix, z - iz); if (d < r + 4) y = lerp(0.5, y, smooth(r - 0.5, r + 4, d)); }
+    h = lerp(y, h, smooth(0.86, 1.14, s));
+  }
+  const d = stream.dist(x, z);
+  if (d < 10) {
+    const f = Math.hypot(x - FORD.x, z - FORD.z), ford = 1 - smooth(6, 11, f);
+    h = lerp(lerp(-1.3, -0.85, ford), h, smooth(4.2, lerp(8.8, 9.8, ford), d));
+  }
+  return level(x, z, h);
+}
+
 export function build() {
-  const k = createKit({ half: HALF, seed: 77, baseType: 'grass' });
-  const heightAt = heightGrid(HALF, height);
+  const k = createKit({ half: HALF, core: CORE, seed: 77, baseType: 'grass' }), t = createTown(k, { top: null });
+  terrain();
+  const heightAt = heightGrid(HALF, height, { core: CORE, step: 2 });
   k.setHeight(heightAt);
 
   // Ground types: steep = stone, river bed = water, banks = sand
-  k.fill(-HALF, -HALF, HALF, HALF, 'stone', (x, z) => Math.hypot(heightAt(x + 0.7, z) - heightAt(x - 0.7, z), heightAt(x, z + 0.7) - heightAt(x, z - 0.7)) > 1.25);
-  k.fill(-HALF, -HALF, HALF, HALF, 'sand', (x, z) => heightAt(x, z) < 0.05 && Math.abs(x - riverX(z)) < 11);
-  k.paint.push({ k: 'raster', types: ['stone', 'sand'] });
+  const near = Math.abs, inCore = (type, test) => k.fill(-C, -C, C, C, type, test);
+  inCore('stone', (x, z) => { const a = heightAt(x + 0.7, z) - heightAt(x - 0.7, z), b = heightAt(x, z + 0.7) - heightAt(x, z - 0.7); return a * a + b * b > 1.5625; });
+  inCore('sand', (x, z) => near(x - riverX(z)) < 11 && heightAt(x, z) < 0.05);
+  for (let x = -HALF; x < HALF; x += 2) for (let z = -HALF; z < HALF; z += 2) {
+    if (x >= -C && x < C && z >= -C && z < C) continue;
+    const h = heightAt(x + 1, z + 1), a = heightAt(x + 1.7, z + 1) - heightAt(x + 0.3, z + 1), b = heightAt(x + 1, z + 1.7) - heightAt(x + 1, z + 0.3);
+    if (h < 0.4) for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) { const y = heightAt(x + i + 0.5, z + j + 0.5); if (y < 0.05) k.fill(x + i, z + j, x + i + 1, z + j + 1, y < WATER ? 'water' : 'sand'); }
+    else if (a * a + b * b > 1.5625) k.fill(x, z, x + 2, z + 2, 'stone');
+  }
+  k.paint.push({ k: 'raster', types: ['stone', 'sand', 'water'] });
   for (const r of ROADS) k.path(r, 7.4, 'dirt', { soft: 1, tracks: true });
+  for (const r of roads) k.path(r.map(([x, z]) => [x, z]), 7.4, 'dirt', { soft: 1, tracks: true });
   k.circle(SHOP.x, SHOP.z, 15, 'dirt', { soft: 1 });
   k.circle(T.x, T.z, 23, 'stone', { soft: 1.2, tex: 'cobble', c: 0x8f8b6c });
   k.circle(52, 34, 13, 'stone', { soft: 1.5, tex: 'cobble', c: 0x8f8b6c });
-  k.fill(-HALF, -HALF, HALF, HALF, 'water', (x, z) => heightAt(x, z) < WATER && Math.abs(x - riverX(z)) < 11);
+  inCore('water', (x, z) => near(x - riverX(z)) < 11 && heightAt(x, z) < WATER);
+  k.fill(FORD.x - 12, FORD.z - 8, FORD.x + 12, FORD.z + 8, 'water', (x, z) => heightAt(x, z) < WATER);
   k.paint.push({ k: 'raster', types: ['water'] });
 
   const hunters = [[-9.6, 6], [-9.8, 2], [-9.8, -2], [-9.6, -6], [-11.3, 4], [-11.5, 0], [-11.3, -4], [-6, 9.6]].map(([x, z]) => ({ x: SHOP.x + x, z: SHOP.z + z, yaw: Math.atan2(x, z) })); // facing the shop and the truck
@@ -62,6 +151,9 @@ export function build() {
     [-60, 60], [-30, 60], [10, 34], [-14, 34], [-48, 36], [-66, 6], [74, 0], [36, -4], [-66, -20], [44, 46], [-36, -40], [72, -20],
   ].map(([x, z]) => ({ x, z }));
   k.keep.push(...hunters, ...animals, ...wildlife);
+  const truck = { x: SHOP.x - 2, z: SHOP.z + 3, yaw: 2.4 }, shop = { ...SHOP, r: 9, yaw: PI / 2 };
+  t.district('core', 'Chrám v pralese', 0, 0, 100);
+  t.ownShop({ ...shop, truck, hunters });
 
   temple(k);
   aqueduct(k);
@@ -70,15 +162,22 @@ export function build() {
   ruins(k);
   treehouses(k);
   extras(k);
-  boundary(k);
+  for (let i = 0; i < 14; i++) k.rand(); // the rocks at the old edge took these numbers; the plants of the core stand where they stood
   plants(k);
+  for (const { p: a, to } of gadgetsOf('jungle', heightAt)) for (const q of [a, to ?? a]) k.keep.push({ x: q[0], z: q[2] });
+
+  const w = createWild(k, t, { snow: false, rock: 0x7e7c68, wood: 0xa9794a, dark: 0x6e4a2b, roofs: [0x7d8a4a, 0x9c7a45, 0x6f7d42, 0xa8874a], walls: [0xa87747, 0x8f6a42, 0xb98a55, 0x96683e], top: ['moss', 0xa9b27a], dist: field.dist });
+  const site = { field, stream, WATER, D, ISLANDS, SWAMP, LAKE };
+  districts(k, t, w, site);
+  boundary(k);
+  wilderness(k, t, w, site);
 
   return {
-    id: 'jungle', half: HALF, heightAt, groundType: k.groundType, waterLevel: WATER,
+    id: 'jungle', half: HALF, heightAt, groundType: k.groundType, waterLevel: WATER, ...t.finish('jungle', { hunters, animals, wildlife }),
     colliders: k.colliders, props: k.props, paint: k.paint, baseType: 'grass',
-    spawns: { hunters, animals, wildlife }, truck: { x: SHOP.x - 2, z: SHOP.z + 3, yaw: 2.4 }, shop: { ...SHOP, r: 9, yaw: PI / 2 },
+    truck, shop,
     env: {
-      sky: [0x3f8fa8, 0xf3e3a6], fog: [0xc9d3a0, 45, 210], sun: [0.45, 0.72, 0.4], sunColor: 0xffe2a0, sunI: 2.7,
+      sky: [0x3f8fa8, 0xf3e3a6], fog: [0xc9d3a0, 60, 330], sun: [0.45, 0.72, 0.4], sunColor: 0xffe2a0, sunI: 2.7,
       hemi: [0xe2f0cf, 0x8a8455, 1.95], ambientSound: 'jungle',
     },
   };
@@ -233,27 +332,28 @@ function extras(k) {
 }
 
 function boundary(k) {
-  // Cliff around the whole map; the river falls in from the north and leaves through a cave in the south
-  const H = HALF, rx = [riverX(-H), riverX(H)];
-  k.prop('waterfall', rx[0], WATER, -H + 0.35, 0, { w: 8.4, h: 9.9 });
-  for (const [dx, r, h] of [[-5.2, 1.7, 8.2], [5.2, 1.8, 7.6], [-6.8, 1.6, 4.2], [7, 1.5, 3.4], [-3.4, 0.9, 1], [3.2, 1, 1.3]]) k.rock(rx[0] + dx, -H + (r > 1.2 ? 1 : 1.6), r, h, WATER);
-  k.prop('cave', rx[1], WATER - 0.9, H - 0.3, 0, { w: 9, h: 3.4 });
+  // Cliff around the whole map; the river leaves through a cave in the south
+  const H = HALF;
+  k.prop('cave', RIVER.at(-1)[0] + 1.4, WATER - 0.9, H - 0.3, 0, { w: 10, h: 3.8 });
   k.prop('cliff', 0, 0, 0, 0, { half: H });
-  for (const [a, b, c, d] of [[-H - 2, -H - 2, H + 2, -H], [-H - 2, H, H + 2, H + 2], [-H - 2, -H, -H, H], [H, -H, H + 2, H]]) k.solid(a, -3, b, c, 9, d, 'stone');
+  for (const [a, b, c, d] of [[-H - 2, -H - 2, H + 2, -H], [-H - 2, H, H + 2, H + 2], [-H - 2, -H, -H, H], [H, -H, H + 2, H]]) k.solid(a, -6, b, c, 60, d, 'stone');
 }
 
 function plants(k) {
   const road = (x, z) => Math.min(distToPath(LOOP, x, z), distToPath(INNER, x, z), distToPath(NORTH, x, z));
   const flat = (x, z) => FLAT.some(([fx, fz, r], i) => i < 3 && Math.hypot(x - fx, z - fz) < r - (i === 1 ? 0 : 2));
-  const open = (gap, r) => (x, z) => road(x, z) > gap && !flat(x, z) && Math.abs(x - riverX(z)) > 9.5 && k.free(x, z, r);
-  const all = [-HALF + 1.5, -HALF + 1.5, HALF - 1.5, HALF - 1.5];
-  k.scatter(330, all, open(5.6, 2.3), (x, z) => k.tree('kapok', x, z, k.range(0.75, 1.25)));
-  k.scatter(300, all, open(5, 1.8), (x, z) => k.tree('palm', x, z, k.range(0.8, 1.25)));
-  k.scatter(120, all, open(5.4, 1.6), (x, z) => { const r = k.range(0.5, 1.4); k.rock(x, z, r, r * k.range(0.6, 1.2)); });
+  const inside = (x, z, r) => Math.abs(x) < C - r && Math.abs(z) < C - r;
+  // Nothing on the ways that lead out of the core; the random numbers are taken all the same
+  const put = (gap, n, fn) => (x, z) => { if (field.dist(x, z) < gap) for (let i = 0; i < n; i++) k.rand(); else fn(x, z); };
+  const open = (gap, r) => (x, z) => inside(x, z, r) && road(x, z) > gap && !flat(x, z) && Math.abs(x - riverX(z)) > 9.5 && k.free(x, z, r);
+  const all = [-C + 1.5, -C + 1.5, C - 1.5, C - 1.5];
+  k.scatter(330, all, open(5.6, 2.3), put(6, 3, (x, z) => k.tree('kapok', x, z, k.range(0.75, 1.25))));
+  k.scatter(300, all, open(5, 1.8), put(5.4, 3, (x, z) => k.tree('palm', x, z, k.range(0.8, 1.25))));
+  k.scatter(120, all, open(5.4, 1.6), put(5.8, 4, (x, z) => { const r = k.range(0.5, 1.4); k.rock(x, z, r, r * k.range(0.6, 1.2)); }));
   // River stones
   k.scatter(60, [12, -80, 34, 80], (x, z) => { const d = Math.abs(x - riverX(z)); return d > 3 && d < 8 && road(x, z) > 6 && k.free(x, z, 1); }, (x, z) => k.rock(x, z, k.range(0.4, 0.9), k.range(0.5, 0.9)));
   const kinds = ['fern', 'fern', 'bigleaf', 'jungleBush', 'jungleBush'];
-  k.scatter(1500, all, open(4.3, 0.5), (x, z) => k.bush(x, z, k.range(0.75, 1.4), k.pick(kinds)));
+  k.scatter(1500, all, open(4.3, 0.5), put(4.6, 3, (x, z) => k.bush(x, z, k.range(0.75, 1.4), k.pick(kinds))));
   // Growth on the edges of the temple yard and the ruins
   k.scatter(260, [T.x - 25, T.z - 25, T.x + 25, T.z + 25], (x, z) => Math.max(Math.abs(x - T.x), Math.abs(z - T.z)) > 20.8 && road(x, z) > 4 && k.free(x, z, 0.4), (x, z) => k.bush(x, z, k.range(0.6, 1.1), k.pick(['fern', 'jungleBush', 'bigleaf'])));
   k.scatter(60, [38, 20, 66, 48], (x, z) => road(x, z) > 4.5 && k.free(x, z, 0.4), (x, z) => k.bush(x, z, k.range(0.6, 1), k.pick(['fern', 'jungleBush'])));
