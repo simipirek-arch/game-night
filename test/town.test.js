@@ -87,3 +87,14 @@ test('roads stop their lines at junctions and lots stay free', () => {
   }
   for (const p of k.paint) if (p.k === 'dash' && p.z0 === p.z1) assert.ok(p.x1 <= -4 || p.x0 >= 4, 'no line across the junction');
 });
+
+test('landmarks go to lots they fit on, the rest gets something simple', () => {
+  const built = [], simple = [], mark = (w, d, maps = ['city']) => ({ w, d, h: 9, maps, build: (k, x, z, q, y) => { built.push([x, z, q, y]); k.box(x - 2, y, z - 2, x + 2, y + 9, z + 2, 'stone', 0xffffff); } });
+  const { map } = sample((t) => {
+    for (const [x, z, q] of [[-150, -150, 0], [150, -150, 1], [150, 150, 0]]) t.lot('city', x, z, q, 40, 30);
+    t.landmarks('city', (l) => simple.push(l.i), { big: mark(60, 30), other: mark(20, 20, ['bay']), tower: mark(20, 20), hall: mark(40, 30) });
+  });
+  assert.deepEqual(built, [[-150, -150, 0, 0], [150, -150, 1, 0]]);
+  assert.deepEqual(simple, [2]);
+  assert.deepEqual(map.lots.map((l) => l.landmark), ['tower', 'hall', undefined]);
+});

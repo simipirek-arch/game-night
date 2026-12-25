@@ -22,7 +22,7 @@ export function createTown(k, { top = SNOW } = {}) {
   const overlap = (a, b, m = 0) => a[0] < b[2] + m && a[2] > b[0] - m && a[1] < b[3] + m && a[3] > b[1] - m;
 
   const t = {
-    ...parts, map, roads,
+    ...parts, map,
 
     // --- what the server and the HUD need ---
 

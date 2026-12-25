@@ -197,7 +197,7 @@ function shopping(t, k) {
   // Car park with rows of cars, trolleys and a snack bar
   k.rect(-158, 8, -90, 52, 'asphalt', { c: 0x6f7177 });
   const P = [0xb7372f, 0x2f62a3, 0xd9d9d9, 0x2f6b4d, 0xd8a12a, 0x4a4f57, 0x8c5a9e];
-  for (let r = 0; r < 3; r++) for (let i = 0; i < 20; i++) { const x = -154 + i * 3, z = 14 + r * 14; k.mark(x - 1.56, z - 2.4, x - 1.44, z + 2.4); if ((i * 7 + r * 5) % 11 < 4 && i % 7 !== 3) k.car(x, z, (i + r) % 2 * 2, P[(i + r * 3) % 7], (i + r) % 9 === 4); }
+  for (let r = 0; r < 3; r++) for (let i = 0; i < 20; i++) { const x = -154 + i * 3, z = 14 + r * 14; k.mark(x - 1.56, z - 2.4, x - 1.44, z + 2.4); if ((i * 7 + r * 5) % 11 < 4 && i % 7 !== 3 && !(r === 2 && x > -108)) k.car(x, z, (i + r) % 2 * 2, P[(i + r * 3) % 7], (i + r) % 9 === 4); }
   for (const x of [-144, -114]) for (const z of [21, 35]) k.lamp(x, z, 0);
   t.shell(-104, 40, -92, 50, { c: 0xe0a526, doors: [['w', 45], ['n', -97], ['s', -99]], inside: 'pub', sign: ['w', 'BUFET NA CESTĚ', '#8c1d18'] });
   k.sign(-88, 6.4, 6.4, 0, 9, 3, 'KVÁKO: VŠE PRO LES I DŮM', '#a32020', '#fff4d8', { thick: 0.3, border: true }); k.solid(-92.5, 4.9, 6.2, -83.5, 7.9, 6.6, 'wood'); for (const x of [-91, -85]) { k.prop('pole', x, 0, 6.6, 0, { h: 7.6, r: 0.14, c: 0x59616b }); k.cylinder(x, 6.6, 0, 7.6, 0.14, 'metal'); }
