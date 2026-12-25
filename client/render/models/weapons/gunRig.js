@@ -16,6 +16,7 @@ const rgb = (hex) => {
   return linear.get(hex);
 };
 const grow = (a, n) => { const b = new a.constructor(Math.max(a.length * 2, n)); b.set(a); return b; };
+let pool = null, cells = [new Float32Array(0), new Float32Array(0)];
 const SEG = (r) => (r < 0.0035 ? 7 : r < 0.008 ? 10 : r < 0.016 ? 16 : r < 0.04 ? 22 : r < 0.09 ? 28 : 36);
 
 /** Smooth curve through points of any dimension; the ends are kept. */
@@ -33,8 +34,8 @@ export class GunRig {
   constructor(low = false) {
     this.low = low;
     this.bones = []; this.index = new Map(); this.fur = [];
-    this.p = new Float32Array(24576); this.n = new Float32Array(24576); this.c = new Float32Array(24576); this.k = new Uint8Array(32768); this.b = new Uint8Array(8192);
-    this.t = new Uint32Array(32768); this.v = 0; this.i = 0; this.parts = [];
+    const a = pool ?? { p: new Float32Array(98304), n: new Float32Array(98304), c: new Float32Array(98304), k: new Uint8Array(131072), b: new Uint8Array(32768), t: new Uint32Array(65536) }; pool = null; // given back by build()
+    this.p = a.p; this.n = a.n; this.c = a.c; this.k = a.k; this.b = a.b; this.t = a.t; this.v = 0; this.i = 0; this.parts = [];
     this.bone('root', null, [0, 0, 0]);
   }
   bone(name, parent, pos) {
@@ -141,7 +142,7 @@ export class GunRig {
     for (let i = 0; i < rows.length - 1; i++) {
       const a = rows[i], b = rows[i + 1], dt = b[0] - a[0], dr = b[1] - a[1], l = Math.hypot(dt, dr);
       if (l < 1e-6) continue;
-      const cuts = low || Math.min(a[1], b[1]) < 0.004 ? 1 : Math.min(12, Math.max(1, Math.round(l / 0.04)));
+      const cuts = low || opts.s || Math.min(a[1], b[1]) < 0.004 || Math.abs(dt) < 0.03 ? 1 : Math.min(12, Math.max(1, Math.round(l / 0.04)));
       for (let k = 0; k < cuts; k++) list.push({ a: [a[0] + dt * k / cuts, a[1] + dr * k / cuts], b: [a[0] + dt * (k + 1) / cuts, a[1] + dr * (k + 1) / cuts], n: [-dr / l, dt / l], w: a[2] && b[2] ? 1 : 0 });
     }
     const flat = opts.flat || seg <= 4, meet = (p, q) => (!p || !q || p.n[0] * q.n[0] + p.n[1] * q.n[1] < 0.6 ? null : p.w !== q.w ? (p.w ? q.n : p.n) : [p.n[0] + q.n[0], p.n[1] + q.n[1]]);
@@ -294,7 +295,9 @@ export class GunRig {
     this.#occlude();
     const n = this.v, skin = new Uint8Array(n * 4), weight = new Uint8Array(n * 4);
     for (let i = 0; i < n; i++) { skin[i * 4] = this.b[i]; weight[i * 4] = 1; }
-    return new Model({ bones: this.bones, count: n, position: this.p.subarray(0, n * 3), normal: this.n.subarray(0, n * 3), color: this.c.subarray(0, n * 3), surf: this.k.subarray(0, n * 4), triangles: this.t.subarray(0, this.i), skin, weight, fur: this.fur });
+    const model = new Model({ bones: this.bones, count: n, position: this.p.subarray(0, n * 3), normal: this.n.subarray(0, n * 3), color: this.c.subarray(0, n * 3), surf: this.k.subarray(0, n * 4), triangles: this.t.subarray(0, this.i), skin, weight, fur: this.fur });
+    pool = { p: this.p, n: this.n, c: this.c, k: this.k, b: this.b, t: this.t };
+    return model;
   }
   /** Leaves the least visible parts out until the budget fits. */
   #thin() {
@@ -315,14 +318,14 @@ export class GunRig {
   #occlude() {
     const { p, n, c, t, k } = this, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
     for (let i = 0; i < this.v * 3; i += 3) for (let a = 0; a < 3; a++) { const v = p[i + a]; if (v < lo[a]) lo[a] = v; if (v > hi[a]) hi[a] = v; }
-    const cell = Math.min(0.011, Math.max(0.0048, Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 120)), f = 1 / cell;
+    const long = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]), cell = this.low ? Math.max(0.009, long / 60) : Math.min(0.011, Math.max(0.0056, long / 105)), f = 1 / cell;
     const X = Math.ceil((hi[0] - lo[0]) * f) + 7, Y = Math.ceil((hi[1] - lo[1]) * f) + 7, Z = Math.ceil((hi[2] - lo[2]) * f) + 7, XY = X * Y, ox = lo[0] - cell * 3, oy = lo[1] - cell * 3, oz = lo[2] - cell * 3;
-    let g = new Float32Array(XY * Z), h = new Float32Array(XY * Z);
+    const size = XY * Z; if (cells[0].length < size) cells = [new Float32Array(size * 1.3 | 0), new Float32Array(size * 1.3 | 0)]; let [g, h] = cells; g.fill(0, 0, size); h.fill(0, 0, size);
     for (let i = 0; i < this.i; i += 3) {
-      const a = t[i] * 3, b = t[i + 1] * 3, d = t[i + 2] * 3, m = Math.max(Math.abs(p[b] - p[a]) + Math.abs(p[b + 1] - p[a + 1]) + Math.abs(p[b + 2] - p[a + 2]), Math.abs(p[d] - p[a]) + Math.abs(p[d + 1] - p[a + 1]) + Math.abs(p[d + 2] - p[a + 2])), s = Math.min(24, Math.ceil(m * f * 0.9)) || 1;
+      const a = t[i] * 3, b = t[i + 1] * 3, d = t[i + 2] * 3, m = Math.max(Math.abs(p[b] - p[a]) + Math.abs(p[b + 1] - p[a + 1]) + Math.abs(p[b + 2] - p[a + 2]), Math.abs(p[d] - p[a]) + Math.abs(p[d + 1] - p[a + 1]) + Math.abs(p[d + 2] - p[a + 2])), s = Math.min(24, Math.ceil(m * f * 0.62)) || 1;
       for (let u = 0; u <= s; u++) for (let v = 0; v <= s - u; v++) { const w1 = u / s, w2 = v / s, w0 = 1 - w1 - w2; g[(((p[a] * w0 + p[b] * w1 + p[d] * w2 - ox) * f) | 0) + X * (((p[a + 1] * w0 + p[b + 1] * w1 + p[d + 1] * w2 - oy) * f) | 0) + XY * (((p[a + 2] * w0 + p[b + 2] * w1 + p[d + 2] * w2 - oz) * f) | 0)] = 1; }
     }
-    for (const step of [1, X, XY]) { for (let i = step * 2, e = g.length - step * 2; i < e; i++) h[i] = (g[i - step * 2] + g[i + step * 2] + 2 * (g[i - step] + g[i + step]) + 3 * g[i]) * (1 / 9); [g, h] = [h, g]; }
+    for (const step of [1, X, XY]) { for (let i = step * 2, e = size - step * 2; i < e; i++) h[i] = (g[i - step * 2] + g[i + step * 2] + 2 * (g[i - step] + g[i + step]) + 3 * g[i]) * (1 / 9); [g, h] = [h, g]; }
     const reach = cell * 1.5;
     for (let v = 0; v < this.v; v++) {
       const i = v * 3; if (c[i] >= GLOW_OFFSET - 0.1) continue;

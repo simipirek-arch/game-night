@@ -73,7 +73,7 @@ const SHEET = {
   burst: [10, 2, text('TROJKVÁK')], minigun: [10, 2, text('ROTAČÁK')], railgun: [12, 2, text('BLESKOVOD')], ducknade: [12, 2, text('KACHNOMET')], uzi: [12, 2, text('MLÁTIČKA 10')], awp: [12, 2, text('SLONOBIJKA')],
   tommy: [12, 2, text('MAFIÁN 1928', 'italic 900')], lever: [10, 2, text('KOVBOJKA')], flamer: [8, 2, text('ROŽNIČ')], netgun: [9, 2, text('SÍŤOMET')], autopistol: [13, 2, text('KLOVÁK AUTO')], autoshot: [14, 2, text('SEKÁČEK NA ZELÍ')], lmg: [13, 2, text('PAN KULOMET')],
   revolver: [7, 2, text('ŠERIF')], dmr: [14, 2, text('KRÁTKOZRAKÝ OSTROSTŘELEC')], harpoon: [10, 2, text('NA VELRYBY')], double: [12, 2, text('DĚDA & SYN 1911')], hunting: [13, 2, text('LESNÍ ZÁVOD č. 7')],
-  safety: [12, 2, text('SPÍ • KVÁKÁ • ŘVE')], serial: [10, 2, text('č. 000042')], away: [18, 2, text('TÍMTO KONCEM OD SEBE  ►')], bites: [14, 2, text('NEOTVÍRAT, KOUŠE')], volts: [14, 2, text('POZOR 14 000 000 V')], food: [14, 2, text('POUZE NA BUŘTY')], sorry: [12, 2, text('PROMIŇ, BAMBI')],
+  nailgun: [12, 2, text('HŘEBÍK EXPRES')], safety: [12, 2, text('SPÍ • KVÁKÁ • ŘVE')], serial: [10, 2, text('č. 000042')], away: [18, 2, text('TÍMTO KONCEM OD SEBE  ►')], bites: [14, 2, text('NEOTVÍRAT, KOUŠE')], volts: [14, 2, text('POZOR 14 000 000 V')], food: [14, 2, text('POUZE NA BUŘTY')], sorry: [12, 2, text('PROMIŇ, BAMBI')],
   tally: [11, 2, tally(13)], tally2: [8, 2, tally(8)], scroll: [16, 5, scroll], reticle: [6, 6, reticle],
   duckprint: [5, 5, (g, w, h) => duck(g, w * 0.5, h * 0.5, w * 0.55)],
   star: [5, 5, (g, w) => { g.fillStyle = '#fff'; g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? w * 0.2 : w * 0.48; g.lineTo(w / 2 + Math.cos(a) * r, w / 2 + Math.sin(a) * r); } g.fill(); }],
