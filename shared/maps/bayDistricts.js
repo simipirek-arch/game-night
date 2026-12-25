@@ -46,7 +46,7 @@ function bridges({ k, s, p, riverX, CAUSE, G }) {
 }
 
 function mill({ k, p, t, s, riverX, G }) {
-  s.landmark('bay', 'mill', 13, -192, 2, { ground: 'grass' });
+  s.landmark('bay', 'mill', 10, -192, 2, { ground: 'grass' });
   // Weir above the mill with a way along its crest
   { const z = -206, x = riverX(z); k.box(x - 10, -2, z - 0.8, x + 9, 0.42, z + 0.8, 'wood', 0x8a6540); for (let a = -9; a <= 8; a += 3.4) k.box(x + a - 0.18, -1.8, z + 0.8, x + a + 0.18, 1.1, z + 1.16, 'wood', DARK); }
   // Farm on the way to the camp: barn, stable, bakery, bales and carts

@@ -37,15 +37,16 @@ const WAYS = [
 const isle = (x, z) => { const a = Math.abs(x + 4) / 86, b = Math.abs(z - 168) / 47; return ((a * a * a + b * b * b) ** 0.3333 - 1) * 46 + 1.6 * Math.sin(x * 0.11) + 1.2 * Math.sin(z * 0.17 + 1); };
 const west = (z) => lerp(-112 + 3 * Math.sin(z * 0.09), -141, smooth(160, 182, z)), east = (z) => lerp(137, lerp(105, 126, smooth(150, 200, z)), smooth(88, 109, z)) + 2 * Math.sin(z * 0.11);
 export function offshore(x, z) {
+  if ((x < -150 || x > 150) && z < 212) return -40;
   const s = Math.min(z - (x > 91 ? lerp(51.4, 81, smooth(93, 97, x)) : shore(x)), x - west(z), east(z) - x);
-  return Math.min(Math.max(s, z - 238 - 3 * Math.sin(x * 0.06)), isle(x, z));
+  return Math.min(Math.max(s, z - 238 - 3 * Math.sin(x * 0.06)), z < 104 || x < -108 || x > 100 ? 40 : isle(x, z));
 }
 const HILLS = [[-196, 200, 94, 6, 0.66], [110, -112, 22, 3.6], [104, -196, 20, 3], [-104, -112, 22, 3.4], [-20, -112, 12, 1.4], [188, 60, 26, 3.4], [186, 160, 24, 3.2, 0.2], [-100, 70, 12, 2.4], [240, -70, 24, 4], [236, 40, 20, 3], [66, -196, 14, 2.4], [-62, 150, 12, 1.6], [70, 186, 12, 1.8], [-88, -200, 13, 2]];
 const BARS = [[2, 98, 17, 13, -0.22], [-4, 116, 15, 12, -0.15], [-125, 181, 14, 11, 0.75], [92, 120, 13, 9, 0.35], [-84, 116, 12, 9, 0.4], [40, 226, 14, 8, 0.4]]; // sandbanks one can wade over
 const LAGOON = [-194, 72, 17, 13], POND = [194, -190, 19, 15];
 // Level ground under houses, yards and lots: [x0, z0, x1, z1, y, blend]
 const PADS = [
-  [-94, -146, -66, -116, G], [-50, -146, 24, -114, G, 6], [-4, -207, 29, -177, 0.35, 4], [42, -222, 92, -156, G], [42, -146, 72, -114, G], [-58, -222, -40, -158, G, 6],
+  [-94, -146, -66, -116, G], [-50, -146, 24, -114, G, 6], [-6, -207, 26, -177, 0.35, 4], [42, -222, 92, -156, G], [42, -146, 72, -114, G], [-58, -222, -40, -158, G, 6],
   [74, -146, 98, -116, G], [106, -222, 144, -184, G], [136, -172, 216, -132, G], [156, -112, 216, -60, G], [104, -142, 138, -128, G], [160, -222, 220, -208, G],
   [117, -96, 146, -65, G], [96, -56, 146, 45, G, 6], [156, -58, 216, 34, G], [95.6, 51.6, 132.4, 80.4, 0.06, 5.5], [160, 68, 184, 98, G],
   [105, 111, 145, 142, 1.05, 6], [158, 112, 216, 142, G], [160, 214, 226, 224, 1.2, 6],
@@ -104,7 +105,7 @@ function outer(x, z) {
   return h;
 }
 function finish(x, z, h, m) {
-  if (z > 40) { // down to the sea: a wide beach, or a cliff at the cape
+  if (z > 40 && (z > 204 || (x > -150 && x < 150))) { // down to the sea: a wide beach, or a cliff at the cape
     const s = offshore(x, z), cliff = smooth(-112, -136, x) * smooth(168, 184, z), sea = -0.12 - 0.5 * smooth(0, 14, s) - 0.5 * smooth(14, 34, s) - 1.2 * smooth(202, 232, z) * smooth(4, 24, s);
     const land = s < 0 ? lerp(-0.12, h, smooth(0, lerp(-13, -3.6, cliff), s)) : lerp(sea, h, m < 122 ? 1 - smooth(CORE, 112, m + 8 * Math.sin(x * 0.06) * Math.sin(z * 0.07 + 1) * smooth(CORE, 98, m)) : 0);
     h = land;
