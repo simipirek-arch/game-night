@@ -1,11 +1,13 @@
-// Transient messages: kill feed, popups, toasts, banners and chat.
-import { TEAM_COLORS } from '../../shared/defs.js';
+// Transient messages: kill feed (with weapon SVG silhouettes), popups, streak callouts, toasts, banners and chat.
+import { ANIMALS, TEAM_COLORS } from '../../shared/defs.js';
 import { el, replay } from './dom.js';
-import { causeName } from './text.js';
+import { weaponSvg } from './weapons.js';
+import { causeName, streakCallout } from './text.js';
 
-const KILL_LIFE = 6000;
+const KILL_LIFE = 6500;
 const TOAST_LIFE = 3500;
 const CHAT_LIFE = 9000;
+const STREAK_LIFE = 2600;
 
 function addTransient(list, node, max, life) {
   list.append(node);
@@ -17,7 +19,8 @@ function addTransient(list, node, max, life) {
 }
 
 const teamName = (name, team) => {
-  const node = el('b', 'kill-name', name);
+  const node = el('b', 'kill-name');
+  node.textContent = String(name ?? '');
   if (TEAM_COLORS[team]) node.style.color = TEAM_COLORS[team];
   return node;
 };
@@ -32,6 +35,13 @@ export function createFeed(emit) {
   const banner = el('div', 'banner', bannerTitle, bannerSub);
   banner.hidden = true;
   let bannerTimer = 0;
+
+  const streakCount = el('span', 'streak-num');
+  const streakTitle = el('b', 'streak-title');
+  const streakSub = el('small', 'streak-sub');
+  const streak = el('div', 'streak-callout', streakCount, el('div', 'streak-text', streakTitle, streakSub));
+  streak.hidden = true;
+  let streakTimer = 0;
 
   const log = el('ul', 'chat-log');
   const input = el('input', 'field chat-input');
@@ -65,7 +75,7 @@ export function createFeed(emit) {
   });
 
   return {
-    kills, popups, toasts, banner, chat,
+    kills, popups, toasts, banner, streak, chat,
     openChat() {
       input.hidden = false;
       chat.classList.add('open');
@@ -73,21 +83,34 @@ export function createFeed(emit) {
     },
     closeChat,
     addChat({ name, m, team }) {
-      addTransient(log, el('li', null, teamName(`${name}: `, team), el('span', null, m)), 6, CHAT_LIFE);
+      const msg = el('span');
+      msg.textContent = String(m ?? '');
+      addTransient(log, el('li', null, teamName(`${name}: `, team), msg), 6, CHAT_LIFE);
     },
-    kill({ by, victim, weapon, byTeam, team }) {
+    kill({ by, victim, weapon, byTeam, team, head, headshot }) {
       const cause = causeName(weapon);
-      const row = el('li', null,
+      const isHead = !!(head || headshot);
+      const iconId = ANIMALS[weapon] ? 'natural' : weapon;
+      const svgIcon = iconId ? weaponSvg(iconId, 'kill-svg') : null;
+      const causeNode = svgIcon
+        ? el('span', `kill-cause kill-cause-svg${isHead ? ' is-head' : ''}`, svgIcon, isHead ? el('span', 'kill-head', '◎') : null)
+        : el('span', 'kill-cause', cause ? `[${cause}]` : '☠');
+      if (cause) causeNode.title = cause;
+      const row = el('li', isHead ? 'kill-headshot' : null,
         by ? teamName(by, byTeam) : null,
-        el('span', 'kill-cause', cause ? `[${cause}]` : '☠'),
+        causeNode,
         teamName(victim, team));
       addTransient(kills, row, 5, KILL_LIFE);
     },
     popup(text) {
-      addTransient(popups, el('li', null, text), 4, 1600);
+      const li = el('li');
+      li.textContent = String(text ?? '');
+      addTransient(popups, li, 4, 1600);
     },
     toast(text, kind = 'info') {
-      addTransient(toasts, el('li', `toast-${kind}`, text), 3, TOAST_LIFE);
+      const li = el('li', `toast-${kind}`);
+      li.textContent = String(text ?? '');
+      addTransient(toasts, li, 3, TOAST_LIFE);
     },
     showBanner(title, sub = '', ms = 3000) {
       bannerTitle.textContent = title;
@@ -97,10 +120,24 @@ export function createFeed(emit) {
       clearTimeout(bannerTimer);
       bannerTimer = setTimeout(() => { banner.hidden = true; }, ms);
     },
+    showStreak(count, customLabel) {
+      const copy = streakCallout(count);
+      if (!copy && !customLabel) return;
+      streakCount.textContent = `${count}×`;
+      streakTitle.textContent = customLabel ?? copy[0];
+      streakSub.textContent = customLabel ? '' : copy[1];
+      streak.dataset.tier = count >= 5 ? '5' : String(Math.min(4, count));
+      streak.hidden = false;
+      replay(streak, 'show');
+      clearTimeout(streakTimer);
+      streakTimer = setTimeout(() => { streak.hidden = true; }, STREAK_LIFE);
+    },
     clear() {
       for (const list of [kills, popups, toasts, log]) list.replaceChildren();
       clearTimeout(bannerTimer);
+      clearTimeout(streakTimer);
       banner.hidden = true;
+      streak.hidden = true;
       closeChat();
     },
   };

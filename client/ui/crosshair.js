@@ -1,7 +1,8 @@
-// Screen-centre elements: crosshair, scope, hitmarker, damage direction, hold ring and prompt.
+// Screen-centre elements: crosshair, scope, distinct hit/head/block/kill markers, pooled damage numbers, damage direction, hold ring and prompt.
 import { el, svg, setShown, setText, setTransform, setClass, replay } from './dom.js';
 
 const RING = 2 * Math.PI * 26;
+const DMG_POOL_SIZE = 24;
 
 export function createCrosshair() {
   const arms = ['up', 'down', 'left', 'right'].map((dir) => el('i', `arm arm-${dir}`));
@@ -10,7 +11,11 @@ export function createCrosshair() {
   const scope = el('div', 'scope',
     el('div', 'scope-lens', el('i', 'scope-h'), el('i', 'scope-v'), el('i', 'scope-dot')));
 
-  const hit = el('div', 'hitmarker', el('i'), el('i'), el('i'), el('i'));
+  // 4 main ticks + outer kill ticks + head ring accent (visibility controlled by data-kind in CSS)
+  const hit = el('div', 'hitmarker',
+    el('i', 'hm-tick'), el('i', 'hm-tick'), el('i', 'hm-tick'), el('i', 'hm-tick'),
+    el('i', 'hm-outer'), el('i', 'hm-outer'), el('i', 'hm-outer'), el('i', 'hm-outer'),
+    el('span', 'hm-ring'));
   hit.addEventListener('animationend', () => hit.classList.remove('show'));
 
   const arcs = Array.from({ length: 4 }, () => {
@@ -20,6 +25,15 @@ export function createCrosshair() {
   });
   let nextArc = 0;
 
+  // Pooled floating damage numbers: pre-allocated once, never created/destroyed in combat.
+  const dmgPool = Array.from({ length: DMG_POOL_SIZE }, () => {
+    const num = el('div', 'dmg-num');
+    num.addEventListener('animationend', () => num.classList.remove('pop'));
+    return num;
+  });
+  let nextDmg = 0;
+  const dmgLayer = el('div', 'dmg-layer', ...dmgPool);
+
   const ringFill = svg('circle', { cx: 30, cy: 30, r: 26, class: 'ring-fill', 'stroke-dasharray': RING });
   const ring = svg('svg', { viewBox: '0 0 60 60', class: 'hold-ring' },
     svg('circle', { cx: 30, cy: 30, r: 26, class: 'ring-back' }), ringFill);
@@ -27,7 +41,7 @@ export function createCrosshair() {
   const holdBox = el('div', 'hold', ring, holdLabel);
   const promptText = el('div', 'prompt');
 
-  const node = el('div', 'center-layer', scope, ...arcs, cross, hit, holdBox, promptText);
+  const node = el('div', 'center-layer', scope, ...arcs, dmgLayer, cross, hit, holdBox, promptText);
 
   let gap = -1;
   let ringPct = -1;
@@ -57,9 +71,30 @@ export function createCrosshair() {
       setShown(promptText, !!prompt && !hold);
       if (prompt) setText(promptText, prompt);
     },
-    hitmarker(kind) {
-      hit.dataset.kind = kind;
+    /** kind: 'hit' | 'head' | 'tough' | 'block' | 'kill' */
+    hitmarker(kind = 'hit') {
+      hit.dataset.kind = kind === 'block' ? 'tough' : kind;
       replay(hit, 'show');
+    },
+    /** Pooled damage number at normalised screen coordinates x, y in 0..1. */
+    dmgNumber({ x = 0.5, y = 0.5, amt = 0, kind = 'hit' } = {}) {
+      const slot = dmgPool[nextDmg];
+      nextDmg = (nextDmg + 1) % DMG_POOL_SIZE;
+      // Small deterministic spread by pool index so rapid shotgun pellets remain readable.
+      const jitterX = (((nextDmg * 7) % 11) - 5) * 0.004;
+      const jitterY = (((nextDmg * 5) % 9) - 4) * 0.003;
+      const px = Math.min(0.95, Math.max(0.05, Number(x) + jitterX)) * 100;
+      const py = Math.min(0.92, Math.max(0.08, Number(y) + jitterY)) * 100;
+      const val = Math.round(Math.abs(Number(amt) || 0));
+      let text = String(val);
+      if (kind === 'block') text = val > 0 ? `${val} 🛡` : 'KRYT';
+      else if (kind === 'head') text = `${val}!`;
+      else if (kind === 'kill') text = `${val} ☠`;
+      slot.textContent = text;
+      slot.dataset.kind = kind;
+      slot.style.left = `${px.toFixed(2)}%`;
+      slot.style.top = `${py.toFixed(2)}%`;
+      replay(slot, 'pop');
     },
     /** angle: radians relative to the view direction, 0 = ahead, positive = to the right. */
     damageFrom(angle) {
@@ -67,6 +102,10 @@ export function createCrosshair() {
       nextArc = (nextArc + 1) % arcs.length;
       arc.style.transform = `rotate(${angle}rad)`;
       replay(arc, 'show');
+    },
+    clear() {
+      for (const slot of dmgPool) slot.classList.remove('pop');
+      hit.classList.remove('show');
     },
   };
 }

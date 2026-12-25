@@ -1,6 +1,7 @@
 // The hunters' shop: weapons by category, hunter and truck upgrades, ammo refill.
 import { AMMO_PRICE, LOADOUT, UPGRADES, WEAPONS, canSell, isExplosive, refundOf, slotFor, slotRange } from '../../shared/defs.js';
 import { el, button, setText, setClass, setShown } from './dom.js';
+import { weaponSvg } from './weapons.js';
 import { CATEGORY_NAMES, UPGRADE_ICONS, WEAPON_BLURBS, money } from './text.js';
 
 const power = (w) => w.dmg * w.pellets * (w.burst ?? 1);
@@ -47,13 +48,14 @@ export function createShop(emit, close) {
     return pane;
   };
 
-  function createItem(pane, { title, blurb, extra, onBuy }) {
+  function createItem(pane, { title, blurb, art, extra, onBuy }) {
     const price = el('span', 'item-price');
     const tag = el('span', 'item-tag');
     const swap = el('span', 'item-swap');
     const node = button('item', '', onBuy);
     node.append(
       el('div', 'item-head', el('strong', null, title), price),
+      art ? el('div', 'item-art', art) : null,
       el('p', 'item-blurb', blurb),
       swap,
       ...extra,
@@ -74,11 +76,12 @@ export function createShop(emit, close) {
   let wanted = {};           // first slot of the kind -> slot clicked by the player
   let fresh = new Set();     // bought during this visit: not offered for replacing unless clicked
   const cells = Array.from({ length: LOADOUT.size }, (_, i) => {
+    const art = el('div', 'loadout-art');
     const name = el('strong'), note = el('small');
     const pickButton = button('loadout-pick', '', () => pickSlot(i));
-    pickButton.append(el('kbd', null, String(i + 1)), name, note);
+    pickButton.append(el('kbd', null, String(i + 1)), art, name, note);
     const sellButton = button('loadout-sell', '', () => emit('sell', { slot: i }));
-    return { node: el('div', `loadout-cell${i === BOMB ? ' loadout-bomb' : ''}`, pickButton, sellButton), pickButton, sellButton, name, note };
+    return { node: el('div', `loadout-cell${i === BOMB ? ' loadout-bomb' : ''}`, pickButton, sellButton), pickButton, sellButton, art, name, note, artId: '' };
   });
   const loadoutInfo = el('p', 'loadout-info');
   const loadout = el('div', 'loadout', el('div', 'loadout-row', ...cells.map((c) => c.node)), loadoutInfo);
@@ -113,6 +116,11 @@ export function createShop(emit, close) {
     const upgrades = panes[active] === upgradePane; // upgrades never replace anything
     cells.forEach((cell, i) => {
       const id = me.slots[i], k = kindOf(i), out = !!id && k === kind && !upgrades && isFull(k) && target(k) === i;
+      if (cell.artId !== (id ?? '')) {
+        cell.artId = id ?? '';
+        const icon = id ? weaponSvg(id, 'loadout-svg') : null;
+        cell.art.replaceChildren(...(icon ? [icon] : []));
+      }
       setText(cell.name, id ? WEAPONS[id].name : 'volno');
       setText(cell.note, out ? 'půjde pryč' : id ? '' : i < BOMB ? 'zbraň' : 'výbušnina');
       setClass(cell.node, 'free', !id);
@@ -150,6 +158,7 @@ export function createShop(emit, close) {
       if (w.cat !== cat) continue;
       weaponItems[id] = createItem(pane, {
         title: w.name,
+        art: weaponSvg(id, 'item-svg'),
         blurb: WEAPON_BLURBS[id] ?? '',
         extra: [el('div', 'stats', ...weaponStats(w).map(statBar))],
         onBuy: buy('weapon', id, () => weaponItems[id]),

@@ -1,5 +1,5 @@
 // Czech texts and small formatting helpers shared by the screens.
-import { ANIMALS, WEAPONS } from '../../shared/defs.js';
+import { ANIMALS, ANIMAL_WEAPONS, WEAPONS } from '../../shared/defs.js';
 
 export const TEAM_NAMES = { A: 'Oranžoví', B: 'Modří' };
 
@@ -55,23 +55,41 @@ export const CONTROLS = {
     ['LMB', 'střelba'], ['RMB', 'míření'], ['R', 'přebít'], ['1–4', 'zbraně'], ['5–6', 'výbušniny'], ['kolečko', 'další zbraň'], ['Q / E', 'náklon'],
     ['B', 'obchod'], ['G', 'hodit úlovek'], ['X', 'auto: pohled zvenku'],
   ],
-  animal: [['LMB', 'útok'], ['RMB', 'schopnost'], ['E', 'speciální schopnost'], ['N', 'vybrat zvíře']],
+  animal: [
+    ['LMB', 'útok / zbraň'], ['RMB', 'schopnost'], ['E', 'speciální schopnost'],
+    ['1–3', 'vlastní / zbraně'], ['B', 'Černý trh'], ['R', 'kryt pánví / nabít'], ['N', 'vybrat zvíře'],
+  ],
 };
 
 /** Shown at the start of the first round of each half. */
 export const GOALS = {
   hunter: ['B: nakup zbraně', 'F: nasedni do auta a najdi zvěř', 'F: seber úlovek, G: hoď ho na korbu', 'Odvez ho do kruhu VÝKUP: body a peníze', 'Kámoš leží? Drž u něj F'],
-  animal: ['N: vyber si zvíře', 'C: přikrč se a schovej se v zeleni', 'LMB: útok, RMB: schopnost, E: speciální', 'Zabíjej lovce, máš víc životů', 'Vlk, divočák a medvěd: F krade z korby'],
+  animal: ['N: vyber si zvíře, B: Černý trh', '1–3: přepínej drápy a nakoupené zbraně', 'LMB: útok, RMB: schopnost, E: speciální', 'Zabíjej lovce, máš víc životů', 'Vlk, divočák a medvěd: F krade z korby'],
 };
 
-const KILL_CAUSES = { kick: 'kopanec', runover: 'kola od auta', poop: 'bombička', truck: 'Kachnomobil', fall: 'gravitace', dive: ANIMALS.duck.special.name, quake: ANIMALS.bear.special.name };
+const KILL_CAUSES = {
+  kick: 'kopanec', runover: 'kola od auta', poop: 'bombička', truck: 'Kachnomobil',
+  fall: 'gravitace', dive: ANIMALS.duck.special.name, quake: ANIMALS.bear.special.name,
+  pounce: ANIMALS.wolf.ability.name, charge: ANIMALS.boar.ability.name,
+};
 
-/** Readable name of whatever caused a kill (weapon id, species id or special cause). */
+/** Readable name of whatever caused a kill (weapon id, animal weapon id, species id or special cause). */
 export function causeName(id) {
   if (!id) return '';
   if (WEAPONS[id]) return WEAPONS[id].name;
+  if (ANIMAL_WEAPONS[id]) return ANIMAL_WEAPONS[id].name;
   if (ANIMALS[id]) return ANIMALS[id].atk.name;
   return KILL_CAUSES[id] ?? id;
+}
+
+/** Czech callouts for multi-kill streaks. */
+export function streakCallout(count) {
+  if (count === 2) return ['DVOJZÁŘEZ!', 'Dva kousky po sobě'];
+  if (count === 3) return ['TROJZÁŘEZ!', 'Tři v řadě · Jedeš jak pila'];
+  if (count === 4) return ['ČTYŘKA!', 'Nezastavitelný lovec'];
+  if (count === 5) return ['MASAKR!', 'Král revíru · 5 v řadě'];
+  if (count >= 6) return [`LEGENDÁRNÍ SÉRIE!`, `${count} zabití bez jediné smrti`];
+  return null;
 }
 
 /** Czech plural: plural(2, 'život', 'životy', 'životů'). */

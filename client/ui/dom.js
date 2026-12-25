@@ -55,6 +55,15 @@ export function setTransform(node, value) {
   }
 }
 
+export function setVar(node, name, value) {
+  const key = `_v_${name}`;
+  const str = String(value);
+  if (node[key] !== str) {
+    node[key] = str;
+    node.style.setProperty(name, str);
+  }
+}
+
 /** Restarts a CSS animation by toggling its class. */
 export function replay(node, cls) {
   node.classList.remove(cls);
