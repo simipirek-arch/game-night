@@ -116,7 +116,7 @@ function rockGeometry(seed, top) {
 }
 
 export function createFoliage(map) {
-  const group = new THREE.Group(), disposables = [], thin = [], wind = { value: 0 }, city = map.id === 'city';
+  const group = new THREE.Group(), disposables = [], thin = [], wind = { value: 0 }, city = map.id === 'city' || !!map.env.snow, jungle = map.id === 'jungle';
   const atlas = leafAtlas();
   const leaf = new THREE.MeshLambertMaterial({ map: atlas, alphaTest: 0.45, vertexColors: true, side: THREE.DoubleSide });
   leaf.onBeforeCompile = (s) => {
@@ -142,7 +142,7 @@ export function createFoliage(map) {
     if (map.groundType(x, z) === 'grass' && map.groundType(x + 0.4, z) === 'grass' && map.groundType(x - 0.4, z) === 'grass') add(`grass:${i % 2}`, { x, y: map.heightAt(x, z) - 0.04, z, ry: r() * 6.28, s: 0.55 + r() * r() * 0.9 });
   }
   // Forest on top of the cliffs; scenery only
-  if (!city) for (let i = 0; i < 130; i++) { const s = i % 4, a = -map.half - 8 + r() * (map.half * 2 + 16), o = map.half + 3 + r() * 16, k = r(); const p = s === 0 ? [a, -o] : s === 1 ? [a, o] : s === 2 ? [-o, a] : [o, a]; add(`${k < 0.7 ? 'kapok' : 'palm'}:${i % 2}`, { x: p[0], y: k < 0.7 ? 2 : 7.5, z: p[1], ry: r() * 6, s: 0.8 + r() * 0.5 }); }
+  if (jungle) for (let i = 0; i < 130; i++) { const s = i % 4, a = -map.half - 8 + r() * (map.half * 2 + 16), o = map.half + 3 + r() * 16, k = r(); const p = s === 0 ? [a, -o] : s === 1 ? [a, o] : s === 2 ? [-o, a] : [o, a]; add(`${k < 0.7 ? 'kapok' : 'palm'}:${i % 2}`, { x: p[0], y: k < 0.7 ? 2 : 7.5, z: p[1], ry: r() * 6, s: 0.8 + r() * 0.5 }); }
 
   const M = new THREE.Matrix4(), Qt = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), col = new THREE.Color();
   for (const [key, list] of groups) {

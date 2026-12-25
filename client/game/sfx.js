@@ -1,6 +1,6 @@
 // Sound of the game: recorded samples where they are loaded, else the synthesized sounds of the audio module.
 // Also plays names that the audio module may not have yet: unknown ones are skipped or replaced, without a warning.
-import { createSamples } from './samples.js';
+import { AMBIENCE, createSamples } from './samples.js';
 
 /** Sounds added in version 2 and what is heard while neither samples nor the audio module know them (null = nothing). */
 const NEW = {
@@ -74,7 +74,7 @@ export function withSamples(synth) {
       else quietly(() => synth.engine(on, speed, pos));
     },
     setAmbient(id) {
-      const next = id === 'city' || id === 'jungle' ? id : null;
+      const next = Object.hasOwn(AMBIENCE, id ?? '') ? id : null;
       if (next === wantAmbient) return;
       wantAmbient = next;
       quietly(() => synth.setAmbient(next));

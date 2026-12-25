@@ -2,11 +2,11 @@
 // sends the same messages as a client would (`shoot`, `atk`, `act`, `hold`, `buy`...), so the rules are checked in one place.
 // Hunters stay together, shoot with human-like delay and error, lift each other up and carry the bag to the shop.
 // Animals lie in wait around a hunter, attack together, rob the truck and run when they are weak.
-import { ANIMALS, ANIMAL_WEAPONS, ANIMAL_WEAPON_IDS, BOT, F, HUNTER, LOADOUT, TRUCK, UPGRADES, WEAPONS, WEAPON_IDS, isExplosive, priceOf } from '../shared/defs.js';
+import { ANIMALS, ANIMAL_WEAPONS, ANIMAL_WEAPON_IDS, BOT, F, HUNTER, LOADOUT, MODES, TRUCK, UPGRADES, WEAPONS, WEAPON_IDS, isExplosive, priceOf } from '../shared/defs.js';
 import { rayActor } from '../shared/world.js';
-import { centre, dist, dist2d, eyeOf, isAlive, isBurrowed, isHunter, specOf } from './actors.js';
+import { centre, dist, dist2d, eyeOf, isAlive, isBurrowed, isFoe, isHunter, specOf } from './actors.js';
 import { isRooted } from './effects.js';
-import { nextPoint, routeTo, stopWay } from './nav.js';
+import { nextPoint, routeTo, stopWay, unwedge } from './nav.js';
 import { closestOnTruck, rayTruck } from './truck.js';
 
 const DEG = Math.PI / 180, TAU = Math.PI * 2;
@@ -29,6 +29,7 @@ function freshBrain(g) {
     swing: null, combo: 0, nextSwing: 0, abilityAt: 0, specialAt: 0, dash: null, stamina: 7, flying: false, stage: 'lurk', stageUntil: 0, angle: 0, fleeUntil: 0, fleeAgain: 0, floor: 0,
   };
 }
+const isSolo = (g) => MODES[g.mode.id].solo === true;
 const levelOf = (g) => BOT.levels[g.settings.botLevel] ?? BOT.levels.normal;
 /** Normal distribution, roughly. */
 const bell = (g) => (g.random() + g.random() + g.random() - 1.5) * 1.15;
@@ -45,7 +46,8 @@ function step(g, p) {
   if (b.round !== round) { b.round = round; b.bought = 0; b.buyAt = g.now + 700 + g.random() * 5000; b.goal = null; b.mag = {}; newLife(g, p, b); }
   if (b.life !== p.spawnedAt) newLife(g, p, b);
   const trading = phase === 'prep' || (p.st === 'dead' && !isHunter(p) && phase === 'live');
-  if (trading && g.now > b.buyAt && b.bought < 5) { b.bought++; b.buyAt = g.now + 500 + g.random() * 900; if (isHunter(p)) shopHunter(g, p); else shopAnimal(g, p, b); }
+  if (isSolo(g) && phase === 'live') soloTrade(g, p, b); else if (trading && g.now > b.buyAt && b.bought < 5) { b.bought++; b.buyAt = g.now + 500 + g.random() * 900; if (isHunter(p)) shopHunter(g, p); else shopAnimal(g, p, b); }
+  if (p.st === 'dead' && !b.died) { b.died = true; if (isSolo(g)) { b.bought = 0; b.buyAt = g.now + 400 + g.random() * 900; } } else if (p.st === 'alive') b.died = false;
   if (!isAlive(p)) { p.vel[0] = p.vel[2] = 0; if (p.st === 'down') move(g, p, b, 0, 0); return; }
   if (phase !== 'live') { idle(g, p, b, phase); return; }
   if (g.now >= b.thinkAt) {
@@ -54,10 +56,18 @@ function step(g, p) {
   }
   if (isHunter(p)) actHunter(g, p, b); else actAnimal(g, p, b);
 }
+/** Everybody for himself: hunters shop right after a respawn, and some try the other side after a death. */
+function soloTrade(g, p, b) {
+  if (g.now < b.buyAt || b.bought >= 3 || p.st === 'alive' && g.now - p.spawnedAt > 8000) return;
+  b.bought++; b.buyAt = g.now + 500 + g.random() * 700;
+  if (p.st === 'dead' && b.bought === 1 && g.random() < 0.3) { g.message(p, { t: 'species', s: isHunter(p) ? SPECIES[Math.floor(g.random() * SPECIES.length)] : 'hunter' }); return; }
+  if (p.st === 'alive' && isHunter(p)) shopHunter(g, p); else if (p.st === 'dead' && !isHunter(p) && p.nextRole === 'animal') shopAnimal(g, p, b);
+}
 function newLife(g, p, b) {
   b.life = p.spawnedAt;
   Object.assign(b, { thinkAt: g.now + g.random() * 400, target: null, visible: false, busy: null, swing: null, dash: null, stamina: 7, flying: false, stage: 'lurk', stageUntil: g.now + 25000, angle: (g.random() - 0.5) * 2.6 + Math.PI, fleeUntil: 0, speed: 0, strafe: 0, grounded: true, reloadUntil: 0 });
   p.way = p.wayTo = null;
+  if (isSolo(g)) { b.bought = 0; b.buyAt = g.now + 300 + g.random() * 500; b.mag = {}; if (p.st === 'alive') { b.gun = null; b.held = null; } return; }
   if (!isHunter(p) && p.st === 'alive') b.bought = Math.max(b.bought, g.match.phase === 'live' ? 9 : 0); else if (p.st === 'alive') b.gun = null;
 }
 /** Before the hunt: hunters shuffle around the shop, animals look for a place to hide. */
@@ -65,7 +75,7 @@ function idle(g, p, b, phase) {
   if (phase !== 'prep') { move(g, p, b, 0, 0); return; }
   if (g.now > b.goalUntil) {
     b.goalUntil = g.now + 2500 + g.random() * 5000;
-    if (isHunter(p)) {
+    if (isHunter(p) && !isSolo(g)) {
       const s = g.map.shop, a = g.random() * TAU, r = 3 + g.random() * (LEASH - 5);
       if (g.random() < 0.6) routeTo(g, p, s.x + Math.cos(a) * r, s.z + Math.sin(a) * r);
     } else if (g.random() < 0.5) routeTo(g, p, p.pos[0] + (g.random() - 0.5) * 24, p.pos[2] + (g.random() - 0.5) * 24);
@@ -80,6 +90,7 @@ function walk(g, p, b, speed, face = null) {
   const to = nextPoint(p);
   if (!to) { move(g, p, b, 0, 0); if (face !== null) turn(g, p, b, face); return; }
   const dir = Math.atan2(p.pos[0] - to[0], p.pos[2] - to[1]);
+  unwedge(g, p);
   turn(g, p, b, face ?? dir);
   move(g, p, b, dir, speed);
 }
@@ -101,7 +112,7 @@ function move(g, p, b, dir, speed) {
     v[0] += (-Math.sin(dir) * speed * k - v[0]) * q; v[2] += (-Math.cos(dir) * speed * k - v[2]) * q;
   }
   if (b.flying && !isRooted(g, p)) { if (!b.dash) v[1] += (Math.max(-4, Math.min(6, (b.floor + b.alt - p.pos[1]) * 1.5)) - v[1]) * Math.min(1, 5 * dt); } else if (!(b.dash?.v[1] != null)) v[1] -= spec.gravity * dt;
-  if (g.match.phase === 'prep' && hunter) keepAtShop(g, p);
+  if (hunter && g.match.phase === 'prep' && MODES[g.mode.id].leash) keepAtShop(g, p);
   const res = g.world.moveCapsule(p.pos, v, dt, spec);
   b.grounded = res.ground;
   if (res.wall) {
@@ -172,11 +183,11 @@ const lowAmmo = (p) => p.guns.every((id) => isExplosive(id) || shotsLeft(p, id) 
 function look(g, p, b) {
   const list = [], range = g.match.event?.id === 'fog' ? SEE_FOG : SEE, fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw), hurt = g.now - p.hurtAt < 1500;
   g.eachActor((a) => {
-    if (isHunter(a) || !isAlive(a) || isBurrowed(a)) return;
+    if (!isFoe(g, p, a) || !isAlive(a) || isBurrowed(a)) return;
     const x = a.pos[0] - p.pos[0], z = a.pos[2] - p.pos[2], d = Math.hypot(x, z);
     if (d > range || (d > (hurt ? 25 : 10) && (x * fx + z * fz) / d < FOV && a !== b.target)) return;
     const mad = a.wild && ['attack', 'charge', 'bomb', 'warn'].includes(a.mood);
-    list.push([a, d - (a.wild ? mad ? 14 : 0 : 20) - (a === b.target ? 6 : 0) - (d < 6 ? 25 : 0)]);
+    list.push([a, d - (a.wild ? mad ? 14 : 0 : 20) - (a === b.target ? 6 : 0) - (d < 6 ? 25 : 0) - (a.boss ? 10 : 0)]);
   });
   list.sort((x, y) => x[1] - y[1]);
   for (let i = 0; i < Math.min(MAX_LOOKS, list.length); i++) if (sees(g, p, list[i][0])) return list[i][0];
@@ -199,7 +210,7 @@ function thinkHunter(g, p, b) {
     return;
   }
   b.job = '';
-  const mate = [...g.players.values()].filter((q) => isHunter(q) && q.st === 'down' && q.online && dist2d(q.pos, p.pos) < 45 && !claimed(g, p, q)).sort((x, y) => dist2d(x.pos, p.pos) - dist2d(y.pos, p.pos))[0];
+  const mate = [...g.players.values()].filter((q) => isHunter(q) && !isFoe(g, p, q) && q.st === 'down' && q.online && dist2d(q.pos, p.pos) < 45 && !claimed(g, p, q)).sort((x, y) => dist2d(x.pos, p.pos) - dist2d(y.pos, p.pos))[0];
   if (mate && !(danger && near < 9)) { errand(g, p, b, 'revive', mate, mate.pos, 2.2, () => hold(g, p, b, 'revive', mate.id)); return; }
   release(g, p, b);
   if (danger) { b.job = 'fight'; return; }
@@ -235,14 +246,14 @@ function nearestBag(g, p) {
 /** Gets into the truck when a friend drives it up. */
 function board(g, p) {
   const t = g.truck, driver = g.players.get(t.seats[0]), free = [1, 2, 3].find((i) => t.seats[i] === null);
-  if (!driver || driver.bot || t.flipped || free === undefined || dist2d(t.pos, p.pos) > 22 || Math.hypot(t.vel[0], t.vel[2]) > 3) return false;
+  if (!driver || isFoe(g, p, driver) || driver.bot || t.flipped || free === undefined || dist2d(t.pos, p.pos) > 22 || Math.hypot(t.vel[0], t.vel[2]) > 3) return false;
   if (dist(t.pos, p.pos) < TRUCK.enterRange) g.message(p, { t: 'act', a: 'enter', seat: free }); else { p.brain.job = 'board'; routeTo(g, p, t.pos[0], t.pos[2]); }
   return true;
 }
 /** The first hunter follows tracks of the game, the others stay around him. */
 function explore(g, p, b) {
   b.job = 'explore';
-  const team = [...g.players.values()].filter((q) => isHunter(q) && isAlive(q) && (q.seat === null || !q.bot));
+  const team = [...g.players.values()].filter((q) => isHunter(q) && !isFoe(g, p, q) && isAlive(q) && (q.seat === null || !q.bot));
   const lead = team.find((q) => !q.bot && q.seat === null && g.now - (q.movedAt ?? -1e9) < STANDING) ?? team.find((q) => q.bot) ?? p;
   if (lead !== p && dist2d(lead.pos, p.pos) > 9) {
     const a = p.id * 2.4;
@@ -252,8 +263,8 @@ function explore(g, p, b) {
   if (b.goal && g.now < b.goalUntil && dist2d(b.goal, p.pos) > 6) { routeTo(g, p, b.goal[0], b.goal[2]); return; }
   let best = null, score = Infinity;
   g.eachActor((a) => {
-    if (isHunter(a) || !isAlive(a)) return;
-    const v = dist2d(a.pos, p.pos) + dist2d(a.pos, [g.map.shop.x, 0, g.map.shop.z]) * 0.3 - (a.wild ? 0 : 15) + g.random() * 25;
+    if (!isFoe(g, p, a) || !isAlive(a)) return;
+    const v = dist2d(a.pos, p.pos) + dist2d(a.pos, [g.map.shop.x, 0, g.map.shop.z]) * 0.3 - (a.wild ? a.boss ? 40 : 0 : 15) + g.random() * 25;
     if (v < score) { score = v; best = a; }
   });
   if (!best) return;
@@ -299,7 +310,7 @@ function fire(g, p, b, t, w, o, d, lvl) {
   let id = b.gun, dir = wrapDir(p.yaw, p.pitch);
   if (w.range && d > w.range) return;
   for (const q of g.players.values()) { // a mate in the line of fire
-    if (q === p || !isHunter(q) || !isAlive(q) || q.seat !== null) continue;
+    if (q === p || !isHunter(q) || isFoe(g, p, q) || !isAlive(q) || q.seat !== null) continue;
     const hit = rayActor(o, dir, [...q.pos, q.yaw], HUNTER, false);
     if (hit && hit.dist < d) return;
   }
@@ -352,11 +363,11 @@ function shopAnimal(g, p, b) {
 function prey(g, p) {
   let best = null, score = Infinity;
   for (const h of g.players.values()) {
-    if (!isHunter(h) || !isAlive(h)) continue;
+    if (!isFoe(g, p, h) || !isAlive(h) || isBurrowed(h)) continue;
     let alone = 20, busy = 0;
     for (const q of g.players.values()) {
       if (q === h) continue;
-      if (isHunter(q) && isAlive(q)) alone = Math.min(alone, dist2d(q.pos, h.pos)); else if (q.brain?.target === h) busy++;
+      if (isFoe(g, p, q) && isAlive(q)) alone = Math.min(alone, dist2d(q.pos, h.pos)); else if (q.brain?.target === h) busy++;
     }
     const v = dist2d(h.pos, p.pos) - alone + h.hp * 0.15 + (h.seat !== null ? 20 : 0) - Math.min(2, busy) * 6;
     if (v < score) { score = v; best = h; }
@@ -364,7 +375,7 @@ function prey(g, p) {
   return best;
 }
 const cargo = (g) => { for (const c of g.carcasses.values()) if (c.where === 'bed') return c; return null; };
-function guard(g, pos) { let d = Infinity; for (const h of g.players.values()) if (isHunter(h) && isAlive(h)) d = Math.min(d, dist2d(h.pos, pos)); return d; }
+function guard(g, me, pos) { let d = Infinity; for (const h of g.players.values()) if (isFoe(g, me, h) && isAlive(h)) d = Math.min(d, dist2d(h.pos, pos)); return d; }
 function runAway(g, p, from, metres) {
   const a = yawTo(from, p.pos) + (g.random() - 0.5), lim = g.map.half - 5, c = (v) => Math.max(-lim, Math.min(lim, v));
   routeTo(g, p, c(p.pos[0] - Math.sin(a) * metres), c(p.pos[2] - Math.cos(a) * metres));
@@ -377,18 +388,18 @@ function thinkAnimal(g, p, b) {
   if (b.flying || spec.fly) b.floor = Math.max(g.map.waterLevel ?? -1e9, g.world.groundAt(p.pos[0], p.pos[2], p.pos[1] + 0.5));
   if (!t) { if (!p.way) runAway(g, p, [0, 0, 0], 10); return; }
   const d = dist2d(t.pos, p.pos), weak = p.hp < spec.hp * 0.3;
-  if (p.carry !== null) { b.job = 'flee'; if (guard(g, p.pos) < 26) { if (!p.way) runAway(g, p, t.pos, 30); } else stopWay(p); return; }
+  if (p.carry !== null) { b.job = 'flee'; if (guard(g, p, p.pos) < 26) { if (!p.way) runAway(g, p, t.pos, 30); } else stopWay(p); return; }
   if (weak && d < 25 && g.now > b.fleeAgain) { b.fleeUntil = g.now + 4500; b.fleeAgain = g.now + 16000; stopWay(p); }
   if (g.now < b.fleeUntil) { b.job = 'flee'; if (!p.way) runAway(g, p, t.pos, 32); if (spec.special.type === 'burrow' && d < 12) special(g, p, b); return; }
   if (spec.carry && d > 7) {
     const c = cargo(g), at = c && !g.truck.flipped ? closestOnTruck(g.truck, p.pos) : null;
-    if (at && dist2d(at, p.pos) < 90 && guard(g, g.truck.pos) > 9 && Math.hypot(g.truck.vel[0], g.truck.vel[2]) < 2) {
+    if (at && dist2d(at, p.pos) < 90 && guard(g, p, g.truck.pos) > 9 && Math.hypot(g.truck.vel[0], g.truck.vel[2]) < 2) {
       b.job = 'steal';
       if (dist(at, p.pos) < 2.8) g.message(p, { t: 'act', a: 'steal', id: c.id }); else routeTo(g, p, at[0], at[2]);
       return;
     }
     for (const x of g.carcasses.values()) {
-      if (x.where !== 'ground' || dist2d(x.pos, p.pos) > 30 || guard(g, x.pos) < 15 || claimed(g, p, x)) continue;
+      if (x.where !== 'ground' || dist2d(x.pos, p.pos) > 30 || guard(g, p, x.pos) < 15 || claimed(g, p, x)) continue;
       errand(g, p, b, 'eat', x, x.pos, 2.4, () => g.message(p, { t: 'act', a: 'pickup', id: x.id }));
       return;
     }
@@ -396,7 +407,7 @@ function thinkAnimal(g, p, b) {
   b.busy = null;
   if (b.stage === 'lurk') {
     // Waits out of sight beside or behind the hunter until a friend is there too, or until it gets bored.
-    const ready = [...g.players.values()].filter((q) => q !== p && !isHunter(q) && isAlive(q) && dist2d(q.pos, t.pos) < 32).length;
+    const ready = [...g.players.values()].filter((q) => q !== p && !isFoe(g, p, q) && isAlive(q) && dist2d(q.pos, t.pos) < 32).length;
     if (d > 40) b.stageUntil = g.now + 3500 + g.random() * 3500;
     if (d < 9 || g.now > b.stageUntil || (ready && d < 26) || g.now - p.hurtAt < 800) { b.stage = 'strike'; b.stageUntil = g.now + 13000 + lvl.bold * 5000; }
     const r = 20, a = t.yaw + b.angle;
@@ -476,7 +487,7 @@ function shootArm(g, p, b, t, d, w, lvl) {
   for (let i = 0; i < w.pellets; i++) {
     const a = g.random() * TAU, r = Math.sqrt(g.random()) * w.spread * DEG, q = wrapDir(yaw + Math.cos(a) * r, pitch + Math.sin(a) * r);
     dirs.push(q);
-    if (rayActor(o, q, [...t.pos, t.yaw], HUNTER, false)) n++;
+    if (rayActor(o, q, [...t.pos, t.yaw], specOf(t), false)) n++;
   }
   g.message(p, { t: 'shoot', w: b.held, o, d: dirs, hits: n ? [{ id: t.id, part: 'body', n }] : [] });
   b.nextShot = g.now + 60000 / w.rpm * (w.auto ? 1.1 : 1.8);
@@ -509,7 +520,7 @@ function touch(g, p, b) {
   const { type, hit } = b.dash ?? {};
   if (!type || type === 'leap') return;
   for (const h of g.players.values()) {
-    if (!isHunter(h) || !isAlive(h) || h.seat !== null || hit.has(h.id) || dist(centre(h), centre(p)) > 2) continue;
+    if (!isFoe(g, p, h) || !isAlive(h) || h.seat !== null || hit.has(h.id) || dist(centre(h), centre(p)) > 2) continue;
     hit.add(h.id);
     g.message(p, { t: 'atkhit', k: type, id: h.id });
     if (type !== 'charge') { p.vel[0] *= 0.2; p.vel[2] *= 0.2; b.dash = null; return; }

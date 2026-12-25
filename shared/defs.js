@@ -99,7 +99,7 @@ export const BOSS = { ...ANIMALS.bear, name: 'Brumla, král lesa', hp: 900, scal
 /** What the computer-controlled animals do. Metres, seconds; dmg is what they really deal. */
 export const WILD = {
   mix: [['duck', 3], ['rabbit', 2], ['wolf', 2], ['boar', 1]], // how many live at once; a missing one comes back after respawn
-  respawn: 15, sight: 15, noise: 28, biteScale: 0.6, howlRadius: 45, moods: ['alert', 'warn', 'flee', 'howl', 'charge', 'stun', 'steal', 'rage'],
+  respawn: 15, sight: 15, noise: 28, biteScale: 0.6, armScale: 0.45, howlRadius: 45, moods: ['alert', 'warn', 'flee', 'howl', 'charge', 'stun', 'steal', 'rage'],
   rabbit: { dig: 2.4, digEvery: 12, warn: 25, thiefEvery: 30, loot: 0.3 },
   duck: { alt: 9, bombEvery: 2.6, bombs: 4, bombDmg: 25, bombRadius: 3 },
   wolf: { stalk: 18, retreat: 0.35, pounce: { dmg: 22, forward: 13, up: 4, cooldown: 4.5 }, eat: 9 },
@@ -171,12 +171,57 @@ export const TEAM_MODE = {
   wildlife: 8, eatTime: 5, // an animal carrying a carcass for eatTime seconds eats it and gains a life
 };
 
-export const MODES = { teams: { name: TEAM_MODE.name, desc: 'Dva poločasy, týmy si prohodí role.' } };
+// Everybody against everybody. Seconds, money, points.
+export const FFA_MODE = {
+  id: 'ffa', name: 'Všichni proti všem', time: 600, prepTime: 15, matchEndTime: 25, respawnTime: 4, shield: 2, shopTime: 10, // shield = unhurt after a respawn
+  points: { animalKill: 2, hunterKill: 3, sale: 3, wildSale: 1, eaten: 2, wildEaten: 1, bounty: 1 }, // xKill: the victim was x
+  startMoney: 600, killMoney: 200, wildKillMoney: 30, assistMoney: 60, bounty: 200, spotEvery: 20, spotTime: 4,
+  wildlife: 6, eatTime: 5,
+};
+// Hunters together against the computer. Everything that depends on the number of hunters n is base + perHunter * n, rounded.
+export const COOP_MODE = {
+  id: 'coop', name: 'Společný lov', firstBreak: 30, breakTime: 25, matchEndTime: 25, startMoney: 700, lateMoney: 350,
+  waveMoney: 400, failMoney: 150, killMoney: 60, killPoints: 1, salePoints: 2, revivePoints: 2, bossPoints: 10,
+  failGrowth: 0.2, maxAlive: 16, friendlyFire: 0.25, wildlife: 0, eatTime: 9, shopHp: 900,
+  // goal: 'deliver' carcasses | 'kill' | 'shop' = kill all before the shop falls | 'cargo' = keep `keep` of `cargo` pieces | 'boss'
+  // herd: [species, base, perHunter, {arm, orders}], orders 'hunt' | 'shop' | 'truck' | none = lives its own life. endless = the killed come back.
+  waves: [
+    { name: 'Rozcvička', desc: 'Králíci a kachny. Ulovte je a doneste k obchodu.', goal: 'deliver', need: [1, 1], time: 150, endless: true, herd: [['rabbit', 3, 0.6], ['duck', 3, 0.6]] },
+    { name: 'Vlčí smečka', desc: 'Vlci chtějí sežrat náklad na korbě. Braňte auto!', goal: 'cargo', cargo: 6, keep: 3, time: 120, herd: [['wolf', 2, 0.8, { orders: 'truck' }], ['wolf', 1, 0.7, { orders: 'hunt' }]] },
+    { name: 'Kachní letka', desc: 'Bombardují ze vzduchu. Sestřelte je!', goal: 'kill', time: 130, herd: [['duck', 5, 1.6, { orders: 'hunt' }], ['rabbit', 1, 0.2]] },
+    { name: 'Stampeda', desc: 'Divočáci se valí na obchod. Zastavte je, než ho rozeberou!', goal: 'shop', time: 150, herd: [['boar', 2, 0.9, { orders: 'shop' }], ['boar', 1, 0.3, { orders: 'shop', arm: 'axe' }], ['rabbit', 2, 0.3, { orders: 'shop' }]] },
+    { name: 'Noc v mlze', desc: 'Medvědi s motorovkou a vlci. Dovezte úlovky, než se zešeří úplně.', goal: 'deliver', need: [2, 0.5], time: 180, event: 'fog', endless: true, herd: [['wolf', 2, 0.6, { orders: 'hunt' }], ['bear', 0.6, 0.25, { orders: 'hunt', arm: 'chainsaw' }], ['boar', 0.6, 0.3, { orders: 'hunt', arm: 'nailgun' }]] },
+    { name: 'Medvěd Brumla s motorovkou', desc: 'Nech ho narazit do zdi: omráčený dostává dvojnásob. Hlava je jeho slabina.', goal: 'boss', time: 300, herd: [] },
+  ],
+};
+/** The final boss. hp = base + perHunter * n; phases by the share of hp left: 1, 2 below phase2, 3 below phase3. */
+export const BRUMLA = {
+  name: 'Medvěd Brumla', hp: [2200, 1200], phase2: 0.66, phase3: 0.33, arm: 'chainsaw', dps: 42, reach: 3.9, speed: [6.4, 6.8, 8],
+  body: 0.7, head: 1.15, dazed: 2, stun: 3.5, // factors of the damage he takes
+  charge: { speed: 17, time: 1.7, dmg: 38, force: 17, truckDmg: 160, stun: 3.5, rest: 1.5, every: [9, 8, 6] },
+  dynamite: { every: 7, scale: 0.4 }, wolves: { every: 22, count: [1, 0.35], max: 5 }, roarEvery: 14, quakeEvery: 9, quakeScale: 0.8,
+};
+
+// solo = everybody is an enemy of everybody; pick = players choose hunter or animal themselves; leash = hunters wait at the shop in prep;
+// settings = keys of the room settings that the mode uses, for the lobby.
+export const MODES = {
+  teams: { name: TEAM_MODE.name, desc: 'Dva poločasy, týmy si prohodí role.', leash: true, settings: ['roundTime', 'roundsPerHalf', 'animalLives', 'botLevel'] },
+  ffa: { name: FFA_MODE.name, desc: 'Každý sám za sebe. Vyber si lovce nebo zvíře, vyhrává nejvíc bodů.', solo: true, pick: true, settings: ['ffaTime', 'botLevel'] },
+  coop: { name: COOP_MODE.name, desc: 'Všichni lovci spolu proti šesti vlnám zvěře a medvědu Brumlovi.', settings: ['botLevel'] },
+};
+/** Choices of the lobby for FFA_MODE.time. */
+export const FFA_TIMES = [180, 300, 420, 600, 900, 1200];
 export const MAPS = {
   city:   { name: 'Město', desc: 'Ulice, střechy a parkoviště' },
   jungle: { name: 'Prales', desc: 'Chrám, řeka a husté stromy' },
+  mountains: { name: 'Hory', desc: 'Sjezdovka, lanovka a jeskyně' },
+  dogpark: { name: 'Psí park', desc: 'Obří pes, bludiště a agility' },
+  bay: { name: 'Záliv', desc: 'Přístav, maják a vrak na mělčině' },
 };
 export const TEAM_COLORS = { A: '#ff8a3d', B: '#3da5ff' };
+/** In a solo mode P.team is 'P<id>': nobody shares it, and it gives everybody a colour. */
+export const SOLO_COLORS = ['#ff8a3d', '#3da5ff', '#7ed957', '#ff5c8a', '#ffd23d', '#b07cff', '#3de0d0', '#f2f2f2'];
+export const colorOf = (team) => TEAM_COLORS[team] ?? (team ? SOLO_COLORS[(Number(team.slice(1)) - 1) % SOLO_COLORS.length] : undefined);
 
 // Weapons that animals carry in their paws, beaks and hooves (see docs/V2.md). Index 0 is the species' own attack.
 // type: 'natural' | 'melee' | 'chain' (held, damage per second) | 'ranged'. cone is the half-angle in degrees.

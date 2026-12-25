@@ -1,7 +1,7 @@
 // Damage, hitscan shots, melee, kicks, abilities and explosions.
 import { ANIMAL_WEAPONS, WEAPONS, HUNTER, ANIMALS, UPGRADES } from '../shared/defs.js';
 import { dirVec, int, isObj, has, rv, r2, takeToken, vec } from './protocol.js';
-import { centre, dist, eyeOf, heightOf, inPlay, isAlive, isBurrowed, isHunter, nameOf, specOf } from './actors.js';
+import { centre, dist, eyeOf, heightOf, inPlay, isAlive, isBurrowed, isFoe, isHunter, nameOf, specOf } from './actors.js';
 import { kickCarcass } from './carcasses.js';
 import { closestOnTruck, damageTruck, leaveSeat } from './truck.js';
 import { launch, launchPoop } from './projectiles.js';
@@ -32,7 +32,7 @@ export function push(g, a, v) {
 export function damage(g, a, raw, { by = null, w = null, part = 'body', p = null, blast = false }) {
   if (g.match.phase !== 'live' || !isAlive(a)) return;
   if (isBurrowed(a)) { if (!blast) return; raw *= ANIMALS[a.species].special.blast; } else if (a.special?.type === 'tough') raw *= 1 - ANIMALS[a.species].special.reduce;
-  const amt = Math.min(a.hp, Math.round(raw * (by ? g.mode.damageScale(g, by, a) : 1)));
+  const amt = Math.min(a.hp, Math.round(raw * (by ? g.mode.damageScale(g, by, a, w, part) : 1)));
   if (!(amt > 0)) return;
   a.hp -= amt;
   a.hurtAt = g.now;
@@ -91,7 +91,7 @@ export function onShoot(g, p, m) {
     if (!a || a === p || !inPlay(a) || isBurrowed(a)) continue;
     const far = dist(o, a.pos);
     if (w.range && far > w.range + RANGE_SLACK) continue;
-    const cover = hunter ? shield(g, a, o) : 1, head = h.part === 'head' && cover === 1;
+    const cover = isFoe(g, p, a) ? shield(g, a, o) : 1, head = h.part === 'head' && cover === 1;
     damage(g, a, base * cover * (head ? w.head : 1) * falloff(w, far), { by: p, w: m.w, part: head ? 'head' : 'body', p: centre(a) });
     if (w.burn && cover === 1 && g.match.phase === 'live') ignite(g, a, p, m.w, w.burn);
   }
@@ -138,7 +138,7 @@ function kick(g, p, d, k) {
   const v = [d[0] * k.force, Math.max(3.5, d[1] * k.force), d[2] * k.force];
   eachInCone(g, p, d, k.range, k.cone, (a) => {
     push(g, a, v);
-    if (!isHunter(a)) damage(g, a, k.dmg, { by: p, w: 'kick' }); // a mate only flies away
+    if (isFoe(g, p, a)) damage(g, a, k.dmg, { by: p, w: 'kick' }); // a mate only flies away
   });
   for (const c of g.carcasses.values()) {
     if (c.where === 'ground' && inCone(eyeOf(p), d, c.pos, c.pos[1], eyeOf(p)[1], k.range + LAG_SLACK, k.cone) < Infinity) {
@@ -149,7 +149,7 @@ function kick(g, p, d, k) {
 
 function bite(g, p, d, atk) {
   eachInCone(g, p, d, atk.range, atk.cone, (a) => {
-    if (!isHunter(a)) return;
+    if (!isFoe(g, p, a)) return;
     push(g, a, [d[0] * atk.force, 2 + atk.force * 0.2, d[2] * atk.force]);
     damage(g, a, atk.dmg, { by: p, w: p.species, p: centre(a) });
   });
@@ -165,7 +165,7 @@ function ability(g, p, ab) {
   else if (ab.type === 'roar') {
     g.emit({ t: 'roar', id: p.id });
     for (const h of g.players.values()) {
-      if (isHunter(h) && isAlive(h) && dist(h.pos, p.pos) <= ab.radius) slow(g, h, ab.time, ab.slow);
+      if (isFoe(g, p, h) && isAlive(h) && dist(h.pos, p.pos) <= ab.radius) slow(g, h, ab.time, ab.slow);
     }
   } else if (ABILITY_WINDOW[ab.type]) p.moveHit = { type: ab.type, until: g.now + ABILITY_WINDOW[ab.type] * 1000, ids: new Set() };
 }
@@ -186,7 +186,7 @@ export function onAttackHit(g, p, m) {
   const v = [dir[0] * f, 3 + f * 0.25, dir[1] * f];
   if (m.id === 'truck') { damageTruck(g, ab.truckDmg ?? ab.dmg * TRUCK_BITE, p, v); return; }
   const a = g.actor(m.id);
-  if (!isAlive(a) || !isHunter(a)) return;
+  if (!a || !isAlive(a) || !isFoe(g, p, a)) return;
   push(g, a, v);
   damage(g, a, ab.dmg, { by: p, w: ab.type === 'dive' ? 'dive' : p.species, p: centre(a) });
 }

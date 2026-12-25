@@ -14,6 +14,7 @@ const KINDS = {
     done(g, p, t) {
       Object.assign(t, { st: 'alive', hp: HUNTER.reviveHp, downUntil: null, downedBy: null, hurtAt: g.now });
       g.emit({ t: 'revive', id: t.id, by: p.id });
+      g.mode.onRevive?.(g, t, p);
       g.dirtyR = true;
     },
   },

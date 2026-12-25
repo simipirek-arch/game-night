@@ -136,4 +136,4 @@ A round ends when time runs out, all hunters are down/dead, or all player animal
 Money, guns and upgrades last for the half. Friendly fire is on for hunters at 50 %. Animals do not hurt each other. The truck resets to its spawn at each round. Seats can be taken in prep, but it has no owner (cannot be driven) until live. A truck inside a wall or under the ground is moved to the nearest road by the server.
 A player who loses the connection counts as still playing for 10 s, so a short dropout does not end a round.
 The truck at 0 hp flips: everybody and the cargo is thrown out; hunters hold F to right it.
-Modes are `server/modes/<id>.js` objects with hooks, so free-for-all and co-op can be added later.
+Modes are `server/modes/<id>.js` objects with hooks (listed in `server/modes/index.js`); `ffa` and `coop` are described in `docs/MODES.md`.

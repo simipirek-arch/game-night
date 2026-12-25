@@ -1,6 +1,6 @@
 // A room: lobby, membership, chat and the running game. Knows sockets only as {send(string or bytes), readyState}.
 import { randomBytes } from 'node:crypto';
-import { BOT, MAPS, MAX_PLAYERS, MODES, TEAM_MODE } from '../shared/defs.js';
+import { BOT, FFA_MODE, MAPS, MAX_PLAYERS, MODES, TEAM_MODE } from '../shared/defs.js';
 import { has, int, isObj, takeToken, text } from './protocol.js';
 import { Game, freshPlayerState } from './game.js';
 import { MODE_IMPL } from './modes/index.js';
@@ -18,7 +18,7 @@ export class Room {
     Object.assign(this, { code, clock: now, getWorld, random, log });
     this.players = new Map(); // id -> player, also used by the game
     this.host = null;
-    this.settings = { map: Object.keys(MAPS)[0], mode: 'teams', roundTime: TEAM_MODE.roundTime, roundsPerHalf: TEAM_MODE.roundsPerHalf, animalLives: TEAM_MODE.animalLives, botLevel: 'normal' };
+    this.settings = { map: Object.keys(MAPS)[0], mode: 'teams', roundTime: TEAM_MODE.roundTime, roundsPerHalf: TEAM_MODE.roundsPerHalf, animalLives: TEAM_MODE.animalLives, ffaTime: FFA_MODE.time, botLevel: 'normal' };
     this.game = null;
     this.emptySince = now();
     this.errors = 0;
@@ -228,6 +228,7 @@ export class Room {
     set.roundTime = int(s.roundTime, 30, 600) || set.roundTime;
     set.roundsPerHalf = int(s.roundsPerHalf, 1, 10) || set.roundsPerHalf;
     set.animalLives = int(s.animalLives, 1, 20) || set.animalLives;
+    set.ffaTime = int(s.ffaTime, 60, 1800) || set.ffaTime;
     this.sendLobby();
   }
 
@@ -250,7 +251,7 @@ export class Room {
     this.sendLobby();
     this.broadcast(this.gameState());
     const all = [...this.players.values()].filter((q) => q.online), count = (team) => all.filter((q) => q.team === team).length;
-    if (all.length > 1 && Math.abs(count('A') - count('B')) > 1) this.emit({ t: 'msg', m: `Pozor, týmy jsou nevyrovnané (${count('A')} proti ${count('B')}). Hostitel může hru ukončit a tým si změníte v lobby.` });
+    if (this.settings.mode === 'teams' && all.length > 1 && Math.abs(count('A') - count('B')) > 1) this.emit({ t: 'msg', m: `Pozor, týmy jsou nevyrovnané (${count('A')} proti ${count('B')}). Hostitel může hru ukončit a tým si změníte v lobby.` });
     this.game.flush(); // R, C, W and the spawns arrive right after `game`
   }
 

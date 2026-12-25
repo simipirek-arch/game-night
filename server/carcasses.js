@@ -49,6 +49,13 @@ function toBed(g, c) {
   g.dirtyC = true;
   return true;
 }
+/** Cargo that is on the truck from the start. */
+export function putInBed(g, species) {
+  const [x, y, z] = g.truck.pos, c = spawnCarcass(g, { pos: [x, y, z], vel: [0, 0, 0], yaw: 0, species, wild: true });
+  if (toBed(g, c)) return c;
+  g.carcasses.delete(c.id);
+  return null;
+}
 function toGround(g, c, pos, vel) {
   Object.assign(c, { where: 'ground', slot: null, by: null, pos, vel, asleep: false, moved: true });
   g.dirtyC = true;
@@ -144,7 +151,7 @@ export function stepCarcasses(g) {
       zone = bedInZone;
       by = g.truck.seats[0] ?? g.truck.owner ?? c.touchedBy;
     }
-    if (live && zone) sell(g, c, by);
+    if ((live || g.mode.rules.busyBreak && g.match.phase === 'prep') && zone) sell(g, c, by);
   }
 }
 

@@ -1,26 +1,21 @@
 // Hunters against animals: two halves, the teams swap roles in between.
 import { ANIMALS, ANIMAL_MONEY, BOSS, EVENTS, HUNTER, TEAM_MODE } from '../../shared/defs.js';
 import { isAlive, isHunter, nameOf } from '../actors.js';
-import { spawnCarcass, dropCarried, stopEating } from '../carcasses.js';
+import { spawnCarcass, dropCarried } from '../carcasses.js';
 import { knockDown } from '../combat.js';
-import { cancelHold, isBeingRevived } from '../holds.js';
-import { maxHpOf, refillAmmo, resetEconomy } from '../economy.js';
+import { isBeingRevived } from '../holds.js';
+import { resetEconomy } from '../economy.js';
 import { populate, removeWild } from '../ai.js';
 import { resetTruck } from '../truck.js';
 import { endSpecial } from '../specials.js';
 import { endArms } from '../arms.js';
 import { endEffects } from '../effects.js';
+import { around, assists as sharedAssists, byRole, setPhase, settle, spawnAnimalAt, spawnHunter } from './common.js';
 
 const T = TEAM_MODE;
 const FRIENDLY_FIRE = 0.5;
-const DROP_GRACE = 10_000; // ms in which a lost connection does not decide the round
 const other = (team) => (team === 'A' ? 'B' : 'A');
-const side = (g, role) => [...g.players.values()].filter((p) => p.role === role);
-
-function setPhase(g, phase, seconds, extra = {}) {
-  Object.assign(g.match, { phase, endsAt: g.now + seconds * 1000, reason: undefined, winner: undefined }, extra);
-  g.dirtyR = true;
-}
+const side = byRole;
 
 function startHalf(g, half) {
   g.match.half = half;
@@ -60,22 +55,6 @@ function startRound(g) {
   setPhase(g, 'prep', T.prepTime);
 }
 
-function revive(g, p, maxHp) {
-  endSpecial(g, p);
-  endArms(g, p);
-  endEffects(g, p);
-  p.hurtBy.clear();
-  p.spawnedAt = g.now;
-  Object.assign(p, { st: 'alive', maxHp, hp: maxHp, downUntil: null, respawnAt: null, downedBy: null, moveHit: null, fire: {} });
-  g.dirtyR = true;
-}
-function spawnHunter(g, p, i) {
-  const list = g.map.spawns.hunters, s = list[i % list.length];
-  p.lives = 1;
-  refillAmmo(p);
-  revive(g, p, maxHpOf(p));
-  g.placeAt(p, s);
-}
 /** Animals appear at a random spot among those farthest from the hunters. */
 function spawnAnimal(g, p) {
   const hunters = side(g, 'hunter').filter(isAlive), animals = side(g, 'animal').filter((a) => a !== p && isAlive(a));
@@ -83,13 +62,11 @@ function spawnAnimal(g, p) {
   const ranked = g.map.spawns.animals
     .map((s) => ({ s, d: near(s, hunters) + Math.min(near(s, animals), 8) * 3 + g.random() * 20 }))
     .sort((a, b) => b.d - a.d);
-  p.species = p.nextSpecies;
-  revive(g, p, ANIMALS[p.species].hp);
-  g.placeAt(p, ranked[0].s);
+  spawnAnimalAt(g, p, ranked[0].s);
 }
 
 function endRound(g, reason, winner) {
-  for (const p of g.players.values()) { cancelHold(g, p); stopEating(g, p); endSpecial(g, p); endArms(g, p); endEffects(g, p); }
+  for (const p of g.players.values()) settle(g, p);
   setPhase(g, 'roundEnd', T.roundEndTime, { reason, winner });
 }
 
@@ -100,14 +77,13 @@ function checkLive(g) {
 
   const m = g.match;
   // Players who joined late or dropped out do not decide the round; a short dropout changes nothing.
-  const around = (p) => p.online || g.now - p.goneAt < DROP_GRACE;
-  const fielded = hunters.filter((p) => p.st !== 'spectate' && around(p));
+  const fielded = hunters.filter((p) => p.st !== 'spectate' && around(g, p));
   if (fielded.length && !fielded.some((p) => p.st === 'alive')) {
     for (const p of fielded) if (p.st === 'down') killHunter(g, p);
     endRound(g, 'Všichni lovci jsou vyřízení!', other(m.hunters));
     return;
   }
-  const prey = animals.filter(around);
+  const prey = animals.filter((p) => around(g, p));
   if (prey.length && prey.every((p) => p.lives <= 0)) {
     m.score[m.hunters] += T.wipeBonus;
     endRound(g, `Zvěř je vyhubená! Bonus ${T.wipeBonus} bodů.`, m.hunters);
@@ -116,19 +92,7 @@ function checkLive(g) {
   if (g.now >= m.endsAt) endRound(g, 'Čas vypršel.');
 }
 
-/** Everybody but the killer who hurt a in the last seconds: a point in the table and some money. */
-function assists(g, a, killer) {
-  const helped = [];
-  for (const [id, at] of a.hurtBy) {
-    const p = g.players.get(id);
-    if (!p || p === killer || p.role === a.role || g.now - at > T.assistTime * 1000) continue;
-    p.assists++;
-    p.money += isHunter(p) ? T.assistMoney : ANIMAL_MONEY.assist;
-    helped.push(id);
-  }
-  a.hurtBy.clear();
-  return helped.length ? helped : undefined;
-}
+const assists = (g, a, killer) => sharedAssists(g, a, killer, T.assistTime, (p) => (isHunter(p) ? T.assistMoney : ANIMAL_MONEY.assist));
 
 /** The hunter who has sold the most in this half; the one who got there first when it is a tie. */
 function bestSeller(g) {
@@ -232,6 +196,8 @@ export default {
   },
 
   leave(g) { g.dirtyR = true; },
+
+  label: ({ match: m }) => ({ prep: 'Příprava', roundEnd: 'Konec kola', halftime: 'Přestávka', matchEnd: 'Konec zápasu' }[m.phase] ?? `Kolo ${m.round} · ${m.half}. poločas`),
 
   damageScale(g, by, to) {
     if (by.role !== to.role) return 1;

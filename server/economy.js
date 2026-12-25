@@ -25,7 +25,7 @@ export const maxHpOf = (p) => HUNTER.hp + UPGRADES.vest.step * p.up.vest;
 
 export function canBuy(g, p) {
   const s = g.map.shop;
-  return isHunter(p) && isAlive(p) && (g.match.phase === 'prep' || (g.match.phase === 'live' && dist2d(p.pos, [s.x, 0, s.z]) <= SHOP_RANGE));
+  return isHunter(p) && isAlive(p) && (g.match.phase === 'prep' || (g.match.phase === 'live' && (dist2d(p.pos, [s.x, 0, s.z]) <= SHOP_RANGE || g.now - p.spawnedAt < (g.mode.rules.buyAnywhere ?? 0) * 1000)));
 }
 
 /** Puts a weapon (or nothing) into a slot; what was there is gone with its ammunition. */

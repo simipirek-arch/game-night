@@ -83,9 +83,12 @@ export const RECIPES = {
 };
 
 /** Looping beds per map: [sample, loudness]. */
-const AMBIENCE = {
+export const AMBIENCE = {
   city: [['amb_city_traffic', 0.035], ['amb_winter_wind', 0.045]],
   jungle: [['amb_jungle_birds', 0.04], ['amb_jungle_bugs', 0.022]],
+  mountains: [['amb_winter_wind', 0.06]],
+  dogpark: [['amb_city_traffic', 0.02], ['amb_jungle_birds', 0.022]],
+  bay: [['amb_winter_wind', 0.03], ['amb_jungle_birds', 0.018]],
 };
 const CREST = 2.5;             // recordings of shots have sharp peaks; above this many times their loudness they are rounded off
 

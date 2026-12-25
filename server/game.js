@@ -1,6 +1,6 @@
 // One running match: world state, the simulation step and handlers of in-game messages.
 // Team rules, phases and scoring live in the mode (server/modes).
-import { F, NET_HZ, WEAPON_IDS, ANIMALS } from '../shared/defs.js';
+import { F, MODES, NET_HZ, WEAPON_IDS, ANIMALS } from '../shared/defs.js';
 import { armFlags, endArms, freshArmState, holdArm, onBlock, onSaw, onSwing, onToss, onWind, stepArms } from './arms.js';
 import { createSnapshotEncoder, diffRound } from '../shared/snapshot.js';
 import { dirVec, has, int, num, r2, rv, vec } from './protocol.js';
@@ -22,7 +22,7 @@ const SPAWN_GRACE = 2000; // ms; states sent before the client obeyed a teleport
 /** Fields of a player that only matter inside a match. */
 export function freshPlayerState() {
   return {
-    role: 'animal', species: 'rabbit', nextSpecies: 'rabbit', st: 'spectate', lives: 0, hp: 0, maxHp: 1,
+    role: 'animal', species: 'rabbit', nextSpecies: 'rabbit', nextRole: 'animal', st: 'spectate', lives: 0, hp: 0, maxHp: 1,
     money: 0, guns: [], slots: [], ammo: {}, up: { dmg: 0, acc: 0, reload: 0, vest: 0 }, kills: 0, deaths: 0, pts: 0, sold: 0,
     carry: null, carrySince: 0, eating: false, seat: null, exitAt: -1e9, downUntil: null, downedBy: null, respawnAt: null,
     pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, flags: 0, w: 0,
@@ -103,6 +103,7 @@ export class Game {
     const away = now - this.now;
     this.now = now;
     this.match.endsAt += away;
+    this.mode.resume?.(this, away);
     this.truck.movedAt += away;
     this.wildQueue = this.wildQueue.map((t) => t + away);
     for (const p of this.players.values()) {
@@ -197,6 +198,14 @@ export class Game {
   }
 
   onSpecies(p, s) {
+    if (MODES[this.mode.id].pick) { // also `hunter`
+      if (s !== 'hunter' && !has(ANIMALS, s)) return;
+      p.nextRole = s === 'hunter' ? 'hunter' : 'animal';
+      if (s !== 'hunter') p.nextSpecies = s;
+      this.dirtyR = true;
+      this.mode.onPick(this, p);
+      return;
+    }
     if (!has(ANIMALS, s)) return;
     p.nextSpecies = s;
     if (isHunter(p) || p.st !== 'alive' || this.match.phase !== 'prep') return;
@@ -264,12 +273,12 @@ export class Game {
   }
 
   stateR() {
-    const m = this.match, t = this.truck;
+    const m = this.match, t = this.truck, { mode } = this, pick = MODES[mode.id].pick;
     return {
-      t: 'R', phase: m.phase, half: m.half, round: m.round, endsAt: Math.round(m.endsAt), hunters: m.hunters, score: m.score,
+      t: 'R', mode: mode.id, label: mode.label(this), objective: null, wave: null, ...mode.state?.(this), phase: m.phase, half: m.half, round: m.round, endsAt: Math.round(m.endsAt), hunters: m.hunters, score: m.score,
       reason: m.reason, winner: m.winner, event: m.event,
       players: [...this.players.values()].map((p) => ({
-        id: p.id, name: p.name, bot: p.bot || undefined, team: p.team, role: p.role, species: p.species, st: p.st, lives: p.lives, money: p.money,
+        id: p.id, name: p.name, bot: p.bot || undefined, team: mode.teamOf?.(p) ?? p.team, next: pick ? (p.nextRole === 'hunter' ? 'hunter' : p.nextSpecies) : undefined, role: p.role, species: p.species, st: p.st, lives: p.lives, money: p.money,
         guns: p.guns, slots: p.slots, arms: p.arms, up: p.up, hp: Math.ceil(p.hp), maxHp: p.maxHp, kills: p.kills, deaths: p.deaths, assists: p.assists, bounty: this.mode.bountyOf(this, p), pts: p.pts, sold: p.sold,
         carry: p.carry, seat: p.seat, downUntil: p.downUntil && Math.round(p.downUntil), respawnAt: p.respawnAt && Math.round(p.respawnAt), ping: p.ping,
       })),

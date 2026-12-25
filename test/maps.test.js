@@ -3,8 +3,17 @@ import assert from 'node:assert/strict';
 import { buildMap } from '../shared/maps/index.js';
 import { createWorld } from '../shared/world.js';
 import { HUNTER, MAPS } from '../shared/defs.js';
+import { navOf } from '../server/nav.js';
 
 const TRUCK_R = 1.4;
+// Places along the roads of each map that the truck has to reach.
+const LOOPS = {
+  city: [[-60, -60], [0, -60], [60, -60], [60, 0], [60, 60], [0, 60], [-60, 60], [-60, 0], [0, 12], [-8, 40], [-40, -16], [40, -16], [0, -45], [16, -16], [41, 23]],
+  jungle: [[62, -6], [66, 50], [36, 60], [2, 60], [-44, 48], [-57, 10], [-50, -40], [-4, -50], [20, -46], [36, 8], [10, 8], [-22, 27], [6, -26]],
+  mountains: [[50, 60], [8, 79], [-44, 68], [-44, 34], [26, 27], [-18, 9], [-66, 3], [-66, -14], [-24, -17], [8, -19], [24, -42], [-20, -46], [-58, -59], [0, -70], [46, -66], [56, -30], [57, 10], [-72, 26]],
+  dogpark: [[56, -31], [60, -8], [57, 16], [50, 57], [22, 60], [-8, 64], [-57, 50], [-58, 0], [-62, -24], [-24, -56], [4, -52], [0, -34], [0, 0], [0, 12], [6, 46], [-36, 2], [40, 3]],
+  bay: [[57, -35], [62, -12], [44, 18], [4, 9], [-26, -8.4], [-58, -12], [-65, -44], [-38, -58], [-24, -58], [16, -55], [14, -36], [-64, 17], [-40, 18], [66, 26], [66, 44]],
+};
 const NEIGHBOURS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 const key = (x, z) => x * 1000 + z;
 
@@ -95,10 +104,19 @@ for (const id of Object.keys(MAPS)) {
     const can = (x, y, z) => { const [dx, dz] = world.collideCircle(x, z, TRUCK_R, y + 0.5, y + 2.2); return Math.hypot(dx, dz) < 0.05; };
     const seen = flood(map, world, map.truck, can, 0.6);
     assert.ok(reached(seen, map.shop.x, map.shop.z, 0), 'shop');
-    const loop = id === 'city'
-      ? [[-60, -60], [0, -60], [60, -60], [60, 0], [60, 60], [0, 60], [-60, 60], [-60, 0], [0, 12], [-8, 40], [-40, -16], [40, -16], [0, -45], [16, -16], [41, 23]]
-      : [[62, -6], [66, 50], [36, 60], [2, 60], [-44, 48], [-57, 10], [-50, -40], [-4, -50], [20, -46], [36, 8], [10, 8], [-22, 27], [6, -26]];
+    const loop = LOOPS[id];
+    assert.ok(loop, 'no loop to check');
     for (const [x, z] of loop) assert.ok(reached(seen, x, z), `${x},${z} not drivable`);
+  });
+
+  test(`${id}: bots find the way to the shop and to the animals`, () => {
+    const nav = navOf(world);
+    for (const s of [...animals, ...wildlife]) for (const [a, b] of [[hunters[0], s], [s, map.shop]]) {
+      // Long ways are found in several searches, as in the game
+      let at = [a.x, a.z];
+      for (let i = 0; i < 8 && Math.hypot(at[0] - b.x, at[1] - b.z) > 3; i++) at = nav.path(...at, b.x, b.z).at(-1);
+      assert.ok(Math.hypot(at[0] - b.x, at[1] - b.z) <= 3, `from ${a.x},${a.z} to ${b.x},${b.z} only as far as ${at}`);
+    }
   });
 
   test(`${id}: deterministic`, () => {

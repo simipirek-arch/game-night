@@ -98,7 +98,7 @@ export function onTruckState(g, p, m) {
 }
 
 /** In prep people may take their seats, but nobody drives off. */
-const mayDrive = (g) => g.match.phase !== 'prep' && g.now >= g.truck.holdUntil;
+const mayDrive = (g) => (g.match.phase !== 'prep' || g.mode.rules.busyBreak === true) && g.now >= g.truck.holdUntil;
 
 export function enterTruck(g, p, seat) {
   const t = g.truck;
@@ -193,7 +193,7 @@ function watchTruck(g, t) {
 export const canUnstick = (g) => !g.truck.flipped && g.match.phase === 'live' && g.now - g.truck.movedAt >= STUCK_TIME;
 
 /** Is there room for the truck at (x, z) under the open sky, on fairly level dry ground? */
-function isOpenSpot(g, x, z) {
+export function isOpenSpot(g, x, z) {
   const { half, heightAt, waterLevel } = g.map, y = heightAt(x, z);
   if (Math.abs(x) > half - 5 || Math.abs(z) > half - 5 || (waterLevel !== null && y < waterLevel)) return false;
   for (const [dx, dz] of [[0, 0], [1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]]) {
@@ -221,6 +221,15 @@ export function moveToOpenSpot(g) {
   updateMatrix(t);
   g.dirtyR = true;
   g.emit({ t: 'righted' });
+}
+
+/** Moves the empty truck somewhere, standing on its wheels. */
+export function placeTruck(g, x, z) {
+  const t = g.truck;
+  for (const id of t.seats) if (id !== null && g.players.has(id)) exitTruck(g, g.players.get(id));
+  Object.assign(t, { pos: [x, g.world.groundAt(x, z), z], vel: [0, 0, 0], pitch: 0, roll: 0, steer: 0, owner: null, holdUntil: g.now + HANDOVER, repeats: 0, anchor: null, flipped: false, hp: t.maxHp });
+  updateMatrix(t);
+  g.dirtyR = true;
 }
 
 function coast(g, t, dt) {

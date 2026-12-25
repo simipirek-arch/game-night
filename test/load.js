@@ -1,5 +1,5 @@
 // Load test with a throttled server process (Linux, root, cgroup v1 or v2 cpu controller).
-// node test/load.js [map=city] [seconds=60] [cpu=0.1] [clients=8] [brawl|-] [bots=0]     cpu=0 means no limit
+// node test/load.js [map=city] [seconds=60] [cpu=0.1] [clients=8] [brawl|-] [bots=0] [mode=teams] [wave]     cpu=0 means no limit
 // bots: players controlled by the server, on top of the clients, e.g. `node test/load.js jungle 60 0.1 2 - 6`
 // brawl: animals are dropped next to a hunter every 4 s, so that blades, chainsaws and pitchforks never rest
 // The server runs with a small harness that keeps hunters alive and the round going, so the fighting never stops,
@@ -21,6 +21,17 @@ function limit(cpu) {
   return { dir, stat: () => readFileSync(`${dir}/cpu.stat`, 'utf8').trim().split('\n').join(', ') };
 }
 
+/** Co-op: stays in one wave (the last by default) with as many animals as there can be. */
+function holdWave(game) {
+  const m = game.match, want = Number(process.env.WAVE) || 6;
+  if (m.round !== want) { Object.assign(m, { round: want, phase: 'prep', endsAt: game.now }); return; }
+  const boss = game.wildlife.get(m.bossId);
+  if (boss) boss.hp = Math.max(boss.hp, boss.maxHp * 0.3);
+  if (m.queue.length < 5) for (const [species, arm] of [['wolf'], ['boar', 'nailgun'], ['bear', 'chainsaw'], ['duck'], ['wolf']]) m.queue.push({ species, arm, orders: 'hunt' });
+  m.have = 0; m.need = 1000; m.shopHp = 100;
+  for (const p of game.players.values()) if (p.st === 'down') p.downUntil = game.now + 15000;
+}
+
 /** Runs inside the limited process. */
 async function serve() {
   const { start } = await import('../server/index.js');
@@ -33,6 +44,7 @@ async function serve() {
       if (game?.match.phase !== 'live') continue;
       if (!loop.enabled) { loop.enabled = true; loop.enable(); }
       game.match.endsAt = game.now + 100_000;
+      if (game.mode.id === 'coop') holdWave(game);
       if (process.env.BRAWL && game.now > brawlAt) {
         brawlAt = game.now + 4000;
         const prey = [...game.players.values()].filter((p) => p.role === 'hunter' && p.st === 'alive');
@@ -55,14 +67,14 @@ async function serve() {
   });
 }
 
-async function main([map = 'city', seconds = '60', cpu = '0.1', count = '8', brawl = '', inner = '0']) {
+async function main([map = 'city', seconds = '60', cpu = '0.1', count = '8', brawl = '', inner = '0', mode = 'teams', wave = '']) {
   const { Bot } = await import('./bot.js');
   const { buildMap } = await import('../shared/maps/index.js');
   const port = await new Promise((r) => { const s = createServer().listen(0, () => { const { port: p } = s.address(); s.close(() => r(p)); }); });
   const group = Number(cpu) > 0 ? limit(Number(cpu)) : null;
   const entry = fileURLToPath(new URL('./load.js', import.meta.url));
   const t0 = performance.now();
-  const server = spawn('sh', ['-c', `${group ? `echo $$ > ${group.dir}/cgroup.procs; ` : ''}exec "$0" "$@"`, process.execPath, entry, 'serve'], { env: { ...process.env, PORT: String(port), BRAWL: brawl === '-' ? '' : brawl }, stdio: ['ignore', 'inherit', 'inherit'] });
+  const server = spawn('sh', ['-c', `${group ? `echo $$ > ${group.dir}/cgroup.procs; ` : ''}exec "$0" "$@"`, process.execPath, entry, 'serve'], { env: { ...process.env, PORT: String(port), BRAWL: brawl === '-' ? '' : brawl, WAVE: wave }, stdio: ['ignore', 'inherit', 'inherit'] });
   const url = `http://127.0.0.1:${port}`, bots = [];
   const usage = () => { const f = readFileSync(`/proc/${server.pid}/stat`, 'utf8').split(' '); return (Number(f[13]) + Number(f[14])) * 10; }; // ms of CPU
   const rss = () => Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${server.pid}/status`, 'utf8'))[1]) / 1024;
@@ -75,7 +87,7 @@ async function main([map = 'city', seconds = '60', cpu = '0.1', count = '8', bra
     await bots[0].ready;
     for (let i = 2; i <= Number(count); i++) bots.push(new Bot({ url, room: bots[0].room, name: `Bot ${i}`, buildMap }));
     await Promise.all(bots.map((b) => b.ready));
-    bots[0].send({ t: 'settings', map });
+    bots[0].send({ t: 'settings', map, mode });
     for (let i = 0; i < Number(inner); i++) bots[0].send({ t: 'bot', team: i % 2 ? 'A' : 'B', add: true });
     await sleep(300);
     const t1 = performance.now();

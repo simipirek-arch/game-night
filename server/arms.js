@@ -1,7 +1,7 @@
 // Weapons that animals carry: swings, the chainsaw, the pan's shield, the thrown pitchfork, bat reflections. Data in ANIMAL_WEAPONS.
 import { ANIMAL_GRIP, ANIMAL_LOADOUT, ANIMAL_WEAPONS, ANIMAL_WEAPON_IDS, COMBO_TIME, F, sawFuel } from '../shared/defs.js';
 import { dirVec, has, int, r2, rv, takeToken, vec } from './protocol.js';
-import { centre, dist, eyeOf, isAlive, isBurrowed, isHunter } from './actors.js';
+import { centre, dist, eyeOf, isAlive, isBurrowed, isFoe, isHunter } from './actors.js';
 import { damage, eachInCone, inCone, push, LAG_SLACK, RATE_SLACK } from './combat.js';
 import { closestOnTruck, damageTruck } from './truck.js';
 import { launchFork, reflectNear, removeProjectile } from './projectiles.js';
@@ -75,11 +75,11 @@ export function onSwing(g, p, m) {
   if (w.reflect) p.reflect = { until: g.now + REFLECT_TIME, d, range: w.range, cone: w.cone };
   let hit = false;
   eachInCone(g, p, d, w.range, w.cone, (a) => {
-    if (!isHunter(a)) return;
+    if (!isFoe(g, p, a)) return;
     hit = true;
     const at = centre(a); // light blades keep the hunter in reach for the rest of the combo
     push(g, a, [d[0] * force, force < 8 ? force * 0.4 : Math.min(7, 2 + force * 0.2), d[2] * force]);
-    if (w.stun) stun(g, a, w);
+    if (w.stun && !a.wild) stun(g, a, w);
     damage(g, a, dmg, { by: p, w: m.w, p: at });
   });
   if (cutTruck(g, p, d, w, w.truckDmg * grip, w.force * 0.3)) hit = true;
@@ -155,7 +155,7 @@ function runSaw(g, p) {
     p.saw.cutAt += n * w.tick * 1000;
     const cp = Math.cos(p.pitch), d = [-Math.sin(p.yaw) * cp, Math.sin(p.pitch), -Math.cos(p.yaw) * cp];
     eachInCone(g, p, d, w.range, w.cone, (a) => {
-      if (!isHunter(a)) return;
+      if (!isFoe(g, p, a)) return;
       push(g, a, [d[0] * w.force, 0, d[2] * w.force]);
       damage(g, a, w.dps * grip, { by: p, w: 'chainsaw', p: centre(a) });
     });

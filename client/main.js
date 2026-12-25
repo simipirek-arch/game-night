@@ -11,6 +11,7 @@ import { createGame } from './game/game.js';
 import { createInput } from './game/input.js';
 import { addEnvLight } from './game/envLight.js';
 import { installMarket } from './game/market.js';
+import { installModes } from './game/modeUi.js';
 import { withSamples } from './game/sfx.js';
 import { createNet } from './game/net.js';
 import { createRenderer } from './game/renderer.js';
@@ -158,7 +159,7 @@ function route(m) {
 }
 
 /** While the tab is hidden only events with a lasting result are handled, so nothing piles up. */
-const LASTING = new Set(['spawn', 'push', 'boom', 'projend', 'stick', 'dmg', 'hold', 'bought', 'chat', 'msg', 'truckhit', 'specialend', 'howl']);
+const LASTING = new Set(['spawn', 'push', 'boom', 'projend', 'stick', 'dmg', 'hold', 'bought', 'chat', 'msg', 'truckhit', 'specialend', 'howl', 'spot']);
 const isLasting = (e) => LASTING.has(e.t);
 
 function lobbyEvents(list) {
@@ -193,6 +194,9 @@ installMarket(ui, document.getElementById('ui'), {
   emit: (event, data) => net.send({ t: event, ...data }),
   resume: () => { if (game && !game.menuOpen) input.lock(); },
 });
+
+// Free-for-all and co-op on top of a UI that knows two teams.
+installModes(ui, document.getElementById('ui'), { emit: (event, data) => net.send({ t: event, ...data }), myId: () => net.id, host: () => lobby?.host });
 
 const room = params.get('room');
 if (room) ui.setHomeRoom(room.toUpperCase());

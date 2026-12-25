@@ -63,9 +63,9 @@ export class Bot {
       this.driving = !this.driving;
       if (this.driving && this.tr) setTruckPose(this.truck, { p: this.tr.slice(0, 3), yaw: this.tr[3], pitch: this.tr[4], roll: this.tr[5], steer: 0 });
     }
-    if (was?.st === 'alive' && this.me.st === 'dead') this.send({ t: 'species', s: Math.random() < 0.4 ? 'duck' : pick(ANIMAL_IDS) });
+    if (was?.st === 'alive' && this.me.st === 'dead') this.choose(Math.random() < 0.4 ? 'duck' : pick(ANIMAL_IDS));
     if (R.phase !== 'prep' || before?.phase === 'prep') return;
-    this.send({ t: 'species', s: pick(ANIMAL_IDS) });
+    this.choose(pick(ANIMAL_IDS));
     if (this.me.role === 'animal') {
       const arms = ANIMAL_WEAPON_IDS.slice(1).filter((id) => ANIMAL_WEAPONS[id].price <= this.me.money && !this.me.arms.includes(id));
       if (arms.length) this.send({ t: 'buy', kind: 'arm', id: pick(arms) });
@@ -77,6 +77,9 @@ export class Bot {
       if (Math.random() < 0.15 && full.length > 1) this.send({ t: 'sell', slot: pick(full) }); // never an empty slot: errors fail the test
     }
   }
+
+  /** In a free-for-all every other one stays a hunter. */
+  choose(s) { this.send({ t: 'species', s: this.R.mode === 'ffa' && this.id % 2 ? 'hunter' : s }); }
 
   onEvent(e) {
     if (e.t === 'sold') this.stats.sold++;
@@ -91,11 +94,11 @@ export class Bot {
 
   /** Nearest actor of the other side; wildlife counts as prey. */
   enemy() {
-    const hunter = this.me.role === 'hunter';
+    const hunter = this.me.role === 'hunter', solo = this.R.mode === 'ffa';
     let best = null, dist = Infinity;
     for (const a of this.others) {
       const p = this.R.players.find((q) => q.id === a[0]);
-      if (a[0] === this.id || (p ? p.role === this.me.role || p.st !== 'alive' : !hunter)) continue;
+      if (a[0] === this.id || (p ? p.role === this.me.role && !solo || p.st !== 'alive' : !hunter)) continue;
       const d = Math.hypot(a[1] - this.pos[0], a[3] - this.pos[2]);
       if (d < dist) { dist = d; best = a; }
     }

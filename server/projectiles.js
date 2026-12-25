@@ -1,7 +1,7 @@
 // Thrown and launched things: grenades, dynamite, bolts, mines, remote charges and duck droppings.
 import { ANIMAL_WEAPONS, WEAPONS, ANIMALS } from '../shared/defs.js';
 import { rv } from './protocol.js';
-import { centre, dist2d, eyeOf, inPlay, isAlive, isBurrowed, isHunter, isCrouched, specOf } from './actors.js';
+import { centre, dist2d, eyeOf, inPlay, isAlive, isBurrowed, isFoe, isHunter, isCrouched, specOf } from './actors.js';
 import { rayActor } from '../shared/world.js';
 import { damage, dmgBonus, explode, inCone, push } from './combat.js';
 import { damageTruck, rayTruck } from './truck.js';
@@ -54,7 +54,7 @@ export function launchFork(g, p, w, o, d, dmg, truckDmg) {
 export function reflectNear(g, p, { d, range, cone }) {
   const eye = eyeOf(p);
   for (const pr of g.projectiles.values()) {
-    if (pr.stuck || pr.by === p || !isHunter(pr.by) || inCone(eye, d, pr.pos, pr.pos[1], pr.pos[1], range + REFLECT_SLACK, cone + 20) === Infinity) continue;
+    if (pr.stuck || !isFoe(g, p, pr.by) || inCone(eye, d, pr.pos, pr.pos[1], pr.pos[1], range + REFLECT_SLACK, cone + 20) === Infinity) continue;
     const speed = Math.max(REFLECT_SPEED, Math.hypot(pr.v[0], pr.v[1], pr.v[2]));
     pr.v = returnTo(pr, eye, d, speed) ?? [d[0] * speed, d[1] * speed + 2, d[2] * speed];
     pr.by = p;
@@ -108,7 +108,7 @@ export function stepProjectiles(g) {
 
 function preyNear(g, pr) {
   let near = false;
-  g.eachActor((a) => { near ||= !isHunter(a) && isAlive(a) && dist2d(a.pos, pr.pos) < pr.cfg.trigger && Math.abs(a.pos[1] - pr.pos[1]) < 2; });
+  g.eachActor((a) => { near ||= isFoe(g, pr.by, a) && isAlive(a) && dist2d(a.pos, pr.pos) < pr.cfg.trigger && Math.abs(a.pos[1] - pr.pos[1]) < 2; });
   return near;
 }
 
@@ -145,7 +145,7 @@ function hitSomething(g, pr, d, len) {
   let best = len, target = null, part = 'body';
   g.eachActor((a) => {
     if (!inPlay(a) || isBurrowed(a) || (a === pr.by && pr.age < 1)) return;
-    if (pr.cfg.stay && !isHunter(a)) return; // the pitchfork passes other animals
+    if (pr.cfg.stay && !isFoe(g, pr.by, a)) return; // the pitchfork passes other animals
     if (Math.abs(a.pos[0] - pr.pos[0]) > 5 || Math.abs(a.pos[2] - pr.pos[2]) > 5) return;
     const hit = rayActor(pr.pos, d, [a.pos[0], a.pos[1], a.pos[2], a.yaw], specOf(a), isCrouched(a));
     if (hit && hit.dist <= best) { best = hit.dist; target = a; part = hit.part; }

@@ -4,7 +4,13 @@ Střílečka v prohlížeči pro 1 až 8 hráčů. Jeden tým loví, druhý hraj
 
 Nic se neinstaluje: hostitel založí lobby, pošle odkaz a hraje se. Hraje se na počítači s klávesnicí a myší.
 
-Teď jsou ve hře mapy **Město** (ulice, střechy, parkoviště) a **Prales** (chrám, řeka, husté stromy) a jeden režim **Lovci proti zvěři**.
+Teď jsou ve hře mapy **Město** (ulice, střechy, parkoviště) a **Prales** (chrám, řeka, husté stromy) a tři režimy: **Lovci proti zvěři**, **Všichni proti všem** a **Společný lov**.
+
+## Režimy
+
+- **Lovci proti zvěři**: dva týmy, dva poločasy, role se prohodí.
+- **Všichni proti všem**: každý sám za sebe, 10 minut (3 až 20 v lobby). Klávesou **N** si vybereš lovce nebo zvíře, i během hry, platí to od dalšího oživení. Za zabití lovce jsou 3 body, za zvíře 2, za prodaný úlovek hráče 3 a divoké zvěře 1. Zvíře body získá i sežráním úlovku (2, nebo 1 za divokou zvěř). Po 4 sekundách jsi zpátky, peníze a výbava zůstávají. Kdo vede, toho každých 20 sekund všichni 4 sekundy vidí i přes zdi a za jeho hlavu je 200 $ a bod navíc.
+- **Společný lov**: všichni lovci spolu proti šesti vlnám počítačové zvěře. Každá vlna má úkol (donést úlovky, sestřelit letku, ubránit náklad nebo obchod) a mezi vlnami je 25 sekund na nákup. Na konci čeká Medvěd Brumla s motorovkou: rozbíhá se, řve, hází dynamit a volá vlky. Když narazí do zdi, je omráčený a dostává dvojnásob. Padlé zvedá kamarád, mrtví se vrátí v další vlně, a když leží všichni, je konec. Čím víc vás je, tím víc zvěře. Volná místa doplní boti.
 
 ## Zvěř
 

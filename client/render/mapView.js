@@ -4,6 +4,7 @@ import { Mesher } from './map/mesh.js';
 import { canvas, createMaterials, signAtlas, texture } from './map/textures.js';
 import { buildProps } from './map/props.js';
 import { createFoliage } from './map/foliage.js';
+import { createMapPlants } from './map/plants-maps.js';
 import { createGround, createWater } from './map/ground.js';
 import { createAir, createSky, createSun } from './map/sky.js';
 
@@ -38,7 +39,7 @@ export function createMapView(map, scene, { quality = 'high' } = {}) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTw;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vTw;');
   };
   const mesher = new Mesher(), geometries = [];
-  buildProps(mesher, map, { city, signs: signs.rects });
+  buildProps(mesher, map, { city: city || !!env.snow, signs: signs.rects });
   for (const name of mesher.buckets.keys()) {
     const g = mesher.geometry(name), mesh = new THREE.Mesh(g, mats[name]);
     mesh.name = name; mesh.castShadow = !NO_SHADOW.has(name); mesh.receiveShadow = !NO_SHADOW.has(name); mesh.frustumCulled = false;
@@ -48,10 +49,11 @@ export function createMapView(map, scene, { quality = 'high' } = {}) {
   own({ dispose() { geometries.forEach((g) => g.dispose()); Object.values(mats).forEach((m) => m.dispose()); textures.forEach((t) => t.dispose()); signs.texture.dispose(); } });
 
   const foliage = own(createFoliage(map)); root.add(foliage.group);
+  const plants = own(createMapPlants(map)); root.add(plants.group);
   if (map.waterLevel !== null) { const water = own(createWater(map, env)); root.add(water.group); updates.push(water); }
-  const air = own(createAir(map.id)); root.add(air.mesh);
+  const air = own(createAir(env.air ?? map.id)); root.add(air.mesh);
   const zone = own(createSellZone(map)); root.add(zone.group);
-  updates.push(sky, foliage, air, zone);
+  updates.push(sky, foliage, plants, air, zone);
 
   root.traverse((o) => { if (o.isMesh || o.isPoints) { o.updateMatrixWorld(); o.matrixAutoUpdate = false; } });
   zone.sprite.matrixAutoUpdate = true;
@@ -59,7 +61,7 @@ export function createMapView(map, scene, { quality = 'high' } = {}) {
 
   const view = {
     update(dt, camera, time) { twinkle.value = time; for (const u of updates) u.update(time); sun.update(camera); },
-    setQuality(q) { sun.setQuality(q); foliage.setQuality(q); air.mesh.visible = q !== 'low'; },
+    setQuality(q) { sun.setQuality(q); foliage.setQuality(q); plants.setQuality(q); air.mesh.visible = q !== 'low'; },
     dispose() { scene.remove(root); parts.forEach((p) => p.dispose()); scene.fog = previous.fog; scene.background = previous.background; },
   };
   view.setQuality(quality);

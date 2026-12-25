@@ -1,7 +1,10 @@
 import { build as city } from './city.js';
 import { build as jungle } from './jungle.js';
+import { build as mountains } from './mountains.js';
+import { build as dogpark } from './dogpark.js';
+import { build as bay } from './bay.js';
 
-const BUILDERS = { city, jungle };
+const BUILDERS = { city, jungle, mountains, dogpark, bay };
 
 /** Builds the plain map data for a map id from MAPS in shared/defs.js. */
 export function buildMap(id) {

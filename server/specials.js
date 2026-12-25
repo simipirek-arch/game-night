@@ -1,7 +1,7 @@
 // Third abilities of the animals (key E). The movement part of a dive or a burrow runs on the client.
 import { ANIMALS, F } from '../shared/defs.js';
 import { rv } from './protocol.js';
-import { isAlive, isBurrowed, isHunter } from './actors.js';
+import { isAlive, isBurrowed, isFoe, isHunter } from './actors.js';
 import { damage, push } from './combat.js';
 import { kickCarcass } from './carcasses.js';
 import { rally } from './ai.js';
@@ -47,18 +47,18 @@ export function stepSpecials(g) {
 }
 
 function howl(g, p, sp) {
-  const near = [...g.players.values()].filter((a) => !isHunter(a) && isAlive(a) && Math.hypot(a.pos[0] - p.pos[0], a.pos[2] - p.pos[2]) <= sp.radius);
+  const near = [...g.players.values()].filter((a) => !isFoe(g, p, a) && !isHunter(a) && isAlive(a) && Math.hypot(a.pos[0] - p.pos[0], a.pos[2] - p.pos[2]) <= sp.radius);
   g.emit({ t: 'howl', id: p.id, fast: near.map((a) => a.id), time: sp.time });
   rally(g, p);
 }
 
-function quake(g, p, sp) {
+export function quake(g, p, sp) {
   g.emit({ t: 'quake', id: p.id, p: rv(p.pos), r: sp.radius });
   if (g.match.phase !== 'live') return;
   const away = (q, k) => { const x = q[0] - p.pos[0], z = q[2] - p.pos[2], l = Math.hypot(x, z) || 1; return [x / l * k, z / l * k]; };
   const inside = (q) => Math.hypot(q[0] - p.pos[0], q[2] - p.pos[2]) <= sp.radius && Math.abs(q[1] - p.pos[1]) <= QUAKE_HEIGHT;
   for (const h of g.players.values()) { // the truck shields its crew
-    if (!isHunter(h) || !isAlive(h) || h.seat !== null || !inside(h.pos)) continue;
+    if (!isFoe(g, p, h) || !isAlive(h) || h.seat !== null || !inside(h.pos)) continue;
     const [x, z] = away(h.pos, sp.force);
     push(g, h, [x, sp.lift, z]);
     damage(g, h, sp.dmg, { by: p, w: 'quake', p: [h.pos[0], h.pos[1] + 0.6, h.pos[2]] });

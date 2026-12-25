@@ -33,7 +33,7 @@ export function createArms(game, { net, audio, ui, viewModel, input, map, relock
   /** What the paws hold now; a thrown pitchfork leaves them empty. */
   const inHand = () => { const id = selected(); return id === 'pitchfork' && forkAway() ? 'natural' : id; };
   const grip = () => ANIMAL_GRIP[me().species] ?? 1;
-  const isHunter = (a) => a.kind === 'hunter';
+  const isFoe = game.isFoe;
   const stunned = () => now < stunnedUntil;
   const canUse = () => game.alive && me().role === 'animal' && me().seat == null && game.R.phase !== 'matchEnd';
 
@@ -77,7 +77,7 @@ export function createArms(game, { net, audio, ui, viewModel, input, map, relock
     sfx(HEAVY.has(id) ? 'swing_heavy' : 'swing_light', { vol: 0.6 });
   }
   function contact() {
-    const { id, w, c } = swing, touched = game.blow(w.range, w.cone, isHunter);
+    const { id, w, c } = swing, touched = game.blow(w.range, w.cone, isFoe);
     swing = null;
     lookDir(game.body.yaw, game.body.pitch, aim);
     net.send({ t: 'swing', w: id, o: roundVec(game.eye), d: roundVec(aim, 3), c });
@@ -104,11 +104,11 @@ export function createArms(game, { net, audio, ui, viewModel, input, map, relock
     if (fuel <= 0) { sawDry = true; setSaw(false); return; }
     let load = 0;
     if (now >= sawAt) {
-      const c = game.blow(w.range, w.cone, isHunter)[0];
+      const c = game.blow(w.range, w.cone, isFoe)[0];
       load = c ? 1 : 0;
       if (c && (sawShow -= dt) <= 0) {
         sawShow = SAW_SHOW;
-        if (c.kind === 'hunter') {
+        if (c.a) {
           fx.blood(c.p); c.a.model.flash();
           game.foresee(c.id, w.dps * grip() * SAW_SHOW, 'body', c.p);
           if (game.R.phase === 'live') ui.hitmarker('hit');

@@ -14,7 +14,7 @@ const NO_SHELL = new Set(['revolver', 'double', 'ducknade', 'railgun', 'crossbow
 const LATE_SHELL = { pump: 0.32, hunting: 0.42, awp: 0.42 }; // seconds until the action is worked
 const TRACERS = 5; // per shot; pellets beyond this only leave impacts
 
-export function createShooting({ world, actors, vehicle, fx, audio, viewModel, net, camera }) {
+export function createShooting({ world, actors, vehicle, fx, audio, viewModel, net, camera, isFoe = (a) => a.kind === 'hunter' }) {
   const end = [0, 0, 0], from = [0, 0, 0], muzzle = new Vector3();
   const near = [], port = [0, 0, 0], velocity = [0, 0, 0], sfx = createSfx(audio);
   let carrier = [0, 0, 0]; // velocity of the shooter
@@ -116,7 +116,7 @@ export function createShooting({ world, actors, vehicle, fx, audio, viewModel, n
         const d = spreadDir(aim, spreadDeg);
         dirs.push(roundVec(d, 4));
         const wall = wallDistance(o, d, seated, def.range);
-        const found = def.type === 'ranged' ? actorsAlong(o, d, wall.dist).filter((h) => h.a.kind === 'hunter') : actorsAlong(o, d, wall.dist); // guns of animals
+        const found = def.type === 'ranged' ? actorsAlong(o, d, wall.dist).filter((h) => isFoe(h.a)) : actorsAlong(o, d, wall.dist); // guns of animals
         let stop = wall.dist, blocked = false;
         for (const h of found) {
           const key = `${h.a.id}:${h.part}`;

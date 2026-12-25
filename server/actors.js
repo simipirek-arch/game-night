@@ -2,6 +2,10 @@
 import { ANIMALS, BOSS, F, HUNTER } from '../shared/defs.js';
 
 export const isHunter = (a) => a.role === 'hunter';
+/** May a hurt b, and does it want to? By default whoever has the other role; a mode can say otherwise. */
+export const isFoe = (g, a, b) => a !== b && (g.mode.foes ? g.mode.foes(a, b) : a.role !== b.role);
+/** Whom the wildlife goes after. */
+export const isPrey = (g, a) => !a.wild && (a.role === 'hunter' || g.mode.rules.wildHuntsAll === true);
 export const specOf = (a) => (isHunter(a) ? HUNTER : a.boss ? BOSS : ANIMALS[a.species]);
 /** On the map and able to act. */
 export const isAlive = (a) => a.st === 'alive' && a.online;

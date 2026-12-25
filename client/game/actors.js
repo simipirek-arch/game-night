@@ -1,5 +1,5 @@
 // Everybody else on the map: interpolated players and wildlife with their models and footsteps.
-import { ANIMALS, ANIMAL_IDS, ANIMAL_WEAPON_IDS, BOSS, F, HUNTER, TEAM_COLORS, TRUCK, WEAPON_IDS } from '../../shared/defs.js';
+import { ANIMALS, ANIMAL_IDS, ANIMAL_WEAPON_IDS, BOSS, F, HUNTER, TRUCK, WEAPON_IDS, colorOf } from '../../shared/defs.js';
 import { angleDiff } from './math.js';
 import { createHistory } from './history.js';
 import { toTruckLocal, truckPoint } from './truck.js';
@@ -17,6 +17,8 @@ export function createActors({ scene, models, world, vehicle, audio, fx }) {
   const dying = []; // {a, age, v, side, y}: models that fall over; no longer in the list
   const gold = new Set(); // wildlife with a price on its head: the golden duck
   const bosses = new Set();
+  const armed = new Map(); // wildlife -> the weapon in its paws
+  const spotted = { id: null, until: 0 };
   let roster = new Map(), myId = 0, newest = 0, revealed = false;
   const read = { p: [0, 0, 0], a: [0, 0], v: [0, 0, 0] }, local = [0, 0, 0], eye = [0, 0, 0];
 
@@ -27,7 +29,7 @@ export function createActors({ scene, models, world, vehicle, audio, fx }) {
   }
 
   function create(id, info) {
-    const color = info.team ? TEAM_COLORS[info.team] : info.gold ? GOLD_COLOR : WILD_COLOR;
+    const color = info.team ? colorOf(info.team) : info.gold ? GOLD_COLOR : WILD_COLOR;
     const model = info.kind === 'hunter' ? models.createHunter({ color, name: info.name }) : models.createAnimal(info.species, { color, name: info.name, gold: info.gold });
     model.group.rotation.order = 'YXZ';
     if (info.boss) model.group.scale.setScalar(BOSS.scale);
@@ -58,7 +60,7 @@ export function createActors({ scene, models, world, vehicle, audio, fx }) {
       for (const a of [...list.values()]) if (a.id < WILD_ID && !roster.has(a.id)) remove(a);
     },
     /** Wildlife roster `W`. */
-    setWild(rows) { gold.clear(); bosses.clear(); for (const w of rows) { if (w.gold) gold.add(w.id); if (w.boss) bosses.add(w.id); } },
+    setWild(rows) { gold.clear(); bosses.clear(); armed.clear(); for (const w of rows) { if (w.arm) armed.set(w.id, w.arm); if (w.gold) gold.add(w.id); if (w.boss) bosses.add(w.id); } },
     /** rows = everybody on the map (wildlife only in every other snapshot), gone = ids that left it. */
     snapshot(ts, rows, gone) {
       newest = Math.max(newest, ts);
@@ -98,8 +100,10 @@ export function createActors({ scene, models, world, vehicle, audio, fx }) {
     trigger(id, name, options) { list.get(id)?.model.trigger(name, options); },
     flash(id) { list.get(id)?.model.flash(); },
     nameOf(id) { const p = roster.get(id); return p ? p.name : list.get(id)?.spec.name ?? 'Zvíře'; },
-    /** After a howl the animals see hunters through walls. */
+    /** After a howl the animals see hunters through walls. true or (actor) => boolean. */
     set revealed(on) { revealed = on; },
+    /** Everybody sees where this one is, until `until` (time of the game). */
+    spot(id, until) { spotted.id = id; spotted.until = until; },
     /** Eye position of an actor as drawn. */
     eye(a, out) {
       const h = a.kind === 'hunter' && a.flags & (F.CROUCH | F.SLIDE) ? HUNTER.crouchEye : a.st === 'down' ? 0.4 : a.spec.eye;
@@ -202,12 +206,13 @@ export function createActors({ scene, models, world, vehicle, audio, fx }) {
     if (a.seat != null) { g.rotation.x = 0; g.rotation.z = 0; }
     state.speed = a.speed; state.vy = a.v[1]; state.flags = a.seat != null ? a.flags | F.SEATED : a.flags; state.pitch = a.pitch;
     state.weapon = a.kind === 'hunter' ? WEAPON_IDS[a.w] ?? null : null;
-    const arm = a.kind === 'animal' && a.id < WILD_ID && a.w > 0 ? ANIMAL_WEAPON_IDS[a.w] ?? null : null; // what an animal player holds
+    const arm = a.kind !== 'animal' ? null : a.id >= WILD_ID ? armed.get(a.id) ?? null : a.w > 0 ? ANIMAL_WEAPON_IDS[a.w] ?? null : null;
     state.arm = arm; state.blocking = arm === 'pan' && (a.flags & F.AIM) !== 0; state.revving = arm === 'chainsaw' && (a.flags & F.RELOAD) !== 0;
     state.dt = dt; state.time = time; state.down = a.st === 'down'; state.dead = a.st === 'dead';
     state.seat = a.seat ?? 0; state.move = a.speed > 0.5 ? angleDiff(a.pos[3], Math.atan2(-a.v[0], -a.v[2])) : 0;
     a.model.setTagVisible(!a.self && a.team !== null && a.team === roster.get(myId)?.team);
-    if (a.kind === 'hunter') a.model.setRevealed(revealed);
+    const shown = a.id === spotted.id && time < spotted.until || (typeof revealed === 'function' ? revealed(a) : revealed && a.kind === 'hunter');
+    if (shown || a.shown) { a.model.setRevealed(shown); a.shown = shown; }
     a.model.setState(state);
   }
 

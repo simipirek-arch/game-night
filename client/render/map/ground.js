@@ -2,10 +2,12 @@
 import * as THREE from 'three';
 import { rng } from '../../../shared/rng.js';
 import { canvas, css, texture, noiseTexture } from './textures.js';
+import { PALETTES } from './props-maps.js';
 
 const COLORS = {
   city: { snow: 0xe6ecf5, asphalt: 0x62656d, stone: 0xb0aca6, sand: 0xcbb894, dirt: 0x8f7a63 },
   jungle: { grass: 0x6d8f3c, dirt: 0x9c784c, stone: 0x8c8a6a, sand: 0xc2ab74, water: 0x6f7850 },
+  ...PALETTES,
 };
 const canBlur = () => 'filter' in CanvasRenderingContext2D.prototype;
 
@@ -56,7 +58,7 @@ function paintGround(map, N) {
     blur(0.25); g.strokeStyle = 'rgba(30,32,38,.14)'; g.lineWidth = 0.5 * k;
     for (const v of [-60, 60]) for (const l of [-2.8, -1.3, 1.3, 2.8]) { trace([[-60, v + l], [60, v + l]]); g.stroke(); trace([[v + l, -60], [v + l, 60]]); g.stroke(); }
     blur(0);
-  } else blotches();
+  } else if (!map.env.snow) blotches();
 
   // Contact shadows around everything standing on the ground
   const M = 1024, [ac, a] = canvas(M), m = M / S, Y = (v) => (v + map.half) * m; a.fillStyle = '#000';

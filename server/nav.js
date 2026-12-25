@@ -149,6 +149,18 @@ export function routeTo(g, a, x, z) {
   a.way = nav.path(px, pz, x, z);
   a.wayTo = { x, z, at: g.now };
 }
+const WEDGED = 5000; // ms within a metre and a half on the way to somewhere
+/** Call it while the actor walks its way: one that is wedged somewhere is put on the next point of it. */
+export function unwedge(g, a) {
+  const at = a.wedge;
+  if (!at || Math.hypot(a.pos[0] - at.x, a.pos[2] - at.z) > 1.5 || g.now - at.seen > 1000) { a.wedge = { x: a.pos[0], z: a.pos[2], since: g.now, seen: g.now }; return; }
+  at.seen = g.now;
+  if (g.now - at.since < WEDGED || !a.way?.length) return;
+  const [x, z] = a.way[0], l = Math.hypot(x - a.pos[0], z - a.pos[2]) || 1, k = Math.min(1, 4 / l);
+  const spot = navOf(g.world).standable(a.pos[0] + (x - a.pos[0]) * k, a.pos[2] + (z - a.pos[2]) * k);
+  a.wedge = a.way = a.wayTo = null;
+  if (spot) { a.pos[0] = spot[0]; a.pos[2] = spot[1]; a.pos[1] = g.map.heightAt(spot[0], spot[1]) + 0.1; a.vel.fill(0); }
+}
 /** Next point of the way, or null at its end. */
 export function nextPoint(a) {
   while (a.way?.length && Math.hypot(a.way[0][0] - a.pos[0], a.way[0][1] - a.pos[2]) < REACHED) a.way.shift();

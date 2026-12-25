@@ -4,8 +4,8 @@ import * as THREE from 'three';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import { HDRIS } from '../assets/manifest.js';
 
-const SKIES = { city: 'city_snow_dusk', jungle: 'jungle_day' };
-const INTENSITY = { city: 0.45, jungle: 0.35 };
+const SKIES = { city: 'city_snow_dusk', jungle: 'jungle_day', mountains: 'city_snow_dusk', dogpark: 'jungle_day', bay: 'jungle_day' };
+const INTENSITY = { city: 0.45, jungle: 0.35, mountains: 0.5, dogpark: 0.4, bay: 0.4 };
 const SEARCH_MS = 700; // materials of late models and new actors are picked up this often
 
 /** Loads the sky of the map and lights the scene with it until mapView is disposed. Resolves when it is in place. */

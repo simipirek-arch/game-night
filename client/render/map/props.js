@@ -1,6 +1,7 @@
 // Static props drawn into the merged buckets. Each builder works in the local frame of its prop: front at -Z, origin on the ground.
 import { rng } from '../../../shared/rng.js';
 import { lin, mix, shade } from './mesh.js';
+import { MAP_PROPS } from './props-maps.js';
 
 const SNOW = 0xf4f8ff, DARK = 0x2b2e35, IRON = 0x454c56;
 const BULBS = [0xffd36a, 0xff5a4a, 0x5ad36a, 0x5aa8ff, 0xffa03c];
@@ -211,7 +212,7 @@ function duck(m, x, y, z, s, c) {
 
 export function buildProps(m, map, ctx) {
   for (const p of map.props) {
-    const f = PROPS[p.type];
+    const f = PROPS[p.type] ?? MAP_PROPS[p.type];
     if (!f) continue; // instanced types and the waterfall are drawn elsewhere
     m.at(p.x, p.y, p.z, p.ry, 1);
     f(m, p, ctx);

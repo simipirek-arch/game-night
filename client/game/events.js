@@ -152,6 +152,7 @@ export function createEvents(game, { ui, audio, net }) {
           audio.play('howl', { pos: [c.x + dx * k, p[1], c.z + dz * k] });
         }
       }
+      if (game.solo) { if (isMe(e.id)) game.howl(e.time, true); return; }
       if (game.me?.role === 'animal') game.howl(e.time, e.fast.includes(net.id));
       else ui.toast('Vlk vyje! Zvěř tě teď vidí i přes zdi.', 'error');
     },
@@ -170,12 +171,13 @@ export function createEvents(game, { ui, audio, net }) {
     },
     sold(e) {
       audio.play('cash');
+      if (game.solo && !isMe(e.by)) { const who = player(e.by); if (who) ui.toast(`${who.name} prodal: ${ANIMALS[e.s].name} (+${e.pts} b.)`, 'info'); return; }
       if (game.me?.role === 'hunter') ui.popup(`+${e.pts} b. · ${ANIMALS[e.s].name} za ${e.money} $`);
       else ui.toast(`Lovci prodali: ${ANIMALS[e.s].name} (+${e.pts} b.)`, 'info');
     },
     eject() { audio.play('land', { pos: vehicle.view.p }); },
     stolen(e) { ui.toast(isMe(e.by) ? 'Ukradl jsi úlovek! Uteč a sežer ho.' : `${nameOf(e.by)} krade z korby!`, isMe(e.by) ? 'info' : 'error'); },
-    eaten(e) { sound('bite', e.by); ui.toast(isMe(e.by) ? 'Mňam! Máš život navíc.' : actors.get(e.by)?.id >= 100 ? 'Vlk sežral ukradený úlovek.' : `${nameOf(e.by)} sežral úlovek a má život navíc.`, 'info'); },
+    eaten(e) { sound('bite', e.by); if (game.solo) { if (isMe(e.by)) ui.toast('Mňam! Plné zdraví a body navíc.', 'info'); return; } ui.toast(isMe(e.by) ? 'Mňam! Máš život navíc.' : actors.get(e.by)?.id >= 100 ? 'Vlk sežral ukradený úlovek.' : `${nameOf(e.by)} sežral úlovek a má život navíc.`, 'info'); },
     truckhit(e) {
       if (vehicle.own) vehicle.impulse(e.v);
       audio.play('truck_hit', { pos: vehicle.view.p, vol: Math.min(1, 0.3 + e.amt / 100) });
@@ -191,6 +193,10 @@ export function createEvents(game, { ui, audio, net }) {
       if (e.kind === 'ammo') weapons.refill();
       else if (e.kind === 'weapon') game.equipWhenOwned(e.item);
       else if (e.kind === 'arm') game.arms.bought(e.item);
+    },
+    spot(e) {
+      game.spot(e.id, e.time);
+      ui.toast(isMe(e.id) ? 'Vedeš, a všichni teď vidí, kde jsi!' : `👑 ${nameOf(e.id)} vede. Teď je vidět i přes zdi!`, isMe(e.id) ? 'error' : 'info');
     },
     runover(e) { sound('truck_hit', e.id); },
     hold(e) { game.holdProgress(e); },
