@@ -2,6 +2,7 @@
 import { rng } from '../../../shared/rng.js';
 import { lin, mix, shade } from './mesh.js';
 import { MAP_PROPS } from './props-maps.js';
+import { LANDMARK_PROPS } from './landmarks.js';
 
 const SNOW = 0xf4f8ff, DARK = 0x262930, IRON = 0x454c56, ICE = 0xd8f2ff;
 const BULBS = [0xffd36a, 0xff5a4a, 0x5ad36a, 0x5aa8ff, 0xffa03c];
@@ -615,7 +616,7 @@ function buildCables(m, map) {
 }
 
 /** Every file with props registers here; f(mesher, prop, ctx) by the type of the prop, the first one that knows it wins. */
-const REGISTRIES = [PROPS, MAP_PROPS];
+const REGISTRIES = [PROPS, MAP_PROPS, LANDMARK_PROPS];
 const builderOf = (type) => { for (const set of REGISTRIES) if (set[type]) return set[type]; return null; };
 
 export function buildProps(m, map, ctx) {
