@@ -596,10 +596,10 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0 0.35em; border: 0.1rem
 .ashop-title { display: flex; align-items: center; gap: 0.38rem; min-width: 0; }
 .ashop-title strong { font-size: 1.12rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ashop-item .item-price { font-size: 1.12rem; }
-.ashop-card-art { height: 3.1rem; flex: none; display: flex; align-items: center; justify-content: center; background: rgb(43 30 19 / 0.55); border-radius: 0.2rem; color: var(--cream); }
-.ashop-svg { width: 7.6rem; height: 2.8rem; }
+.ashop-card-art { height: 2.75rem; flex: none; display: flex; align-items: center; justify-content: center; background: rgb(43 30 19 / 0.55); border-radius: 0.2rem; color: var(--cream); }
+.ashop-svg { width: 7.2rem; height: 2.45rem; }
 .ashop-item.done .ashop-card-art { color: var(--moss); }
-.ashop-item .item-blurb { font-size: 0.69rem; line-height: 1.16; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ashop-item .item-blurb { flex-shrink: 0; font-size: 0.7rem; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .ashop-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 0.4rem; min-width: 0; min-height: 0.85rem; }
 .ashop-perk { font: 700 0.65rem/1.1 var(--body); color: var(--blaze); text-transform: uppercase; letter-spacing: 0.03em; white-space: nowrap; flex: none; }
 .ashop-meta .item-swap { font-size: 0.66rem; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: right; min-width: 0; }
