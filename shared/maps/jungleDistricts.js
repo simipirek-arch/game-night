@@ -46,7 +46,7 @@ export function build(k, t, w, site) {
   for (const [, x, z, q, a, b] of LOTS) { t.lot('jungle', x, z, q, a, b); k.rect(x - a / 2 + 0.6, z - b / 2 + 0.6, x + a / 2 - 0.6, z + b / 2 - 0.6, 'dirt', { c: 0x8d7a58, soft: 1.5 }); }
   for (const [x, z, name, q] of [
     [-44, -24, 'Za chrámem', 0], [40, 26, 'Pod ruinami', 0], [-28, -196, 'Za vodopádem', 1], [60, -138, 'Vydří nora', 0], [-150, -128, 'Pod hřištěm', 0], [-188, -200, 'Kněžská štola', 0], [206, -150, 'Pod křídlem', 3], [148, -146, 'Díra po motoru', 0],
-    [-140, -44, 'Kořeny kapoku', 0], [-190, 70, 'Lenochodí nora', 0], [134, -62, 'Pod helipadem', 0], [196, 60, 'Únik z výběhu', 0], [-120, 108, 'Bambusová díra', 0], [-200, 178, 'Pod modlou', 1], [-34, 128, 'Bahenní díra', 0], [140, 176, 'Kanály města', 0],
+    [-140, -44, 'Kořeny kapoku', 0], [-190, 70, 'Lenochodí nora', 0], [134, -62, 'Pod helipadem', 0], [196, 60, 'Únik z výběhu', 0], [-120, 108, 'Bambusová díra', 0], [-200, 178, 'Pod modlou', 1], [-34, 128, 'Bahenní díra', 0], [211, 169, 'Kanály města', 1],
   ]) t.burrow(x, z, name, q);
   t.landmarks('jungle', () => {}, Object.fromEntries(LOTS.map(([id]) => [id, LANDMARKS[id]])));
   for (const [x0, z0, x1, z1, o] of CABINS) w.cabin([x0, z0, x1, z1], o);

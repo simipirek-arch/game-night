@@ -20,8 +20,10 @@ export function reachable(map, world, x, z, { radius = 0.55, head = 1.7, climb =
     for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       const a = i + di, b = j + dj, m = a * n + b;
       if (a < 1 || b < 1 || a >= n - 1 || b >= n - 1 || seen[m]) continue;
-      const px = at(a), pz = at(b), h = map.heightAt(px, pz), ny = world.groundAt(px, pz, Math.max(h, y) + climb), wild = Math.abs(ny - h) < 0.02 && Math.abs(y - map.heightAt(at(i), at(j))) < 0.02;
-      if (Math.abs(ny - y) > (wild ? slope : climb) || world.collideCircle(px, pz, radius, ny + 0.57, ny + head)[2]) continue;
+      const px = at(a), pz = at(b), h = map.heightAt(px, pz), ny = world.groundAt(px, pz, Math.max(h, y + climb) + climb), wild = Math.abs(ny - h) < 0.02 && Math.abs(y - map.heightAt(at(i), at(j))) < 0.02;
+      // Stairs and ramps rise more than a step from cell to cell, but not from one half of the way to the next
+      const mid = Math.abs(ny - y) > climb && !wild ? world.groundAt((px + at(i)) / 2, (pz + at(j)) / 2, Math.max(ny, y)) : NaN, stairs = Math.abs(mid - y) < climb + 0.05 && Math.abs(mid - ny) < climb + 0.05;
+      if (Math.abs(ny - y) > (wild ? slope : stairs ? climb * 2 + 0.1 : climb) || world.collideCircle(px, pz, radius, ny + 0.57, ny + head)[2]) continue;
       if (world.blocked([at(i), Math.max(y, ny) + 0.8, at(j)], [px, Math.max(y, ny) + 0.8, pz])) continue;
       seen[m] = 1; ys[m] = ny; queue.push(m);
     }
