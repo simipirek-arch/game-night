@@ -1,0 +1,53 @@
+# Landmarks Notes — Batch 1 (City) & Shared Architecture
+
+## Files Created / Maintained
+- `shared/maps/landmarks.js` — Shared local-coordinate frame helper (`landmarkFrame`, `turnPoint`, `turnDir`) and the `LANDMARKS` registry with Batch 1 (5 City landmarks) plus explicit `skyExceptions`.
+- `client/render/map/landmarks.js` — `LANDMARK_PROPS` visual builders (`lm_*`) targeting the same `Mesher` buckets and materials as `props.js` and `props-maps.js`.
+- `test/landmarks.test.js` — Automated test suite verifying all landmarks across all 4 quarter turns (`q = 0..3`), including upward front-facing roof/ceiling verification.
+- `docs/tasks/landmarks-notes.md` — These integration & design notes.
+
+## Integration Hooks Needed (Do Not Edit Here — Supervisor / Map Branch)
+To render landmarks in the live client and place them in V3 maps:
+1. **`client/render/map/props.js`**:
+   - Import `{ LANDMARK_PROPS } from './landmarks.js';`
+   - In `buildProps(m, map, ctx)`, resolve the builder as:
+     ```js
+     const f = PROPS[p.type] ?? MAP_PROPS[p.type] ?? LANDMARK_PROPS[p.type];
+     ```
+2. **`shared/maps/city.js` (or V3 map builders)**:
+   - Import `{ LANDMARKS } from './landmarks.js';`
+   - Flatten a pad of at least `lm.w x lm.d` (swapped when `q` is odd) at ground level `y`, then call `LANDMARKS[id].build(k, x, z, q, y)`.
+   - Use `LANDMARKS[id].entrances` (rotated with `turnPoint`) to keep roads, spawns, and random trees/bushes clear of doorways.
+
+## Shared Helpers & Rendering Invariants
+- `turnPoint(x, z, q, lx, lz)` and `turnDir(dir, q)` match `kit.js` (`Q = [[1,0],[0,1],[-1,0],[0,-1]]`, `DIRS = ['z+','x+','z-','x-']`) and `mesh.js` (`ry = q * PI/2`).
+- `landmarkFrame(k, x, z, q, y)` wraps `k.box`, `k.solid`, `k.cylinder`, `k.ramp`, `k.prop`, `k.local`, `k.sign`, `k.garland` and adds `wallX`, `wallZ`, `slab`, `thing`, and elevation-safe `bench`/`lamp`/`crate`/`barrel`/`dumpster` helpers using `y + ly` rather than `heightAt(x, z)`.
+- **Single-sided roof/ramp rule:** `props.js` calls `m.ramp(p.mat, 0, 0, 0, ...)` (so `y0` is always `0` and `Mesher.ramp` never emits a bottom face, while roof slope faces point upward). Therefore, every pitched roof over an enterable space MUST pair with `lm_roof_underside` (downward-facing plank slopes, inward-facing gable triangles, and trusses), and every stair/bridge ramp players walk under pairs with `lm_ramp_underside`.
+- **No baked-in facade window clash:** Never place 3D `lm_window` props on walls using `mat: 'panel'` or `mat: 'house'` (which bake painted windows into their textures). Use clean `'plaster'`/`'concrete'` walls + `lm_panel_seam` + a numerically spaced `lm_window` grid.
+
+## Physics & Headroom Design Notes
+- In `shared/world.js`, `ramp` colliders are solid wedges down to `min[1]` and `ceilingAt` checks `c.y0` across the whole ramp footprint.
+  - Stacked switchback stairs (`panelak`) climb a full `3.0 m` floor per lane (`run = 6.0 m`, slope `0.50`), giving `3.0 m` vertical clearance below the next overlapping flight (`>> 1.8 m` hunter height).
+  - The church belfry stair spirals around all 4 inner walls (`6` flights, `>= 2.6 m` headroom over ground archways, open stair hole in the belfry deck above the upper half of Flight 5 and all of Flight 6).
+  - The football stadium stand separates solid front tiers (`y = 0..3.05`) from under-stand rooms (`y = 0..2.8`), placing upper tiers (`y = 3.05..6.2`) cleanly on top of the `y = 2.8..3.05` ceiling slab.
+- All steps are `<= 0.36 m` (below the `0.45 m` test cap) and all stairs use `k.ramp(..., { steps: true })`.
+
+## Batch 1 — City Landmarks Summary (Post Visual Review Pass)
+
+| ID | Czech Name | Footprint (`w x d x h`) | Entrances | Highest Playable Vantage | Colliders |
+|---|---|---|---|---|---|
+| `church` | Gotický kostel sv. Kvakislava | `22 x 34 x 28 m` | 3 (S portal, W/E nave doors) | Open-arched Belfry (`y = 13.2 m`) + Choir Loft (`y = 4.6 m`) | 84 |
+| `mall` | Obchodní centrum Kachna Plaza | `32 x 26 x 12 m` | 4 (N, S, W, E portals) | Wrap-around 2nd-floor Gallery & Food Court (`y = 4.0 m`) | 75 |
+| `panelak` | Panelový dům č.p. 1984 | `24 x 18 x 19.5 m` | 3 (S main, N courtyard, E bike room) | Accessible Flat Roof with parapet & penthouse (`y = 12.0 m`) | 93 |
+| `station` | Železniční nádraží Horní Lhota | `36 x 24 x 12 m` | 4 (S concourse, W/E wings, N platform gate) | Steel Pedestrian Overpass above standing train (`y = 4.6 m`) | 86 |
+| `stadium` | Fotbalová tribuna SK Kvak | `34 x 20 x 13.5 m` | 4 (3 S room doors + N pitch tunnel) | Top Promenade & Commentator/Press Box (`y = 6.2 m`) | 59 |
+
+## Test Suite Notes (`test/landmarks.test.js`)
+- Runs natively in Node (`node --test test/landmarks.test.js`) including full `Mesher` triangle counting and vertical upward raycasts against the built geometry.
+- Verifies all 5 landmarks across all 4 quarter turns (`q = 0..3`) at non-zero world placement `(12, -8, 2)`:
+  - Collider count `<= 120`, valid bounds, inside rotated footprint, finite values.
+  - Deterministic rebuilds (`deepEqual` colliders & props).
+  - Every prop type emits `> 0` triangles via `LANDMARK_PROPS`, `PROPS`, or `MAP_PROPS`, uses only valid material buckets, emits finite vertices/normals, and stays `<= 12,000` triangles total.
+  - Upward front-face roof/ceiling check: from every `ways` point and one point `1.6 m` inside every entrance (unless explicitly declared in `skyExceptions` with a non-empty `reason`), a vertical ray straight up hits a front-facing triangle (`ny < 0`) at or below any back-facing triangle (`frontY <= backY + 0.05`). Even on declared `skyExceptions`, hitting a single-sided back-face without a front-face below it fails.
+  - At least 2 entrances per landmark, every entrance passable both inward and outward by a `HUNTER` capsule (`step: 0.45`) using `createWorld` + `moveCapsule`.
+  - Every `way` walkable from start to finish by simple steering without jumping within a strict time limit.
