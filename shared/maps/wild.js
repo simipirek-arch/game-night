@@ -154,7 +154,7 @@ export function createWild(k, t, { snow, rock, wood = 0x9c6b3f, dark = 0x6e4a2b,
           put(X(i), Z(j), X(i + a), Z(j + b));
         }
       };
-      blocks(rockAt, (a, b, d, e) => t.crag(a, b, d, e, y + k.range(...tops), { c, y0: y - 0.8 }));
+      blocks(rockAt, (a, b, d, e) => t.crag(a, b, d, e, y + k.range(...tops), { c, y0: y - 1.6 }));
       blocks(roofed, (a, b, d, e) => t.crag(a, b, d, e, y + k.range(Math.max(h + 1.2, tops[0] - 0.6), tops[1] - 0.4), { c, y0: y + h, under: true }));
       for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
         const s = at(i, j), cx = X(i) + cell / 2, cz = Z(j) + cell / 2;

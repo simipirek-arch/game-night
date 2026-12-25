@@ -7,7 +7,7 @@ import { gadgetsOf } from './gadgets.js';
 import { createKit, heightGrid, smooth, lerp, curve, distToPath } from './kit.js';
 import { createTown } from './town.js';
 import { createWild, levels, nearestY, pad, routes, wayField } from './wild.js';
-import { BAMBOO, CABINS, DISTRICTS, LOTS, MASSIF, build as districts, wilderness } from './jungleDistricts.js';
+import { BAMBOO, CABINS, COURTS, DISTRICTS, LOTS, MASSIF, build as districts, wilderness } from './jungleDistricts.js';
 
 const HALF = 256, C = 82, CORE = 84;
 const PI = Math.PI;
@@ -65,7 +65,7 @@ function terrain() {
   stream = wayField(HALF, CORE, [RIVER.map(([x, z]) => [x, z, 0])], 4.2, 14, 1);
   const near = (x, z) => nearestY(roads, x, z, 9), [mx, mz, mw, md] = MASSIF;
   level = levels(HALF, [
-    [mx + mw / 2, mz + md / 2 - 1.5, mw / 2 + 3, md / 2 - 0.5, 3, 0.1], pad(BAMBOO, 1, 6),
+    [mx + mw / 2, mz + md / 2 - 2.5, mw / 2 + 3, md / 2 - 2, 3, 0.1], pad(BAMBOO, 1, 6), ...COURTS.map((r) => pad(r, 1.5, 7)),
     ...DISTRICTS.map(([, , , , , x, z, q]) => { const [dx, dz] = [[0, 1], [1, 0], [0, -1], [-1, 0]][q]; return [x, z, q & 1 ? 15.5 : 13.5, q & 1 ? 13.5 : 15.5, 6, near(x + dx * 20, z + dz * 20)]; }),
     ...LOTS.map(([, x, z, q, w, d, y]) => [x, z, (q & 1 ? d : w) / 2 + 1.6, (q & 1 ? w : d) / 2 + 1.6, 7, y]),
     ...CABINS.map((c) => pad(c, 1.6, 5)),
