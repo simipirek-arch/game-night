@@ -1,44 +1,65 @@
-// Instanced trees, bushes, grass and rocks. All leaves share one alpha-tested material with a wind patch.
+// Instanced trees (with lush leaf clusters, sunlit tips and subsurface translucency), layered wind-swept grass, ferns, and rocks.
 import * as THREE from 'three';
 import { rng } from '../../../shared/rng.js';
 import { Mesher, lin, mix, shade } from './mesh.js';
 import { CELL, leafAtlas } from './textures.js';
+import { patchHeightFog } from './fog.js';
+import { lookOf } from './looks.js';
 
 const SOLID = [CELL.solid, CELL.solid, CELL.solid, CELL.solid];
-const WHITE = 0xf3f7ff;
+const WHITE = 0xf4f8ff;
 
-/** Leaf card facing outwards from a centre, with a soft spherical normal. */
+/**
+ * Leaf card facing outwards from a crown centre with upward-biased spherical normals
+ * so canopies shade smoothly like painterly stylized foliage instead of dark noisy confetti.
+ */
 function card(m, p, center, size, cell, color, r) {
   const n = new THREE.Vector3(p[0] - center[0], p[1] - center[1], p[2] - center[2]).normalize();
-  const f = n.clone().add(new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).multiplyScalar(1.1)).normalize();
-  const u = new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).cross(f).normalize(), v = f.clone().cross(u), h = size / 2;
+  const f = n.clone().add(new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).multiplyScalar(0.85)).normalize();
+  const u = new THREE.Vector3(r() - 0.5, r() - 0.5, r() - 0.5).cross(f).normalize();
+  const v = f.clone().cross(u), h = size / 2;
   const at = (a, b) => [p[0] + (u.x * a + v.x * b) * h, p[1] + (u.y * a + v.y * b) * h, p[2] + (u.z * a + v.z * b) * h];
-  const nn = [n.x, n.y * 0.8 + 0.25, n.z];
-  m.poly('leaf', [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)], [[cell[0], cell[1]], [cell[2], cell[1]], [cell[2], cell[3]], [cell[0], cell[3]]], color, [nn, nn, nn, nn]);
+  // Smooth upward-biased normal keeps upper canopy bright and undersides softly shaded
+  const nn = new THREE.Vector3(n.x * 0.72, n.y * 0.65 + 0.52, n.z * 0.72).normalize();
+  const na = [nn.x, nn.y, nn.z];
+  m.poly('leaf', [at(-1, -1), at(1, -1), at(1, 1), at(-1, 1)], [[cell[0], cell[1]], [cell[2], cell[1]], [cell[2], cell[3]], [cell[0], cell[3]]], color, [na, na, na, na]);
 }
+
 function cluster(m, r, [x, y, z], rad, sy, count, size, cell, low, high, core) {
-  if (core) m.ball('leaf', x, y, z, rad * 0.72, core, sy, 8);
+  // Soft inner foliage core keeps silhouettes cohesive without looking black inside
+  if (core) m.ball('leaf', x, y, z, rad * 0.68, core, sy, 8);
   for (let i = 0; i < count; i++) {
-    const t = Math.acos(1 - 2 * ((i + 0.5) / count)), a = i * 2.39996 + r() * 0.5, d = rad * (0.72 + r() * 0.35);
-    const p = [x + Math.sin(t) * Math.cos(a) * d, y + Math.cos(t) * d * sy, z + Math.sin(t) * Math.sin(a) * d];
-    card(m, p, [x, y - rad * 0.3, z], size * (0.8 + r() * 0.45), cell, mix(low, high, Math.min(1, Math.max(0, 0.5 + Math.cos(t) * 0.55 + (r() - 0.5) * 0.35))), r);
+    const t = Math.acos(1 - 2 * ((i + 0.5) / count)), a = i * 2.39996 + r() * 0.45, d = rad * (0.72 + r() * 0.34);
+    const py = Math.cos(t);
+    const p = [x + Math.sin(t) * Math.cos(a) * d, y + py * d * sy, z + Math.sin(t) * Math.sin(a) * d];
+    // Stronger sunlit crown gradient: luminous warm-lit top tips, rich emerald mid, soft cool shade underneath
+    const topK = Math.min(1, Math.max(0, 0.52 + py * 0.6 + (r() - 0.45) * 0.28));
+    card(m, p, [x, y - rad * 0.35, z], size * (0.85 + r() * 0.42), cell, mix(low, high, topK), r);
   }
 }
-/** Curved blade of quads: fern fronds, palm leaves, big leaves. */
+
+/** Curved blade of quads: fern fronds, palm leaves, big tropical leaves. */
 function frond(m, base, a, len, width, rise, droop, cell, c0, c1, segs = 4) {
   const dx = Math.cos(a), dz = Math.sin(a), P = [];
-  for (let i = 0; i <= segs; i++) { const t = i / segs; P.push([base[0] + dx * len * t, base[1] + rise * t - droop * t * t, base[2] + dz * len * t]); }
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    P.push([base[0] + dx * len * t, base[1] + rise * t - droop * t * t, base[2] + dz * len * t]);
+  }
   for (let i = 0; i < segs; i++) {
     const t0 = i / segs, t1 = (i + 1) / segs, solid = cell === CELL.solid;
-    const w0 = width * (solid ? Math.sin(Math.PI * (0.12 + t0 * 0.86)) : 1), w1 = width * (solid ? Math.sin(Math.PI * (0.12 + t1 * 0.88)) : 1);
-    const q = (p, s, w) => [p[0] - dz * s * w, p[1] + (solid ? -Math.abs(s) * 0.0 : 0), p[2] + dx * s * w];
-    const v0 = cell[1] + (cell[3] - cell[1]) * t0, v1 = cell[1] + (cell[3] - cell[1]) * t1, A = mix(c0, c1, t0), B = mix(c0, c1, t1), n = [dx * 0.25, 0.95, dz * 0.25], N = [n, n, n, n];
+    const w0 = width * (solid ? Math.sin(Math.PI * (0.12 + t0 * 0.86)) : 1);
+    const w1 = width * (solid ? Math.sin(Math.PI * (0.12 + t1 * 0.88)) : 1);
+    const q = (p, s, w) => [p[0] - dz * s * w, p[1], p[2] + dx * s * w];
+    const v0 = cell[1] + (cell[3] - cell[1]) * t0, v1 = cell[1] + (cell[3] - cell[1]) * t1;
+    const A = mix(c0, c1, t0), B = mix(c0, c1, t1), n = [dx * 0.22, 0.96, dz * 0.22], N = [n, n, n, n];
     m.poly('leaf', [q(P[i], -1, w0), q(P[i], 1, w0), q(P[i + 1], 1, w1), q(P[i + 1], -1, w1)], [[cell[0], v0], [cell[2], v0], [cell[2], v1], [cell[0], v1]], [A, A, B, B], N);
   }
 }
+
 function blades(m, r, n, h, w, lean, c0, c1) {
   for (let i = 0; i < n; i++) {
-    const a = r() * 6.28, d = r() * 0.32, x = Math.cos(a) * d, z = Math.sin(a) * d, b = r() * 6.28, H = h * (0.6 + r() * 0.5), l = lean * (0.4 + r()), px = Math.cos(b) * w, pz = Math.sin(b) * w;
+    const a = r() * 6.28, d = r() * 0.36, x = Math.cos(a) * d, z = Math.sin(a) * d, b = r() * 6.28;
+    const H = h * (0.62 + r() * 0.55), l = lean * (0.45 + r()), px = Math.cos(b) * w, pz = Math.sin(b) * w;
     m.poly('leaf', [[x - px, 0, z - pz], [x + px, 0, z + pz], [x + Math.cos(a) * l, H, z + Math.sin(a) * l]], SOLID, [lin(c0), lin(c0), lin(c1)], [[0, 1, 0], [0, 1, 0], [0, 1, 0]]);
   }
 }
@@ -46,17 +67,26 @@ const tube = (m, a, b, r0, r1, seg, c, c2) => m.tube('leaf', a, b, r0, r1, seg, 
 
 const BUILD = {
   fir(m, r) {
-    tube(m, [0, 0, 0], [0, 5.6, 0], 0.22, 0.08, 6, 0x5d4636);
-    let y = 1.0, R = 2.0;
+    tube(m, [0, 0, 0], [0, 5.6, 0], 0.22, 0.08, 6, 0x563f30, 0x6b523e);
+    let y = 1.0, R = 2.05;
     for (let i = 0; i < 5; i++) {
-      const h = 2 - i * 0.18, n = 11, base = i * 1.3 + r();
-      const ring = Array.from({ length: n * 2 + 1 }, (_, j) => { const a = base + (j % (n * 2)) * Math.PI / n, q = j % 2 ? R * 0.74 : R * (0.95 + r() * 0.1); return [Math.cos(a) * q, y - (j % 2 ? 0 : 0.22), -Math.sin(a) * q]; });
+      const h = 2.0 - i * 0.18, n = 11, base = i * 1.3 + r();
+      const ring = Array.from({ length: n * 2 + 1 }, (_, j) => {
+        const a = base + (j % (n * 2)) * Math.PI / n, q = j % 2 ? R * 0.76 : R * (0.95 + r() * 0.1);
+        return [Math.cos(a) * q, y - (j % 2 ? 0 : 0.22), -Math.sin(a) * q];
+      });
       ring[n * 2] = ring[0];
-      const tip = [0, y + h, 0], mid = ring.map((p) => [p[0] * 0.55, y + h * 0.45 + 0.05, p[2] * 0.55]), G = shade(0x2f5b41, 0.9 + i * 0.09), D = shade(0x234634, 0.75);
+      const tip = [0, y + h, 0], mid = ring.map((p) => [p[0] * 0.55, y + h * 0.46 + 0.06, p[2] * 0.55]);
+      const G = shade(0x346a4b, 0.94 + i * 0.08), D = shade(0x28523c, 0.85);
       for (let j = 0; j < n * 2; j++) {
-        m.poly('leaf', [ring[j], ring[j + 1], mid[j + 1], mid[j]], SOLID, [j % 2 ? D : mix(G, WHITE, 0.55), j % 2 ? mix(G, WHITE, 0.55) : D, G, G]);
-        m.poly('leaf', [mid[j], mid[j + 1], tip], SOLID, [mix(G, WHITE, j % 4 < 2 ? 0.75 : 0.35), mix(G, WHITE, 0.6), lin(WHITE)]);
+        m.poly('leaf', [ring[j], ring[j + 1], mid[j + 1], mid[j]], SOLID, [j % 2 ? D : mix(G, WHITE, 0.58), j % 2 ? mix(G, WHITE, 0.58) : D, G, G]);
+        m.poly('leaf', [mid[j], mid[j + 1], tip], SOLID, [mix(G, WHITE, j % 4 < 2 ? 0.82 : 0.42), mix(G, WHITE, 0.68), lin(WHITE)]);
         m.poly('leaf', [ring[j + 1], ring[j], [0, y + 0.35, 0]], SOLID, D);
+      }
+      // Extra frosted pine bough cards on outer tips for organic silhouette
+      for (let j = 0; j < 6; j++) {
+        const a = base + (j / 6) * 6.283 + r() * 0.3;
+        card(m, [Math.cos(a) * R * 0.86, y + 0.22, -Math.sin(a) * R * 0.86], [0, y, 0], 1.15 - i * 0.12, CELL.twig, mix(0x3a6f50, WHITE, 0.48 + r() * 0.3), r);
       }
       y += h * 0.56; R *= 0.79;
     }
@@ -64,97 +94,259 @@ const BUILD = {
   bare(m, r) {
     const limb = (p, d, len, rad, depth) => {
       const q = [p[0] + d[0] * len, p[1] + d[1] * len, p[2] + d[2] * len];
-      tube(m, p, q, rad, rad * 0.66, depth > 1 ? 6 : 4, depth > 2 ? 0x54433a : 0x6b584c, depth > 1 ? 0x6b584c : 0xb9b4b4);
+      tube(m, p, q, rad, rad * 0.66, depth > 1 ? 6 : 4, depth > 2 ? 0x54433a : 0x6b584c, depth > 1 ? 0x6b584c : 0xc4c0c2);
       if (!depth) return;
       const n = depth > 2 ? 4 : 3;
-      for (let i = 0; i < n; i++) { const a = (i / n) * 6.28 + r() * 1.2, s = 0.55 + r() * 0.35, e = new THREE.Vector3(d[0] + Math.cos(a) * s, d[1] * 0.8 + 0.25 + r() * 0.2, d[2] + Math.sin(a) * s).normalize(); limb(i ? q : q, [e.x, e.y, e.z], len * (0.62 + r() * 0.14), rad * 0.6, depth - 1); }
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * 6.28 + r() * 1.2, s = 0.55 + r() * 0.35;
+        const e = new THREE.Vector3(d[0] + Math.cos(a) * s, d[1] * 0.8 + 0.25 + r() * 0.2, d[2] + Math.sin(a) * s).normalize();
+        limb(q, [e.x, e.y, e.z], len * (0.62 + r() * 0.14), rad * 0.6, depth - 1);
+      }
     };
     limb([0, 0, 0], [0, 1, 0], 2.3, 0.2, 3);
-    for (let i = 0; i < 16; i++) { const a = r() * 6.28, d = 0.8 + r() * 1.2; card(m, [Math.cos(a) * d, 4.3 + r() * 1.6, Math.sin(a) * d], [0, 3.6, 0], 1.7, CELL.twig, mix(0x7a6a5e, WHITE, 0.25 + r() * 0.4), r); }
+    for (let i = 0; i < 18; i++) {
+      const a = r() * 6.28, d = 0.8 + r() * 1.25;
+      card(m, [Math.cos(a) * d, 4.3 + r() * 1.6, Math.sin(a) * d], [0, 3.6, 0], 1.85, CELL.twig, mix(0x7e6e62, WHITE, 0.35 + r() * 0.42), r);
+    }
   },
   kapok(m, r) {
     const C = 0x7d6648, D = 0x5c4a34;
-    tube(m, [0, 0, 0], [0, 6, 0], 0.64, 0.56, 10, D, C); tube(m, [0, 6, 0], [0.2, 11.4, 0.1], 0.56, 0.36, 9, C, 0x8c7552);
-    for (let i = 0; i < 5; i++) { const a = i * 1.257 + r() * 0.5, x = Math.cos(a), z = Math.sin(a), px = -z * 0.09, pz = x * 0.09; for (const s of [1, -1]) m.poly('leaf', s > 0 ? [[x * 0.5 + px, 0, z * 0.5 + pz], [x * 0.92 + px, 0, z * 0.92 + pz], [x * 0.55 + px, 2, z * 0.55 + pz]] : [[x * 0.92 - px, 0, z * 0.92 - pz], [x * 0.5 - px, 0, z * 0.5 - pz], [x * 0.55 - px, 2, z * 0.55 - pz]], SOLID, [lin(D), lin(D), lin(C)]); }
-    const tops = [[0.2, 13, 0.1, 3.1]];
-    for (let i = 0; i < 4; i++) { const a = i * 1.57 + r(), d = 2.8 + r() * 1.1, y = 10.6 + r() * 2; tops.push([Math.cos(a) * d, y, Math.sin(a) * d, 2.3 + r() * 0.6]); tube(m, [0, 7.6 + r(), 0], [Math.cos(a) * d, y - 0.4, Math.sin(a) * d], 0.24, 0.12, 5, C); }
-    for (const [x, y, z, R] of tops) cluster(m, r, [x, y, z], R, 0.6, 46, 2.1, CELL.leaf, 0x2f5a26, 0x9cba4a, 0x2b4d22);
+    tube(m, [0, 0, 0], [0, 6, 0], 0.64, 0.56, 10, D, C);
+    tube(m, [0, 6, 0], [0.2, 11.4, 0.1], 0.56, 0.36, 9, C, 0x8c7552);
+    for (let i = 0; i < 5; i++) {
+      const a = i * 1.257 + r() * 0.5, x = Math.cos(a), z = Math.sin(a), px = -z * 0.09, pz = x * 0.09;
+      for (const s of [1, -1]) m.poly('leaf', s > 0
+        ? [[x * 0.5 + px, 0, z * 0.5 + pz], [x * 0.94 + px, 0, z * 0.94 + pz], [x * 0.55 + px, 2.2, z * 0.55 + pz]]
+        : [[x * 0.94 - px, 0, z * 0.94 - pz], [x * 0.5 - px, 0, z * 0.5 - pz], [x * 0.55 - px, 2.2, z * 0.55 - pz]], SOLID, [lin(D), lin(D), lin(C)]);
+    }
+    const tops = [[0.2, 13.1, 0.1, 3.25]];
+    for (let i = 0; i < 4; i++) {
+      const a = i * 1.57 + r(), d = 2.8 + r() * 1.1, y = 10.6 + r() * 2;
+      tops.push([Math.cos(a) * d, y, Math.sin(a) * d, 2.45 + r() * 0.6]);
+      tube(m, [0, 7.6 + r(), 0], [Math.cos(a) * d, y - 0.4, Math.sin(a) * d], 0.24, 0.12, 5, C);
+    }
+    // Brighter sunlit tips (0xc0db62) and rich emerald interiors (0x3e7434) instead of muddy dark black!
+    for (const [x, y, z, R] of tops) cluster(m, r, [x, y, z], R, 0.62, 42, 2.45, CELL.leaf, 0x3b6e32, 0xc2dd64, 0x427536);
     // Hanging lianas
-    for (let i = 0; i < 5; i++) { const a = r() * 6.28, d = 1.4 + r() * 2.2, x = Math.cos(a) * d, z = Math.sin(a) * d; tube(m, [x, 10.5, z], [x * 1.05, 4 + r() * 3.5, z * 1.05], 0.035, 0.03, 3, 0x54702f); }
+    for (let i = 0; i < 5; i++) {
+      const a = r() * 6.28, d = 1.4 + r() * 2.2, x = Math.cos(a) * d, z = Math.sin(a) * d;
+      tube(m, [x, 10.5, z], [x * 1.05, 4 + r() * 3.5, z * 1.05], 0.035, 0.03, 3, 0x5c7c34);
+    }
   },
   palm(m, r) {
     let p = [0, 0, 0];
-    for (let i = 0; i < 7; i++) { const q = [Math.sin(i * 0.5) * 0.06, i + 1.05, Math.cos(i * 0.4) * 0.06 - 0.06]; tube(m, p, q, 0.25 - i * 0.01, 0.2 - i * 0.008, 7, i % 2 ? 0x8a7350 : 0x7a6444, 0x9b855e); p = q; }
-    for (let i = 0; i < 11; i++) frond(m, p, i * 0.571 + r() * 0.3, 3.1 + r() * 0.7, 0.62, 1.5 - (i % 3) * 0.5, 2.6 + (i % 3) * 0.4, CELL.fern, 0x3f7030, 0xa3c155, 5);
+    for (let i = 0; i < 7; i++) {
+      const q = [Math.sin(i * 0.5) * 0.06, i + 1.05, Math.cos(i * 0.4) * 0.06 - 0.06];
+      tube(m, p, q, 0.25 - i * 0.01, 0.2 - i * 0.008, 7, i % 2 ? 0x8a7350 : 0x7a6444, 0x9b855e);
+      p = q;
+    }
+    for (let i = 0; i < 12; i++) frond(m, p, i * 0.523 + r() * 0.28, 3.2 + r() * 0.7, 0.66, 1.55 - (i % 3) * 0.48, 2.55 + (i % 3) * 0.38, CELL.fern, 0x457c34, 0xbcd862, 5);
     for (let i = 0; i < 4; i++) m.ball('leaf', Math.cos(i * 1.6) * 0.22, p[1] - 0.2, Math.sin(i * 1.6) * 0.22, 0.16, 0x7b5a2e, 1, 5);
   },
-  bush(m, r) { cluster(m, r, [0, 0.6, 0], 0.8, 0.8, 24, 0.9, CELL.leaf, 0x33552c, 0x7ba04a); },
+  bush(m, r) { cluster(m, r, [0, 0.62, 0], 0.82, 0.8, 22, 1.02, CELL.leaf, 0x3b6932, 0xa2c858); },
   snowBush(m, r) {
-    for (const [x, z, s] of [[0, 0, 0.75], [0.6, 0.25, 0.52], [-0.5, 0.35, 0.5]]) cluster(m, r, [x, s * 0.75, z], s, 0.85, 20, 0.95, CELL.twig, 0x4b5a3e, WHITE);
-    cluster(m, r, [0, 0.45, 0], 0.6, 0.8, 12, 0.8, CELL.leaf, 0x2f4a35, 0x8fa08a);
+    for (const [x, z, s] of [[0, 0, 0.75], [0.6, 0.25, 0.52], [-0.5, 0.35, 0.5]]) cluster(m, r, [x, s * 0.75, z], s, 0.85, 18, 1.0, CELL.twig, 0x4f6448, WHITE);
+    cluster(m, r, [0, 0.45, 0], 0.6, 0.8, 12, 0.88, CELL.leaf, 0x36593e, 0x9eb29a);
   },
   hedge(m, r) {
-    cluster(m, r, [0, 0.62, 0], 0.72, 0.85, 34, 0.75, CELL.leaf, 0x22402c, 0x4c7a4c, 0x1f3a29);
-    for (let i = 0; i < 8; i++) card(m, [(r() - 0.5) * 1.1, 1.18 + r() * 0.12, (r() - 0.5) * 1.1], [0, -1, 0], 0.6, CELL.leaf, lin(WHITE), r);
+    cluster(m, r, [0, 0.62, 0], 0.72, 0.85, 30, 0.82, CELL.leaf, 0x2b5438, 0x62965c, 0x2a4e36);
+    for (let i = 0; i < 8; i++) card(m, [(r() - 0.5) * 1.1, 1.18 + r() * 0.12, (r() - 0.5) * 1.1], [0, -1, 0], 0.65, CELL.leaf, lin(WHITE), r);
   },
-  fern(m, r) { for (let i = 0; i < 9; i++) frond(m, [0, 0.08, 0], i * 0.698 + r() * 0.3, 1.05 + r() * 0.45, 0.3, 1.05 + r() * 0.3, 0.95 + r() * 0.3, CELL.fern, 0x33602a, 0x9ec356, 3); },
-  bigleaf(m, r) { for (let i = 0; i < 8; i++) { const a = i * 0.785 + r() * 0.4, k = i % 2 ? 0.75 : 1.1; tube(m, [0, 0, 0], [Math.cos(a) * 0.3 * k, 0.75 * k, Math.sin(a) * 0.3 * k], 0.03, 0.02, 3, 0x5c8038); frond(m, [Math.cos(a) * 0.3 * k, 0.75 * k, Math.sin(a) * 0.3 * k], a, 0.95, 0.27, 0.6, 0.85, CELL.solid, 0x2f6b34, 0x86b84a, 4); } },
-  jungleBush(m, r) { for (const [x, y, z, s] of [[0, 0.7, 0, 0.8], [0.6, 0.5, 0.3, 0.55], [-0.45, 0.45, 0.45, 0.5]]) cluster(m, r, [x, y, z], s, 0.85, 17, 0.9, CELL.leaf, 0x2a5426, 0x93b545); },
-  grass(m, r) { blades(m, r, 9, 0.62, 0.04, 0.26, 0x4d7230, 0xb3c561); },
+  fern(m, r) { for (let i = 0; i < 10; i++) frond(m, [0, 0.08, 0], i * 0.628 + r() * 0.28, 1.1 + r() * 0.48, 0.34, 1.08 + r() * 0.32, 0.92 + r() * 0.28, CELL.fern, 0x3b6e30, 0xb8da62, 3); },
+  bigleaf(m, r) { for (let i = 0; i < 8; i++) { const a = i * 0.785 + r() * 0.4, k = i % 2 ? 0.78 : 1.12; tube(m, [0, 0, 0], [Math.cos(a) * 0.3 * k, 0.75 * k, Math.sin(a) * 0.3 * k], 0.03, 0.02, 3, 0x5c8038); frond(m, [Math.cos(a) * 0.3 * k, 0.75 * k, Math.sin(a) * 0.3 * k], a, 0.98, 0.29, 0.62, 0.85, CELL.solid, 0x377a3c, 0xa2cf58, 4); } },
+  jungleBush(m, r) { for (const [x, y, z, s] of [[0, 0.72, 0, 0.84], [0.6, 0.5, 0.3, 0.58], [-0.45, 0.45, 0.45, 0.52]]) cluster(m, r, [x, y, z], s, 0.85, 16, 1.02, CELL.leaf, 0x346630, 0xb2d456); },
+  grass(m, r) { blades(m, r, 10, 0.58, 0.044, 0.24, 0x4d7632, 0xb8cf66); },
+  tallGrass(m, r) { blades(m, r, 7, 1.05, 0.038, 0.38, 0x456b2e, 0xd4dc74); },
   reed(m, r) { blades(m, r, 14, 1.7, 0.035, 0.3, 0x5d7436, 0xc2b76a); for (let i = 0; i < 3; i++) { const x = (r() - 0.5) * 0.4, z = (r() - 0.5) * 0.4; tube(m, [x, 0, z], [x, 1.6, z], 0.015, 0.015, 3, 0x7a8a45); tube(m, [x, 1.4, z], [x, 1.75, z], 0.05, 0.05, 5, 0x6b452a); } },
-  dryGrass(m, r) { blades(m, r, 10, 0.55, 0.022, 0.22, 0x8f7d58, 0xdcc894); },
+  dryGrass(m, r) { blades(m, r, 11, 0.58, 0.024, 0.24, 0x8f7d58, 0xe0cea0); },
 };
-const GRASSY = new Set(['grass', 'reed', 'dryGrass']);
+const GRASSY = new Set(['grass', 'tallGrass', 'reed', 'dryGrass']);
 
-function rockGeometry(seed, top) {
-  const r = rng(seed), m = new Mesher(), seg = 9, rings = [[0, 1.0], [0.45, 1.03], [0.85, 0.96], [1, 0.74]];
-  const P = rings.map(([y, R]) => Array.from({ length: seg }, (_, j) => { const a = (j / seg) * 6.283, q = R * (0.94 + r() * 0.11); return [Math.cos(a) * q, y - (y && y < 1 ? r() * 0.1 : 0), -Math.sin(a) * q]; }));
-  const base = 0xffffff, dark = shade(base, 0.62), mid = shade(base, 0.86);
-  for (let i = 0; i < 3; i++) for (let j = 0; j < seg; j++) { const k = (j + 1) % seg, a = i < 2 ? [i ? mid : dark, i ? mid : dark, lin(base), lin(base)] : [lin(base), lin(base), top, top]; m.poly('rock', [P[i][j], P[i][k], P[i + 1][k], P[i + 1][j]], null, a); }
-  for (let j = 0; j < seg; j++) m.poly('rock', [P[3][j], P[3][(j + 1) % seg], [0, 1.0, 0]], null, top);
-  return m.geometry('rock');
+// Craggy stepped rock geometry with semi-faceted normals and clean cylindrical UVs
+// (makes tall waterfall pillars look like rugged natural cliff rocks instead of smooth capsules).
+/**
+ * Boulder of radius and height 1 that widens under the ground and closes in a rounded, uneven cap.
+ * The vertices are shared, so it is shaded smoothly; the texture brings the edges. Colour = darkening at the foot.
+ */
+function rockGeometry(seed) {
+  const r = rng(seed), seg = 14, rings = [[0, 1.08], [0.2, 1.04], [0.4, 1.02], [0.58, 0.95], [0.73, 0.84], [0.85, 0.66], [0.94, 0.42]];
+  const pos = [], col = [], idx = [], lump = Array.from({ length: 5 }, (_, i) => [2 + i, r() * 6.283, 0.09 / (1 + i * 0.35)]);
+  const cuts = Array.from({ length: 5 }, () => { const a = r() * 6.283; return [Math.cos(a), Math.sin(a), 0.78 + r() * 0.16]; }); // flat faces
+  for (const [y, rad] of rings) for (let j = 0; j < seg; j++) {
+    const a = (j / seg) * 6.283 + y * 0.5;
+    let q = rad * (0.98 + (r() - 0.5) * 0.09);
+    for (const [n, ph, k] of lump) q += rad * k * Math.sin(a * n + ph + y * 2.4);
+    let x = Math.cos(a) * q, z = -Math.sin(a) * q;
+    for (const [nx, nz, d] of cuts) { const over = x * nx + z * nz - d; if (over > 0) { x -= nx * over * 0.85; z -= nz * over * 0.85; } }
+    pos.push(x, y ? y + (r() - 0.5) * 0.07 : 0, z);
+    const v = Math.min(1, 0.55 + y * 1.1); col.push(v, v, v);
+  }
+  pos.push((r() - 0.5) * 0.2, 1.0, (r() - 0.5) * 0.2); col.push(1, 1, 1);
+  for (let i = 0; i < rings.length - 1; i++) for (let j = 0; j < seg; j++) {
+    const k = (j + 1) % seg, p = i * seg + j, q = i * seg + k;
+    idx.push(p, q, q + seg, p, q + seg, p + seg);
+  }
+  const last = (rings.length - 1) * seg;
+  for (let j = 0; j < seg; j++) idx.push(last + j, last + (j + 1) % seg, last + seg);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
 }
 
-export function createFoliage(map) {
-  const group = new THREE.Group(), disposables = [], thin = [], wind = { value: 0 }, city = map.id === 'city' || !!map.env.snow, jungle = map.id === 'jungle';
+/** Stone textured from three sides in metres, so neither tall pillars nor flat slabs stretch it; moss or snow grows on what faces up. */
+function createRockMaterial(tex, look) {
+  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0 });
+  const top = (look.rock ?? [0.76, 0.81, 0.9, 0.88, 0.92, 0.98]).map((v) => v.toFixed(3)), snow = look.snow;
+  mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, { uRockMap: { value: tex.map }, uRockNrm: { value: tex.normalMap }, uMacroNoise: { value: tex.macroNoise } });
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRP, vRN, vRX, vRZ;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+        #ifdef USE_INSTANCING
+          vec3 rs = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
+          vRP = position * rs + vec3(instanceMatrix[3].x * .37, 0., instanceMatrix[3].z * .53);
+          vRN = normalize(normal / rs);
+          vRX = normalize((modelViewMatrix * vec4(instanceMatrix[0].xyz, 0.)).xyz);
+          vRZ = normalize((modelViewMatrix * vec4(instanceMatrix[2].xyz, 0.)).xyz);
+        #endif`);
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uRockMap, uRockNrm, uMacroNoise;\nvarying vec3 vRP, vRN, vRX, vRZ;')
+      .replace('#include <color_fragment>', `#include <color_fragment>
+        vec3 rn = normalize(vRN), rw = pow(abs(rn), vec3(5.)); rw /= rw.x + rw.y + rw.z;
+        vec2 rx = vRP.zy * .3, ry = vRP.xz * .3, rz = vRP.xy * .3;
+        vec3 rt = texture2D(uRockMap, rx).rgb * rw.x + texture2D(uRockMap, ry).rgb * rw.y + texture2D(uRockMap, rz).rgb * rw.z;
+        float rm = texture2D(uMacroNoise, (vRP.xz + vRP.y) * .06).r, rm2 = texture2D(uMacroNoise, vRP.xz * .21 + .3).r;
+        diffuseColor.rgb *= rt * mix(1.05, 1.5, rm);
+        float grown = smoothstep(${snow ? '.42, .7' : '.5, .92'}, rn.y + (rm2 - .5) * ${snow ? '.3' : '.7'} + (rt.g - .5) * .35);
+        diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(${top.slice(0, 3)}), vec3(${top.slice(3)}), rm2) * (.75 + rt.g * .5), grown * ${snow ? '.96' : '.85'});`)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        {
+          vec2 a = texture2D(uRockNrm, rx).xy * 2. - 1., b = texture2D(uRockNrm, ry).xy * 2. - 1., c = texture2D(uRockNrm, rz).xy * 2. - 1.;
+          vec3 up = normalize(cross(vRZ, vRX));
+          normal = normalize(normal + ((vRZ * a.x + up * a.y) * rw.x + (vRX * b.x - vRZ * b.y) * rw.y + (vRX * c.x + up * c.y) * rw.z) * (1. - grown * .6));
+        }`);
+  };
+  mat.customProgramCacheKey = () => `foliage-rock-${snow ? 'snow' : 'moss'}-${top.join()}`;
+  return mat;
+}
+
+export function createFoliage(map, fogUniforms = null, rockTextures = null) {
+  const group = new THREE.Group(), disposables = [], thin = [], wind = { value: 0 }, look = lookOf(map), bare = look.snow, jungle = map.id === 'jungle';
   const atlas = leafAtlas();
-  const leaf = new THREE.MeshLambertMaterial({ map: atlas, alphaTest: 0.45, vertexColors: true, side: THREE.DoubleSide });
+  const sunDir = new THREE.Vector3(...map.env.sun).normalize();
+  const sunColor = new THREE.Color(map.env.sunColor);
+
+  // PBR foliage material with traveling wind gusts + backlit subsurface translucency + sunlit crown tips
+  const leaf = new THREE.MeshStandardMaterial({
+    map: atlas,
+    alphaTest: 0.42,
+    vertexColors: true,
+    side: THREE.DoubleSide,
+    roughness: 0.74,
+    metalness: 0.0,
+  });
   leaf.onBeforeCompile = (s) => {
     s.uniforms.uWind = wind;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind;').replace('#include <begin_vertex>', `#include <begin_vertex>
+    s.uniforms.uLeafSunDir = { value: sunDir };
+    s.uniforms.uLeafSunCol = { value: sunColor };
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uWind;\nvarying float vLeafHeight;\nvarying vec3 vLeafWPos;')
+      .replace('#include <begin_vertex>', `#include <begin_vertex>
+      vLeafHeight = clamp(position.y, 0.0, 16.0);
       #ifdef USE_INSTANCING
-        vec2 wp = instanceMatrix[3].xz; float wh = min(position.y, 14.); float amp = wh * (wh < 2.5 ? .035 : .012);
-        transformed.x += sin(uWind * 1.4 + wp.x * .35 + position.y * .6) * amp + sin(uWind * 3.1 + position.x * 2. + position.z * 2.) * .012 * min(wh, 1.);
-        transformed.z += cos(uWind * 1.1 + wp.y * .3 + position.y * .5) * amp;
+        vec2 wp = instanceMatrix[3].xz;
+        float wh = min(position.y, 14.0);
+        float gust = 0.65 + 0.35 * sin(uWind * 1.05 + wp.x * 0.085 + wp.y * 0.072);
+        float amp = wh * (wh < 2.2 ? 0.048 : 0.014) * gust;
+        transformed.x += sin(uWind * 1.7 + wp.x * 0.35 + position.y * 0.65) * amp + sin(uWind * 3.4 + position.x * 2.2 + position.z * 2.2) * 0.015 * min(wh, 1.2);
+        transformed.z += cos(uWind * 1.35 + wp.y * 0.32 + position.y * 0.55) * amp;
+        vLeafWPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+      #else
+        vLeafWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
       #endif`);
-    // Keep the outward normal on both sides of a card so crowns stay evenly lit.
-    s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
+    // Keep outward spherical normal on both sides of leaf cards + warm backlit subsurface translucency
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform vec3 uLeafSunDir;\nuniform vec3 uLeafSunCol;\nvarying float vLeafHeight;\nvarying vec3 vLeafWPos;')
+      .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+        {
+          vec3 lfV = normalize(cameraPosition - vLeafWPos);
+          float backlit = pow(clamp(dot(-lfV, uLeafSunDir), 0.0, 1.0), 2.8);
+          float tipMask = smoothstep(0.3, 4.5, vLeafHeight);
+          // Warm golden-green subsurface transmission & gentle internal crown bounce (prevents dark muddy interiors)
+          vec3 sss = diffuseColor.rgb * uLeafSunCol * (backlit * 0.62 + 0.16 * (0.4 + 0.6 * tipMask));
+          reflectedLight.directDiffuse += sss * 0.85;
+          reflectedLight.indirectDiffuse *= 1.18;
+        }`);
   };
-  const rock = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  leaf.customProgramCacheKey = () => 'foliage-leaf-sss';
+
+  const rock = createRockMaterial(rockTextures, look);
+  if (fogUniforms) {
+    patchHeightFog(leaf, fogUniforms, 'leaf-hf');
+    patchHeightFog(rock, fogUniforms, 'rock-hf');
+  }
   disposables.push(atlas, leaf, rock);
 
   const groups = new Map(), add = (key, item) => { if (!groups.has(key)) groups.set(key, []); groups.get(key).push(item); };
   for (const p of map.props) if (p.type === 'tree' || p.type === 'bush') add(`${p.kind}:${p.v || 0}`, p); else if (p.type === 'rock') add(`rock:${p.v}`, p);
   const r = rng(11);
-  // Grass is scenery only, so it is grown here instead of being part of the shared map data
-  if (!city) for (let i = 0; i < 15000; i++) {
-    const x = (r() * 2 - 1) * (map.half - 0.6), z = (r() * 2 - 1) * (map.half - 0.6);
-    if (map.groundType(x, z) === 'grass' && map.groundType(x + 0.4, z) === 'grass' && map.groundType(x - 0.4, z) === 'grass') add(`grass:${i % 2}`, { x, y: map.heightAt(x, z) - 0.04, z, ry: r() * 6.28, s: 0.55 + r() * r() * 0.9 });
+
+  // Layered grass & edge ferns (scenery only, no collider changes)
+  if (!bare) {
+    // Layer 1: Dense lush grass carpet across meadows
+    for (let i = 0; i < 15500; i++) {
+      const x = (r() * 2 - 1) * (map.half - 0.6), z = (r() * 2 - 1) * (map.half - 0.6);
+      if (map.groundType(x, z) === 'grass' && map.groundType(x + 0.4, z) === 'grass' && map.groundType(x - 0.4, z) === 'grass') {
+        add(`grass:${i % 2}`, { x, y: map.heightAt(x, z) - 0.04, z, ry: r() * 6.28, s: 0.58 + r() * r() * 0.92 });
+      }
+    }
+    // Layer 2: Taller swaying meadow grass tufts + grass & fern fringes around the dirt camp yard (fixes flat yard edges!)
+    for (let i = 0; i < 3800; i++) {
+      const x = (r() * 2 - 1) * (map.half - 0.8), z = (r() * 2 - 1) * (map.half - 0.8);
+      const gt = map.groundType(x, z);
+      if (gt === 'grass') {
+        add(`tallGrass:${i % 2}`, { x, y: map.heightAt(x, z) - 0.04, z, ry: r() * 6.28, s: 0.72 + r() * 0.75 });
+      }
+    }
+    // Grass tufts & ferns encroaching around the perimeter of the hunting camp yard
+    const { x: sx, z: sz } = map.shop;
+    for (let i = 0; i < 160; i++) {
+      const a = r() * 6.283, dist = 11.2 + r() * 5.0;
+      const gx = sx + Math.cos(a) * dist, gz = sz + Math.sin(a) * dist;
+      if (Math.abs(gx) > map.half - 2 || Math.abs(gz) > map.half - 2) continue;
+      const kind = jungle && r() < 0.25 ? 'fern' : (r() < 0.5 ? 'tallGrass' : 'grass');
+      add(`${kind}:0`, { x: gx, y: map.heightAt(gx, gz) - 0.04, z: gz, ry: r() * 6.28, s: 0.65 + r() * 0.65 });
+    }
+    // Dense rainforest canopy covering all cliff tops & background slopes (fixes bare background hills!)
+    if (jungle) for (let i = 0; i < 230; i++) {
+      const s = i % 4, a = -map.half - 12 + r() * (map.half * 2 + 24), o = map.half + 2.5 + r() * 24, k = r();
+      const p = s === 0 ? [a, -o] : s === 1 ? [a, o] : s === 2 ? [-o, a] : [o, a];
+      add(`${k < 0.68 ? 'kapok' : 'palm'}:${i % 2}`, { x: p[0], y: k < 0.68 ? 2.2 : 7.8, z: p[1], ry: r() * 6.28, s: 0.85 + r() * 0.6 });
+    }
+    // Lush bushes & ferns along the top edge of the perimeter cliffs
+    if (jungle) for (let i = 0; i < 180; i++) {
+      const s = i % 4, a = -map.half - 4 + r() * (map.half * 2 + 8), o = map.half + 1.0 + r() * 9;
+      const p = s === 0 ? [a, -o] : s === 1 ? [a, o] : s === 2 ? [-o, a] : [o, a];
+      add(`${i % 2 ? 'jungleBush' : 'fern'}:0`, { x: p[0], y: 8.8 + r() * 1.4, z: p[1], ry: r() * 6.28, s: 1.2 + r() * 1.0 });
+    }
   }
-  // Forest on top of the cliffs; scenery only
-  if (jungle) for (let i = 0; i < 130; i++) { const s = i % 4, a = -map.half - 8 + r() * (map.half * 2 + 16), o = map.half + 3 + r() * 16, k = r(); const p = s === 0 ? [a, -o] : s === 1 ? [a, o] : s === 2 ? [-o, a] : [o, a]; add(`${k < 0.7 ? 'kapok' : 'palm'}:${i % 2}`, { x: p[0], y: k < 0.7 ? 2 : 7.5, z: p[1], ry: r() * 6, s: 0.8 + r() * 0.5 }); }
 
   const M = new THREE.Matrix4(), Qt = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), col = new THREE.Color();
   for (const [key, list] of groups) {
     const [kind, v] = key.split(':'), isRock = kind === 'rock';
     let geo;
-    if (isRock) geo = rockGeometry(40 + +v, lin(city ? WHITE : 0x8fa055));
+    if (isRock) geo = rockGeometry(40 + +v);
     else { const m = new Mesher(); BUILD[kind](m, rng(100 + +v * 17 + kind.length)); geo = m.geometry('leaf'); }
     const mesh = new THREE.InstancedMesh(geo, isRock ? rock : leaf, list.length);
     list.forEach((p, i) => {
       Qt.setFromAxisAngle(Y, p.ry); P.set(p.x, p.y, p.z); if (isRock) S.set(p.r, p.h, p.r); else S.setScalar(p.s);
       mesh.setMatrixAt(i, M.compose(P, Qt, S));
-      if (isRock) col.set(p.c ?? (city ? 0x9a9ca3 : 0x9a947c)).multiplyScalar(0.88 + r() * 0.24); else { const b = 0.84 + r() * 0.3; col.setRGB(b * (0.93 + r() * 0.16), b, b * (0.9 + r() * 0.12)); }
+      if (isRock) col.set(p.c ?? (bare ? 0x9a9ca3 : 0x948e76)).multiplyScalar(0.88 + r() * 0.24);
+      else { const b = 0.88 + r() * 0.24, t = GRASSY.has(kind) && look.grass || [1, 1, 1]; col.setRGB(b * (0.94 + r() * 0.14) * t[0], b * t[1], b * (0.91 + r() * 0.12) * t[2]); }
       mesh.setColorAt(i, col);
     });
     mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = !GRASSY.has(kind);
@@ -162,7 +354,8 @@ export function createFoliage(map) {
     group.add(mesh); disposables.push(geo, mesh);
   }
   return {
-    group, update(t) { wind.value = t; },
+    group,
+    update(t) { wind.value = t; },
     setQuality(q) { for (const [m, n] of thin) m.count = Math.ceil(n * (q === 'low' ? 0.35 : q === 'medium' ? 0.7 : 1)); },
     dispose() { disposables.forEach((d) => d.dispose()); },
   };

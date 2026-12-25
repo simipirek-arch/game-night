@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { rng } from '../../../shared/rng.js';
 import { Mesher, lin, mix } from './mesh.js';
+import { patchHeightFog } from './fog.js';
 
 const BROAD = [0.02, 0.02, 0.48, 0.98], FINE = [0.52, 0.52, 0.98, 0.98], SOLID = [0.75, 0.25, 0.75, 0.25];
 
@@ -59,11 +60,11 @@ const BUILD = {
 };
 const FLAT = new Set(['leaves', 'flowers', 'dune', 'reeds']); // no shadow
 
-export function createMapPlants(map) {
+export function createMapPlants(map, fogUniforms = null) {
   const group = new THREE.Group(), groups = new Map(), trash = [], thin = [], wind = { value: 0 };
   for (const p of map.props) if (p.type === 'plant') { const key = `${p.kind}:${p.v || 0}`; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(p); }
   if (groups.size) {
-    const tex = atlas(), mat = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.45, vertexColors: true, side: THREE.DoubleSide });
+    const tex = atlas(), mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.45, vertexColors: true, side: THREE.DoubleSide, roughness: 0.78 });
     mat.onBeforeCompile = (s) => {
       s.uniforms.uWind = wind;
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uWind;').replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -71,6 +72,7 @@ export function createMapPlants(map) {
         transformed.x += sin(uWind * 1.3 + wp.x * .35 + position.y * .6) * amp; transformed.z += cos(uWind * 1.1 + wp.y * .3 + position.y * .5) * amp;`);
       s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
     };
+    if (fogUniforms) patchHeightFog(mat, fogUniforms, 'plants-hf');
     trash.push(tex, mat);
     const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), col = new THREE.Color(), r = rng(23);
     for (const [key, list] of groups) {
