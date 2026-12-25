@@ -126,7 +126,7 @@ function harbour({ k, p, t, s, G }) {
   for (const [x, z, h] of [[166, 24, 4.8], [178, 24, 4]]) { k.prop('pole', x, y, z, 0, { h, r: 4.2, c: x < 170 ? WHITE : 0xd9c9a4 }); k.cylinder(x, z, y, y + h, 4.15, 'metal'); } k.ramp(170.8, y, 27, 172.6, y + 4, 34, 'z-', 'metal', 0x7f8b97, { steps: true }); k.box(170, y + 3.8, 23, 174.4, y + 4, 27, 'metal', 0x7f8b97); k.sign(166, y + 3.2, 19.7, 0, 5, 0.9, 'NAFTA', '#e0a526', '#1c1c1c');
   t.yard(158, 17, 186, 36, { style: 'wall', h: 1, gaps: [['n', 168, 174], ['e', 24, 30], ['s', 168, 174]] }); s.lookout(200, 26, 0, 7.2, { roof: RED }); boat(p, 192, 24, 1, RED); boat(p, 210, 28, 0, BLUE); boat(p, 214, 24, 0, WHITE); k.car(190, 30, 0, 0x4d6b57);
   // Allotments and trees between the core and the road, the old signal mast
-  k.prop('lm_radio_mast', 84, k.h(84, -12) - 0.2, -12, 0, { h: 15 }); { const b = k.h(84, -12); k.solid(82.6, b - 0.3, -13.4, 85.4, b + 3, -10.6, 'metal'); }
+  k.prop('lm_radio_mast', 107, y - 0.1, -4, 0, { h: 15 }); k.solid(105.6, y - 0.3, -5.4, 108.4, y + 3, -2.6, 'metal');
   s.clutter([94, -112, 114, -60], 6, ['rock', 'log', 'crate', 'bush']); s.clutter([158, 38, 216, 66], 8, ['rock', 'crate', 'bush', 'log']); s.grove([156, 50, 218, 66], 14, { kinds: ['pine', 'oak'] }); s.grove([92, -114, 116, -58], 14, { kinds: ['pine', 'oak'] });
 }
 
