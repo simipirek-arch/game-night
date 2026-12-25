@@ -213,7 +213,7 @@ export async function createMapView(map, scene, { quality = 'high', renderer = n
     resolvedQuality = q;
     sun.setQuality(q);
     ground.setQuality(q);
-    mesher.set.scale = q === 'low' ? 0.55 : q === 'medium' ? 0.75 : q === 'ultra' ? 1.3 : 1;
+    mesher.set.scale = q === 'low' ? 0.55 : q === 'medium' ? 0.75 : q === 'ultra' ? 1.5 : 1.2;
     foliage.setQuality(q);
     plants.setQuality(q);
     air.mesh.visible = q !== 'low';
@@ -226,6 +226,9 @@ export async function createMapView(map, scene, { quality = 'high', renderer = n
     if (requestedQuality === 'auto') applyQuality(q);
   });
 
+  const roofs = map.colliders.filter((c) => c.min && c.max[0] - c.min[0] > 1.8 && c.max[2] - c.min[2] > 1.8);
+  const under = ({ x, y, z }) => roofs.some((c) => x > c.min[0] && x < c.max[0] && z > c.min[2] && z < c.max[2] && c.min[1] > y && c.min[1] < y + 7);
+  let airCheck = 0;
   let gone = false;
   const left = () => gone, late = (e) => { if (!gone) console.warn('photos:', e.message); };
   const ready = Promise.all([photoWalls(mats, left).catch(late), photoGround(ground.details, ground.kind, left).catch(late)]);
@@ -245,6 +248,7 @@ export async function createMapView(map, scene, { quality = 'high', renderer = n
       heightFog.update(dt);
       for (const u of updates) u.update(time, camera);
       sun.update(camera);
+      if ((airCheck -= dt) < 0) { airCheck = 0.25; air.mesh.visible = resolvedQuality !== 'low' && !under(camera.position); } // no snow falls in a house
     },
     setQuality(q) {
       requestedQuality = q;

@@ -617,7 +617,7 @@ export function createBackdrop(map, fogUniforms) {
         .replace('#include <color_fragment>', `#include <color_fragment>
           {
             float isWall = step(abs(vBdNrm.y), 0.25) * step(1.5, vBdPos.y) * step(length(vBdPos.xz), ${(out + 235).toFixed(1)});
-            vec2 wg = vec2((vBdPos.x + vBdPos.z) * 0.44, vBdPos.y * 0.38);
+            vec2 wg = vec2(dot(vBdPos.xz, normalize(vec2(-vBdNrm.z, vBdNrm.x) + 1e-5)) * 0.44, vBdPos.y * 0.38);
             vec2 wc = floor(wg), wf = fract(wg);
             float winBox = step(0.24, wf.x) * step(wf.x, 0.76) * step(0.22, wf.y) * step(wf.y, 0.78);
             float h = fract(sin(dot(wc, vec2(127.1, 311.7))) * 43758.5453);
@@ -630,7 +630,7 @@ export function createBackdrop(map, fogUniforms) {
         .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
           {
             float isWall = step(abs(vBdNrm.y), 0.25) * step(2.2, vBdPos.y) * step(length(vBdPos.xz), ${(out + 235).toFixed(1)});
-            vec2 wg = vec2((vBdPos.x + vBdPos.z) * 0.44, vBdPos.y * 0.38);
+            vec2 wg = vec2(dot(vBdPos.xz, normalize(vec2(-vBdNrm.z, vBdNrm.x) + 1e-5)) * 0.44, vBdPos.y * 0.38);
             vec2 wc = floor(wg), wf = fract(wg);
             float winBox = step(0.26, wf.x) * step(wf.x, 0.74) * step(0.24, wf.y) * step(wf.y, 0.76);
             float h = fract(sin(dot(wc, vec2(127.1, 311.7))) * 43758.5453);

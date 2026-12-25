@@ -16,6 +16,20 @@ const COLORS = {
 const shadeHex = (c, k) => (Math.round((c >> 16) * k) << 16) | (Math.round((c >> 8 & 255) * k) << 8) | Math.round((c & 255) * k);
 const canBlur = () => 'filter' in CanvasRenderingContext2D.prototype;
 
+/** Long asphalt rects. The pavement of a road drawn later must not run across them. */
+const roadsOf = (map) => map.paint.map((o, i) => ({ o, i })).filter(({ o }) => o.k === 'rect' && o.type === 'asphalt' && Math.min(o.x1 - o.x0, o.z1 - o.z0) < 15 && Math.max(o.x1 - o.x0, o.z1 - o.z0) > 30);
+/** Where a pavement (slabs) crosses an older road: rects that stay asphalt. */
+function crossings(map) {
+  const out = [], roads = map.districts ? roadsOf(map) : [];
+  if (roads.length) map.paint.forEach((o, i) => {
+    if (o.k !== 'rect' || o.tex !== 'slabs') return;
+    for (const { o: q, i: j } of roads) {
+      const x0 = Math.max(o.x0, q.x0), x1 = Math.min(o.x1, q.x1), z0 = Math.max(o.z0, q.z0), z1 = Math.min(o.z1, q.z1);
+      if (j < i && x1 - x0 > 0.5 && z1 - z0 > 0.5) out.push({ i, x0, x1, z0, z1, c: q.c });
+    }
+  });
+  return out;
+}
 /** Snow along the edges of the asphalt (not across crossings) and the lines on the road, which want more pixels than the rest. */
 function paintLines(map, g, N) {
   const S = map.half * 2, k = N / S, X = (v) => (v + map.half) * k, r = rng(5), roads = map.paint.filter((o) => o.k === 'rect' && o.type === 'asphalt');
@@ -76,7 +90,8 @@ function paintGround(map, N) {
   const trace = (pts) => { g.beginPath(); pts.forEach((p, i) => (i ? g.lineTo(X(p[0]), X(p[1])) : g.moveTo(X(p[0]), X(p[1])))); };
   g.lineJoin = g.lineCap = 'round';
 
-  for (const o of map.paint) {
+  const over = crossings(map);
+  map.paint.forEach((o, at) => {
     const c = css(o.c ?? col[o.type]);
     if (o.k === 'rect' || o.k === 'circle') {
       const shape = () => {
@@ -88,6 +103,7 @@ function paintGround(map, N) {
       blur(o.soft); g.fillStyle = c; shape();
       if (o.tex) { g.globalAlpha = 0.52; g.fillStyle = pattern(o.tex); shape(); g.globalAlpha = 1; }
       blur(0);
+      for (const q of over) if (q.i === at) { g.fillStyle = css(q.c ?? col.asphalt); g.fillRect(X(q.x0), X(q.z0), (q.x1 - q.x0) * k, (q.z1 - q.z0) * k); }
     } else if (o.k === 'path') {
       blur((o.soft || 0) * 0.45); g.strokeStyle = c; g.lineWidth = o.w * k; trace(o.pts); g.stroke();
       if (o.tracks) {
@@ -106,7 +122,7 @@ function paintGround(map, N) {
       }
       q.putImageData(im, 0, 0); blur(0.3); g.drawImage(rc, 0, 0, N, N); blur(0);
     }
-  }
+  });
 
   if (lines) paintLines(map, g, N);
 
@@ -240,6 +256,8 @@ function buildGroundTypeMask(map) {
       }
     }
   }
+  const cell = (v) => Math.max(0, Math.min(n, Math.round(((v + map.half) / S) * n)));
+  if (city) for (const o of crossings(map)) for (let j = cell(o.z0); j < cell(o.z1); j++) for (let i = cell(o.x0); i < cell(o.x1); i++) { const q = ((n - 1 - j) * n + i) * 4; if (data[q + 1]) { data[q] = 255; data[q + 1] = 0; } }
   const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
   tex.minFilter = tex.magFilter = THREE.LinearFilter;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;

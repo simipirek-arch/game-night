@@ -90,6 +90,7 @@ function dressWall(m, p, ctx, r) {
 
 const PROPS = {
   box(m, p, ctx) {
+    if (p.mat === 'plain' && p.sy < 0.05 && p.sx > 3 && p.sz > 3) { m.box('concrete', 0, 0, 0, p.sx, p.sy, p.sz, shade(p.c, 0.8)); return; } // a floor, not a sheet of snow
     m.box(p.mat, 0, 0, 0, p.sx, p.sy, p.sz, p.c, { top: p.top, seed: p.seed, bottom: p.y > 0.4 });
     const r = rng((Math.round(p.x * 13 + p.z * 29 + p.sx * 7) >>> 0) + 1);
 
