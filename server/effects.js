@@ -1,6 +1,6 @@
-// States that hunters' special weapons leave on an animal: fire (flamethrower) and a net. Data in WEAPONS[x].burn and proj.root.
+// States that hunters' special weapons leave on an enemy (in a free-for-all also on another hunter): fire (flamethrower) and a net. Data in WEAPONS[x].burn and proj.root.
 import { rv } from './protocol.js';
-import { centre, isAlive, isBurrowed, isHunter } from './actors.js';
+import { centre, isAlive, isBurrowed, isFoe } from './actors.js';
 import { damage } from './combat.js';
 
 const BURN_TICK = 0.5;      // seconds between two bites of the fire
@@ -13,7 +13,7 @@ export const isRooted = (g, a) => g.now < (a.rootUntil ?? 0);
 const inWater = (g, a) => g.map.waterLevel !== null && a.pos[1] < g.map.waterLevel - 0.15;
 
 export function ignite(g, a, by, w, { dps, time }) {
-  if (isHunter(a) || !isAlive(a) || isBurrowed(a) || inWater(g, a)) return;
+  if (!isFoe(g, by, a) || !isAlive(a) || isBurrowed(a) || inWater(g, a) || g.mode.damageScale(g, by, a, w, 'burn') <= 0) return;
   const old = a.burn;
   a.burn = { by, w, dps, until: g.now + time * 1000, next: old?.next ?? g.now + BURN_TICK * 1000, told: old?.told ?? -1e9 };
   if (g.now - a.burn.told < REMIND) return;
@@ -27,7 +27,7 @@ export function putOut(g, a) {
 }
 /** Returns whether the net holds. */
 export function root(g, a, time) {
-  if (isHunter(a) || !isAlive(a) || isBurrowed(a) || g.now < (a.rootAgain ?? 0)) return false;
+  if (a.seat != null || !isAlive(a) || isBurrowed(a) || g.now < (a.rootAgain ?? 0)) return false;
   const t = a.boss ? time * BOSS_ROOT : time;
   a.rootUntil = g.now + t * 1000;
   a.rootAgain = a.rootUntil + ROOT_AGAIN * 1000;

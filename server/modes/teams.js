@@ -80,7 +80,8 @@ function checkLive(g) {
   const fielded = hunters.filter((p) => p.st !== 'spectate' && around(g, p));
   if (fielded.length && !fielded.some((p) => p.st === 'alive')) {
     for (const p of fielded) if (p.st === 'down') killHunter(g, p);
-    endRound(g, 'Všichni lovci jsou vyřízení!', other(m.hunters));
+    m.score[other(m.hunters)] += T.wipeBonus;
+    endRound(g, `Všichni lovci jsou vyřízení! Bonus ${T.wipeBonus} bodů.`, other(m.hunters));
     return;
   }
   const prey = animals.filter((p) => around(g, p));
@@ -111,7 +112,7 @@ function killHunter(g, p) {
   p.deaths++;
   g.dirtyR = true;
   const by = g.players.get(d.by);
-  if (by && by.role === 'animal') { by.kills++; by.pts += T.killPoints; by.money += ANIMAL_MONEY.kill + bountyOf(g, p); }
+  if (by && by.role === 'animal') { by.kills++; by.pts += T.hunterKillPoints; g.match.score[by.team] += T.hunterKillPoints; by.money += ANIMAL_MONEY.kill + bountyOf(g, p); }
   g.emit({ t: 'kill', id: p.id, by: d.by, w: d.w, name: p.name, byName: d.byName, as: d.as });
 }
 

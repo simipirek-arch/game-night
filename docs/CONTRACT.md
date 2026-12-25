@@ -102,6 +102,7 @@ render/models.js    createHunter({color, name}) / createAnimal(speciesId, {color
                     createCarcass(speciesId) -> Object3D (dead animal lying on its side, origin on the ground)
                     createProjectile('duck'|'dynamite'|'poop'|'bolt'|'egg'|'mine'|'c4'|'mound') -> Object3D
                     preload(renderer?)  // builds shared geometry and materials once
+                    warm(solo?) -> stop()  // the same geometry in idle time, called by main.js in the lobby
 render/fx.js        createFx(scene, camera) -> { update(dt), tracer(from,to), muzzle(pos,dir), impact(point,normal,groundType), blood(point) (feathers/fluff, comedic), explosion(pos,r), smoke(pos), dust(pos), feathers(pos), dig(pos, amount), slam(pos), quake(pos,r), shake(amount), shakeOffset:{x,y,r} }   // pooled, no allocation in the loop
 ui/ui.js            createUI(root) -> see below
 ui/audio.js         createAudio() -> { unlock(), setListener(pos,yaw), play(name,{pos?,vol?,rate?}), engine(on,speed,pos), setAmbient(id|null), setVolume(0..1) }   // WebAudio synthesis
@@ -132,6 +133,7 @@ R reload (at the wheel of a truck that has been stuck for 3 s: hold = pull it ou
 Data in `TEAM_MODE`. Two halves; team A hunts first, then swap. Each half: roundsPerHalf rounds. prep: hunters at the shop buy, frozen inside 14 m of the shop; animals choose a species and hide; nobody takes damage.
 Hunters: one life per round. hp 0 -> `down` for bleedTime; a teammate holds F for reviveTime; otherwise dead until the next round. Animals: animalLives per round, respawn after respawnTime, choosing any species.
 A dead animal (player or wildlife) leaves a carcass. Carcasses inside the sell zone (in the bed, on the ground or carried) are sold: sale money is split equally among the hunters, points go to the hunter team.
+The animals' team scores too: `hunterKillPoints` for a hunter who bleeds out, `wipeBonus` for all of them.
 A round ends when time runs out, all hunters are down/dead, or all player animals are out of lives (wipeBonus). With no players on one side the round simply runs its time (solo practice must work with 1 player).
 Money, guns and upgrades last for the half. Friendly fire is on for hunters at 50 %. Animals do not hurt each other. The truck resets to its spawn at each round. Seats can be taken in prep, but it has no owner (cannot be driven) until live. A truck inside a wall or under the ground is moved to the nearest road by the server.
 A player who loses the connection counts as still playing for 10 s, so a short dropout does not end a round.

@@ -18,6 +18,7 @@ Both sides ask `MODES[R.mode]`: `solo` (everybody is an enemy), `pick` (hunter o
 ## Co-op waves
 Numbers are base + perHunter * n. A failed goal does not end the match: less money and every next wave 20 % bigger. `endless` waves send a new animal for each killed one, at most `maxAlive` live at once.
 Wildlife gets `orders` (`hunt`, `shop`, `truck`; see `ordered` in `server/ai.js`) and `arm`; the boss has its own `brain`.
+A hunter without team-mates gets up by himself once per wave (`COOP_MODE.alone`).
 In the break people may drive, sell and buy anywhere. Loose carcasses disappear when the wave starts.
 
 ## Load test

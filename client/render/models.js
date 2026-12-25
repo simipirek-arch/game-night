@@ -4,4 +4,4 @@ export { createAnimal, createCarcass } from './models/animalActor.js';
 export { createViewModel } from './models/view/viewModel.js';
 export { createTruck } from './models/truck.js';
 export { createProjectile } from './models/projectiles.js';
-export { preload } from './models/preload.js';
+export { preload, warm } from './models/preload.js';

@@ -162,7 +162,7 @@ function hitSomething(g, pr, d, len) {
   if (target === 'truck') damageTruck(g, pr.blast.truckDmg ?? dmg * 0.15, pr.by, [d[0] * 0.3, 0, d[2] * 0.3]);
   else {
     damage(g, target, dmg * (part === 'head' && cover === 1 ? head : 1), { by: pr.by, w: pr.w, part, p: pr.pos });
-    if (cover === 1 && g.match.phase === 'live' && isHunter(pr.by) && !isHunter(target) && isAlive(target)) snare(g, pr, target);
+    if (cover === 1 && g.match.phase === 'live' && isHunter(pr.by) && isFoe(g, pr.by, target) && isAlive(target) && g.mode.damageScale(g, pr.by, target, pr.w, part) > 0) snare(g, pr, target);
   }
   remove(g, pr);
   return true;
@@ -171,7 +171,7 @@ function hitSomething(g, pr, d, len) {
 /** What a harpoon or a net does besides the damage. */
 function snare(g, pr, a) {
   if (pr.cfg.root) root(g, a, pr.cfg.root);
-  if (!pr.cfg.pull || !inPlay(pr.by)) return;
+  if (!pr.cfg.pull || !inPlay(pr.by) || a.seat != null) return;
   const c = pr.by.pos, x = c[0] - a.pos[0], z = c[2] - a.pos[2], l = Math.hypot(x, z) || 1, k = Math.min(pr.cfg.pull, l * 1.6);
   push(g, a, [x / l * k, 4.5, z / l * k]);
   g.emit({ t: 'pull', id: a.id, by: pr.by.id });

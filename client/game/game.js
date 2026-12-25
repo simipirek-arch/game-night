@@ -150,7 +150,7 @@ export function createGame(ctx) {
       if (stepsOut) body.pitch = pitch;
       if (me?.role === 'animal') resetAnimal(animal, spec); else resetHunter(hunter);
       arms.reset();
-      toughUntil = hasteUntil = rootUntil = 0; moods.burn(net.id, 0);
+      toughUntil = hasteUntil = rootUntil = slowUntil = 0; moods.burn(net.id, 0);
       body.onTruck = riding = false;
       prevYaw = vehicle.view.yaw;
       if (!stepsOut) placedAt = time;
@@ -547,7 +547,7 @@ export function createGame(ctx) {
       mods.leash = live && me.role === 'hunter' && R.phase === 'prep' && rules().leash ? leash : null;
       mods.speed = (me.role === 'hunter' && weapons.def ? weapons.def.move : 1) * (me.carry != null ? CARRY_SPEED : 1) * (time < slowUntil ? slowFactor : 1) * (me.role === 'animal' ? arms.move * (time < hasteUntil ? HASTE : 1) : 1);
       mods.aim = me.role === 'hunter' && weapons.aim > 0.5;
-      const rooted = time < rootUntil && me.role === 'animal', k = active && live && !rooted ? keys : idle;
+      const rooted = time < rootUntil, k = active && live && !rooted ? keys : idle;
       if (rooted) { stopDash(animal); animal.fly = false; body.v[0] = body.v[2] = 0; }
       if (me.role === 'hunter') { stepHunter(hunter, k, STEP, world, mods, emit); if (hunter.leashed) atLeash = time; }
       else { stepAnimal(animal, spec, k, STEP, world, mods, emit); if (animal.dash) dashContacts(); }
@@ -808,6 +808,7 @@ export function createGame(ctx) {
     if (!game.alive) return null;
     if (time < rootUntil) return show('Jsi v síti!', rootUntil - time, WEAPONS.netgun.proj.root);
     if (moods.burns(net.id) > 0) return show('Hoříš! Voda tě uhasí', moods.burns(net.id), WEAPONS.flamer.burn.time);
+    if (me.role === 'hunter') return null;
     if (animal.burrow > 0) return show('Jsi pod zemí · E = vylézt', animal.burrow, ANIMALS.rabbit.special.time);
     if (time < toughUntil) return show('Tlustá kůže · −60 % poškození', toughUntil - time, ANIMALS.boar.special.time);
     if (time < revealUntil) return show(time < hasteUntil ? 'Vytí · vidíš lovce, +20 % rychlost' : 'Vytí · vidíš lovce', revealUntil - time, howlTime);
@@ -827,7 +828,7 @@ export function createGame(ctx) {
     hud.me = me; hud.R = R; hud.now = net.now();
     hud.weapon = isHunter ? weapons.id : null; hud.ammo = weapons.ammo; hud.reserve = weapons.reserve; hud.reloading = weapons.reloading;
     hud.spread = isHunter ? weapons.spread : 0; hud.aim = weapons.aim; hud.scope = isHunter && weapons.scoped;
-    hud.slots = isHunter ? weapons.slots : null; hud.left = weapons.left; hud.status = isHunter ? null : ownStatus();
+    hud.slots = isHunter ? weapons.slots : null; hud.left = weapons.left; hud.status = ownStatus();
     hud.hp = me.hp; hud.maxHp = me.maxHp;
     hud.stamina = spec.fly ? animal.stamina / spec.fly.stamina : 1;
     hud.speed = me.seat != null ? vehicle.speed : Math.hypot(body.v[0], body.v[2]);

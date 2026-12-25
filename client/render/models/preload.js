@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import { ANIMAL_IDS, TEAM_COLORS, WEAPON_IDS } from '../../../shared/defs.js';
+import { ANIMAL_IDS, SOLO_COLORS, TEAM_COLORS, WEAPON_IDS } from '../../../shared/defs.js';
 import { createCarcass, createAnimal } from './animalActor.js';
-import { ARMS, armModel } from './arsenal.js';
+import { ARMS, armGeometry, armModel } from './arsenal.js';
+import { animalModel } from './animals.js';
 import { createHunter } from './hunter.js';
 import { bodyMaterial, flashMaterial, toughViewFurMaterial, toughViewMaterial, viewMaterial } from './materials.js';
 import { createProjectile } from './projectiles.js';
 import { createTruck } from './truck.js';
+import { animalViewModel } from './view/animalHands.js';
 import { armsModel, bootModel } from './view/arms.js';
 import { createViewModel } from './view/viewModel.js';
 import { gunGeometry, gunModel } from './weapons/index.js';
@@ -23,7 +25,34 @@ const breathe = () => new Promise((resolve) => { waiting.push(resolve); channel.
  */
 export async function preload(renderer, scene, camera, onProgress) {
   const target = scene ?? new THREE.Scene(), eye = camera ?? new THREE.PerspectiveCamera(), done = [], fresh = new THREE.Group();
-  const show = (object) => fresh.add(object);
+  const jobs = jobList((object) => fresh.add(object), done);
+
+  if (renderer) await compile(renderer, target, eye, target);
+  let since = performance.now();
+  for (let i = 0; i < jobs.length; i++) {
+    jobs[i]();
+    if (performance.now() - since < SLICE && i < jobs.length - 1) continue;
+    if (renderer) await compile(renderer, fresh, eye, target);
+    if (renderer) draw(renderer, target, eye, fresh);
+    fresh.traverse((object) => object.isSkinnedMesh && object.skeleton.dispose());
+    fresh.clear();
+    onProgress?.((i + 1) / jobs.length);
+    await breathe();
+    since = performance.now();
+  }
+  for (const item of done) item.dispose();
+}
+
+/** Lets the driver compile the shaders beside the page instead of stopping it; the first draw would wait for them otherwise. */
+async function compile(renderer, objects, eye, scene) {
+  prepare(objects === scene ? null : objects);
+  if (!renderer.extensions.has('KHR_parallel_shader_compile')) return;
+  try { await Promise.race([renderer.compileAsync(objects, eye, scene), new Promise((resolve) => setTimeout(resolve, 6000))]); } catch (e) { console.warn('shaders:', e.message); }
+}
+function prepare(group) { group?.traverse((object) => { object.frustumCulled = false; if (object.isMesh) { object.visible = true; object.receiveShadow = true; } }); }
+
+/** One of everything, in small steps. show(object) gets what was made; actors to dispose of later go to done. */
+function jobList(show, done) {
   const actor = (made) => { done.push(made); show(made.group); return made; };
   const jobs = [];
   for (const id of WEAPON_IDS) jobs.push(() => { show(gunModel(id).instance(viewMaterial).mesh); show(new THREE.Mesh(gunGeometry(id), bodyMaterial)); });
@@ -48,23 +77,41 @@ export async function preload(renderer, scene, camera, onProgress) {
   });
   jobs.push(() => { actor(createTruck()); });
   jobs.push(() => { const tough = createAnimal('boar', {}); if (tough.fur) tough.fur.material = toughViewFurMaterial; tough.mesh.material = toughViewMaterial; actor(tough); });
+  return jobs;
+}
 
-  let since = performance.now();
-  for (let i = 0; i < jobs.length; i++) {
-    jobs[i]();
-    if (performance.now() - since < SLICE && i < jobs.length - 1) continue;
-    if (renderer) draw(renderer, target, eye, fresh);
-    fresh.traverse((object) => object.isSkinnedMesh && object.skeleton.dispose());
-    fresh.clear();
-    onProgress?.((i + 1) / jobs.length);
-    await breathe();
-    since = performance.now();
+/**
+ * Builds the shared geometry while people wait in the lobby, so that the start of a match only has to draw it. One small
+ * piece at a time, only when the browser has nothing better to do. Returns a function that stops it; calling warm() again
+ * goes on where it stopped. solo = everybody will have a colour of his own.
+ */
+let warmJobs = null, soloDone = false;
+export function warm(solo = false) {
+  const idle = window.requestIdleCallback ?? ((fn) => setTimeout(fn, 80)), cancel = window.cancelIdleCallback ?? clearTimeout;
+  const done = [];
+  warmJobs ??= [
+    ...WEAPON_IDS.flatMap((id) => [() => gunModel(id), () => gunGeometry(id)]), ...Object.keys(ARMS).flatMap((id) => [() => armModel(id), () => armGeometry(id)]),
+    () => armsModel(), () => bootModel(), ...ANIMAL_IDS.flatMap((id) => [() => animalModel(`${id}||`), () => animalViewModel(id)]), ...jobList(() => {}, done),
+  ];
+  if (solo && !soloDone) {
+    soloDone = true;
+    for (const color of SOLO_COLORS) for (const kind of ['hunter', ...ANIMAL_IDS]) {
+      warmJobs.push(() => { (kind === 'hunter' ? createHunter({ color, name: 'x' }) : createAnimal(kind, { color, name: 'x' })).dispose(); });
+    }
   }
-  for (const item of done) item.dispose();
+  let next = null, timer = 0;
+  const step = () => {
+    next = null;
+    try { warmJobs.shift()?.(); } catch (e) { console.warn('warm:', e.message); }
+    while (done.length) done.pop().dispose();
+    if (warmJobs.length) timer = setTimeout(() => { next = idle(step, { timeout: 1000 }); }, 25); // room for clicks in between
+  };
+  if (warmJobs.length) next = idle(step, { timeout: 1000 });
+  return () => { clearTimeout(timer); if (next !== null) cancel(next); next = null; };
 }
 
 function draw(renderer, target, eye, group) {
-  group.traverse((object) => { object.frustumCulled = false; if (object.isMesh) { object.visible = true; object.receiveShadow = true; } });
+  prepare(group);
   target.add(group);
   const viewport = renderer.getViewport(new THREE.Vector4());
   renderer.setViewport(0, 0, 1, 1);

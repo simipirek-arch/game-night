@@ -119,7 +119,7 @@ export function createEvents(game, { ui, audio, net }) {
     },
     revive(e) {
       sound('revive', e.id);
-      if (isMe(e.id)) ui.toast(`${nameOf(e.by)} tě zvedl na nohy.`, 'info');
+      if (isMe(e.id)) ui.toast(e.by === e.id ? 'Zvedl ses na nohy!' : `${nameOf(e.by)} tě zvedl na nohy.`, 'info');
     },
     proj(e) {
       projectiles.launch(e.id, e.w, e.o, e.v);

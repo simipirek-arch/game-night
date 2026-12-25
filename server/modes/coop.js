@@ -3,7 +3,7 @@ import { ANIMALS, BOSS, COOP_MODE, EVENTS, HUNTER } from '../../shared/defs.js';
 import { nameOf } from '../actors.js';
 import { addWild, clearWildlife, populate, removeWild } from '../ai.js';
 import { dropCarried, putInBed, spawnCarcass } from '../carcasses.js';
-import { knockDown } from '../combat.js';
+import { knockDown, push } from '../combat.js';
 import { refillAmmo, resetEconomy } from '../economy.js';
 import { isBeingRevived } from '../holds.js';
 import { isOpenSpot, placeTruck } from '../truck.js';
@@ -38,7 +38,7 @@ function rest(g, n, seconds, reason) {
 
 function startWave(g) {
   const m = g.match, w = waveOf(m), n = Math.max(1, fighters(g).length), more = 1 + m.failed * T.failGrowth;
-  Object.assign(m, { have: 0, killed: 0, cargo: [], saved: 0, shopHp: 100, bossId: null, nextAt: 0, shopSaid: 0 });
+  Object.assign(m, { aloneAt: null, aloneUsed: false, have: 0, killed: 0, cargo: [], saved: 0, shopHp: 100, bossId: null, nextAt: 0, shopSaid: 0 });
   m.event = w.event ? { id: w.event, name: EVENTS[w.event].name, desc: EVENTS[w.event].desc } : null;
   m.queue = w.herd.flatMap(([species, base, per, opts = {}]) => Array.from({ length: Math.round((base + per * n) * more) }, () => ({ species, ...opts })));
   // One kind after another would be dull.
@@ -93,10 +93,29 @@ function endMatch(g, won, reason) {
   };
 }
 
+/** The only hunter on the map lies on the ground: once per wave he gets up without help. Returns whether he is about to. */
+function getUpAlone(g, p) {
+  const m = g.match, { time, push: force, range } = T.alone;
+  if (p.st !== 'down') { m.aloneAt = null; return false; }
+  if (m.aloneUsed) return false;
+  if (m.aloneAt === null) { m.aloneAt = g.now + time * 1000; g.emit({ t: 'msg', m: 'Nikdo ti nepomůže, zvedáš se sám. V téhle vlně to jde jen jednou!' }); }
+  if (g.now < m.aloneAt) return true;
+  m.aloneUsed = true; m.aloneAt = null;
+  Object.assign(p, { st: 'alive', hp: HUNTER.reviveHp, downUntil: null, downedBy: null, hurtAt: g.now });
+  for (const w of g.wildlife.values()) {
+    const x = w.pos[0] - p.pos[0], z = w.pos[2] - p.pos[2], l = Math.hypot(x, z);
+    if (l < range) push(g, w, [x / (l || 1) * force, 4, z / (l || 1) * force]);
+  }
+  g.dirtyR = true;
+  g.emit({ t: 'revive', id: p.id, by: p.id });
+  return true;
+}
+
 function checkLive(g) {
   const m = g.match, w = waveOf(m);
   for (const p of g.players.values()) if (p.st === 'down' && g.now >= p.downUntil && !isBeingRevived(g, p)) die(g, p);
   const team = fighters(g).filter((p) => p.st !== 'spectate');
+  if (team.length === 1 && getUpAlone(g, team[0])) return;
   if (team.length && !team.some((p) => p.st === 'alive')) {
     for (const p of team) if (p.st === 'down') die(g, p);
     endMatch(g, false, `Ve vlně ${m.round} nezůstal nikdo na nohou.`);

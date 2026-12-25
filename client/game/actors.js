@@ -49,7 +49,7 @@ export function createActors({ scene, models, world, vehicle, audio, fx }) {
   }
 
   const same = (a, info) => a.kind === info.kind && a.species === info.species && a.team === info.team && a.name === info.name && !a.gold === !info.gold && !a.boss === !info.boss;
-  const state = { speed: 0, vy: 0, flags: 0, pitch: 0, weapon: null, dt: 0, dead: false, down: false, time: 0, move: 0, seat: 0 };
+  const state = { speed: 0, vy: 0, flags: 0, pitch: 0, weapon: null, dt: 0, dead: false, down: false, time: 0, move: 0, seat: 0, steer: 0 };
 
   const api = {
     list,
@@ -209,7 +209,7 @@ export function createActors({ scene, models, world, vehicle, audio, fx }) {
     const arm = a.kind !== 'animal' ? null : a.id >= WILD_ID ? armed.get(a.id) ?? null : a.w > 0 ? ANIMAL_WEAPON_IDS[a.w] ?? null : null;
     state.arm = arm; state.blocking = arm === 'pan' && (a.flags & F.AIM) !== 0; state.revving = arm === 'chainsaw' && (a.flags & F.RELOAD) !== 0;
     state.dt = dt; state.time = time; state.down = a.st === 'down'; state.dead = a.st === 'dead';
-    state.seat = a.seat ?? 0; state.move = a.speed > 0.5 ? angleDiff(a.pos[3], Math.atan2(-a.v[0], -a.v[2])) : 0;
+    state.seat = a.seat ?? 0; state.steer = a.seat === 0 ? -vehicle.view.steer : 0; // the model turns right for positive values state.move = a.speed > 0.5 ? angleDiff(a.pos[3], Math.atan2(-a.v[0], -a.v[2])) : 0;
     a.model.setTagVisible(!a.self && a.team !== null && a.team === roster.get(myId)?.team);
     const shown = a.id === spotted.id && time < spotted.until || (typeof revealed === 'function' ? revealed(a) : revealed && a.kind === 'hunter');
     if (shown || a.shown) { a.model.setRevealed(shown); a.shown = shown; }

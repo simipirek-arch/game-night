@@ -167,7 +167,7 @@ export const canSell = (slots, i) => !!slots[i] && (i >= LOADOUT.guns || slots.s
 export const TEAM_MODE = {
   id: 'teams', name: 'Lovci proti zvěři', roundsPerHalf: 3, roundTime: 120, prepTime: 15, roundEndTime: 6,
   halftime: 12, matchEndTime: 25, animalLives: 5, respawnTime: 4, startMoney: 500, roundMoney: 400,
-  killMoney: 100, assistMoney: 50, assistTime: 10, wildKillMoney: 30, killPoints: 2, wildKillPoints: 0, salePoints: 3, wildSalePoints: 1, wipeBonus: 5,
+  killMoney: 100, assistMoney: 50, assistTime: 10, wildKillMoney: 30, killPoints: 2, hunterKillPoints: 10, wildKillPoints: 0, salePoints: 2, wildSalePoints: 1, wipeBonus: 10, // hunterKillPoints go to the animals; wipeBonus to the side that wipes the other out
   wildlife: 8, eatTime: 5, // an animal carrying a carcass for eatTime seconds eats it and gains a life
 };
 
@@ -183,6 +183,7 @@ export const COOP_MODE = {
   id: 'coop', name: 'Společný lov', firstBreak: 30, breakTime: 25, matchEndTime: 25, startMoney: 700, lateMoney: 350,
   waveMoney: 400, failMoney: 150, killMoney: 60, killPoints: 1, salePoints: 2, revivePoints: 2, bossPoints: 10,
   failGrowth: 0.2, maxAlive: 16, friendlyFire: 0.25, wildlife: 0, eatTime: 9, shopHp: 900,
+  alone: { time: 3, push: 9, range: 7 }, // somebody without team-mates gets up by himself after `time` seconds, once per wave, and throws the animals around him back
   // goal: 'deliver' carcasses | 'kill' | 'shop' = kill all before the shop falls | 'cargo' = keep `keep` of `cargo` pieces | 'boss'
   // herd: [species, base, perHunter, {arm, orders}], orders 'hunt' | 'shop' | 'truck' | none = lives its own life. endless = the killed come back.
   waves: [

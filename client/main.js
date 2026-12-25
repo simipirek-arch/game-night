@@ -1,6 +1,7 @@
 // Client entry: screens, connection and the main loop. The match itself lives in game/game.js.
 import { buildMap } from '../shared/maps/index.js';
 import * as THREE from 'three';
+import { MAPS, MODES } from '../shared/defs.js';
 import { createWorld } from '../shared/world.js';
 import { createUI } from './ui/ui.js';
 import { createAudio } from './ui/audio.js';
@@ -9,7 +10,7 @@ import { createMapView } from './render/mapView.js';
 import * as models from './render/models.js';
 import { createGame } from './game/game.js';
 import { createInput } from './game/input.js';
-import { addEnvLight } from './game/envLight.js';
+import { addEnvLight, prefetchSky } from './game/envLight.js';
 import { installMarket } from './game/market.js';
 import { installModes } from './game/modeUi.js';
 import { withSamples } from './game/sfx.js';
@@ -43,6 +44,26 @@ function setRoomInUrl(code) {
   history.replaceState(null, '', url);
 }
 
+/**
+ * What can be done while people wait in the lobby: models, the chosen map and its sky. ready = {id, map, world}.
+ * It waits a moment, so that a host who clicks through the maps does not build all of them.
+ */
+let ready = null, stopWarm = null, mapTimer = 0, chosen = null;
+function getReady({ map: mapId, mode }) {
+  stopWarm?.();
+  stopWarm = models.warm(!!MODES[mode]?.solo);
+  if (mapId === chosen) return;
+  chosen = mapId;
+  clearTimeout(mapTimer);
+  mapTimer = setTimeout(() => {
+    if (chosen !== mapId || !Object.hasOwn(MAPS, mapId)) return;
+    prefetchSky(mapId);
+    const map = buildMap(mapId);
+    mapTimer = setTimeout(() => { ready = { id: mapId, map, world: createWorld(map) }; }, 50);
+  }, 1500);
+}
+function stopReady() { stopWarm?.(); stopWarm = null; clearTimeout(mapTimer); chosen = null; }
+
 function endGame() {
   pendingGame = null;
   if (!game) return;
@@ -53,6 +74,7 @@ function endGame() {
 
 function goHome() {
   endGame();
+  stopReady();
   lobby = null;
   ui.setHomeRoom(null);
   setRoomInUrl(null);
@@ -68,11 +90,12 @@ const net = createNet({
   lobby(msg) {
     lobby = msg;
     ui.lobby(msg, net.id);
-    if (msg.state === 'lobby') { endGame(); ui.screen('lobby'); }
+    if (msg.state === 'lobby') { endGame(); ui.screen('lobby'); getReady(msg.settings); }
   },
   game(msg) {
     if (game && gameMatch === msg.match) return; // reconnected to the running match
     endGame();
+    stopReady();
     ui.screen('loading');
     load(msg).catch((e) => {
       console.error(e);
@@ -110,10 +133,12 @@ async function load(msg) {
   try {
     await progress(0.05, 'Rozkládám mapu…');
     if (stale()) return;
-    const map = buildMap(msg.map);
+    const made = ready?.id === msg.map ? ready : null; // used once: a match may change its own map
+    ready = null;
+    const map = made?.map ?? buildMap(msg.map);
     await progress(0.2, 'Stavím svět…');
     if (stale()) return;
-    const world = createWorld(map), scene = new THREE.Scene();
+    const world = made?.world ?? createWorld(map), scene = new THREE.Scene();
     await progress(0.3, 'Sázím stromy a sypu sníh…');
     if (stale()) return;
     mapView = await createMapView(map, scene, { quality: ui.settings.quality });

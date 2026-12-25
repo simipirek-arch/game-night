@@ -572,7 +572,7 @@ class ViewModel {
     const spec = ARMS[id], set = VIEW_POSES[id], t = set.swings ? this.#timers.get('swing') : 0, time = this.#time, bones = this.animal.bones, saw = this.#saw, moving = 1 - pulse(t, 0.3);
     sampleSwing(VIEW_POSES, id, this.#combo, t, this.#swingTime, _place);
     const { p, q } = _place, equip = this.#timers.get('equip'), drop = equip > 0 ? (1 - Math.min(equip / 0.85, 1)) ** 2.2 : 0;
-    if (saw > 0.01) {
+    if (saw > 0.01 && set.active) { // it still fades out when another weapon is already in the paws
       p.lerp(set.active.p, saw); q.slerp(set.active.q, saw);
       p.x += (Math.sin(time * 6.1) * 0.016 + Math.sin(time * 187) * 0.0022) * saw; p.y += (Math.sin(time * 8.3) * 0.011 + Math.cos(time * 163) * 0.0022) * saw;
     }

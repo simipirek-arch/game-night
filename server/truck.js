@@ -104,6 +104,12 @@ export function enterTruck(g, p, seat) {
   const t = g.truck;
   if (t.flipped || !isHunter(p) || dist(p.pos, t.pos) > TRUCK.enterRange + 1.5) return;
   let i = Number.isInteger(seat) && seat >= 0 && seat < 4 ? seat : 0;
+  const sitting = g.players.get(t.seats[i]);
+  if (i === 0 && sitting?.bot && !p.bot) { // a person who wants to drive gets the wheel
+    const free = t.seats.indexOf(null);
+    if (free > 0) { t.seats[free] = sitting.id; sitting.seat = free; t.seats[0] = null; } else exitTruck(g, sitting);
+    t.owner = null;
+  }
   if (t.seats[i] !== null) i = t.seats.indexOf(null);
   if (i < 0) return;
   if (p.seat !== null) t.seats[p.seat] = null;
@@ -146,7 +152,7 @@ export function damageTruck(g, amt, by, impulse) {
   t.hp = Math.max(0, t.hp - amt);
   g.dirtyR = true;
   g.emit({ t: 'truckhit', v: rv(impulse), amt: Math.round(amt), by: by?.id ?? null });
-  if (t.owner === null) for (let i = 0; i < 3; i++) t.vel[i] += impulse[i];
+  if (t.owner === null || g.players.get(t.owner)?.bot) for (let i = 0; i < 3; i++) t.vel[i] += impulse[i];
   if (t.hp > 0) return;
   t.flipped = true;
   t.owner = null;

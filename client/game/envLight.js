@@ -8,6 +8,12 @@ const SKIES = { city: 'city_snow_dusk', jungle: 'jungle_day', mountains: 'city_s
 const INTENSITY = { city: 0.45, jungle: 0.35, mountains: 0.5, dogpark: 0.4, bay: 0.4 };
 const SEARCH_MS = 700; // materials of late models and new actors are picked up this often
 
+/** Brings the sky of a map into the browser's cache. */
+export function prefetchSky(mapId) {
+  const sky = HDRIS[SKIES[mapId]];
+  if (sky) fetch(`assets/${sky.file}`, { priority: 'low' }).catch(() => {});
+}
+
 /** Loads the sky of the map and lights the scene with it until mapView is disposed. Resolves when it is in place. */
 export async function addEnvLight(gl, scene, mapView, mapId) {
   const sky = HDRIS[SKIES[mapId]];

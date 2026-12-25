@@ -29,11 +29,11 @@ export function createInteract({ vehicle, carcasses, actors }) {
   }
 
   /** Free seat closest to the point in front of the player, or -1. */
-  function nearestSeat(p, yaw, seats) {
+  function nearestSeat(p, yaw, seats, R) {
     const x = p[0] - Math.sin(yaw), z = p[2] - Math.cos(yaw);
     let best = -1, d = TRUCK.enterRange;
     for (let i = 0; i < seats.length; i++) {
-      if (seats[i] != null) continue;
+      if (seats[i] != null && !(i === 0 && R.players.find((q) => q.id === seats[0])?.bot)) continue; // a bot gives up the wheel
       vehicle.seat(i, seat);
       const l = Math.hypot(seat[0] - x, seat[2] - z);
       if (l < d) { d = l; best = i; }
@@ -69,7 +69,7 @@ export function createInteract({ vehicle, carcasses, actors }) {
         }
       }
       if (hunter && truck && !truck.flipped && reach < 1.8) {
-        const i = nearestSeat(p, yaw, truck.seats);
+        const i = nearestSeat(p, yaw, truck.seats, R);
         if (i >= 0) return { prompt: me.carry != null ? 'F – naložit a nasednout' : `F – nasednout ${SEAT_LABELS[i]}`, press: { a: 'enter', seat: i }, hold: null };
       }
       if (me.carry != null) return { prompt: 'G – hodit úlovek', press: { a: 'drop' }, hold: null };

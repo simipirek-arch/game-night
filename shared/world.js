@@ -100,6 +100,18 @@ export function createWorld(map) {
     return best;
   }
 
+  /** The terrain or a ramp exactly under (x, z), not higher than yMax. Uses `near`. */
+  function slopeUnder(x, z, yMax) {
+    let best = heightAt(x, z);
+    for (let k = 0; k < near.length; k++) {
+      const c = near[k];
+      if (c.t !== 2 || x < c.x0 || x > c.x1 || z < c.z0 || z > c.z1 || c.y0 > yMax) continue;
+      const top = rampY(c, x, z);
+      if (top <= yMax && top > best) best = top;
+    }
+    return best;
+  }
+
   function groundAt(x, z, yMax = Infinity) {
     gather(x, z, 0);
     return support(x, z, 0, yMax + EPS);
@@ -115,7 +127,7 @@ export function createWorld(map) {
       let moved = false;
       for (let k = 0; k < near.length; k++) {
         const c = near[k];
-        if (c.y0 >= y1 || c.y1 <= y0) continue;
+        if (c.y0 >= y1 - EPS || c.y1 <= y0) continue; // a head that touches a ceiling is not inside it
         let ox, oz; // push vector direction
         let depth;
         if (c.t === 1) {
@@ -198,7 +210,7 @@ export function createWorld(map) {
           vel[0] = 0; vel[2] = 0;
         }
         px = ox; pz = oz;
-        floor = support(px, pz, foot, oy + GROUND_EPS);
+        floor = support(px, pz, foot, oy + EPS); // not a bit higher, or a slope would lift the head into the ceiling
       }
       pos[0] = px; pos[2] = pz;
 
@@ -207,8 +219,8 @@ export function createWorld(map) {
       if (vel[1] > 0) {
         const c = ceilingAt(px, pz, radius - 0.02, oy + height, y + height);
         if (c < Infinity) { y = Math.max(oy, c - height); vel[1] = 0; res.ceiling = true; }
-        // A rising actor is not caught by ledges, but it can never be under the terrain.
-        const t = heightAt(px, pz);
+        // A rising actor is not caught by ledges, but it can never be under the terrain or sink into a slope it runs up.
+        const t = slopeUnder(px, pz, oy + climb);
         if (y < t) y = t;
         grounded = false;
       } else if (y <= floor || (grounded && y - floor <= step)) {

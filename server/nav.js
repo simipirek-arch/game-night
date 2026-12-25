@@ -6,10 +6,14 @@ const MAX_OPEN = 1500;      // cells looked at per search; after that the way le
 const FREE = 1, WET = 2, SOLID = 3;
 const GREED = 1.25;         // weight of the distance to the goal: slightly longer ways for far fewer cells
 
-const grids = new WeakMap();
-export const navOf = (world) => { if (!grids.has(world)) grids.set(world, createNav(world)); return grids.get(world); };
+const FOOT = { radius: RADIUS, head: HEAD, step: STEP, slope: SLOPE };
+const WHEELS = { radius: 1.75, head: 2, step: 0.45, slope: 1.3 }; // the truck is wide and climbs less
+const grids = new WeakMap(), wide = new WeakMap();
+const cached = (map, world, body) => { if (!map.has(world)) map.set(world, createNav(world, body)); return map.get(world); };
+export const navOf = (world) => cached(grids, world, FOOT);
+export const truckNavOf = (world) => cached(wide, world, WHEELS);
 
-function createNav(world) {
+function createNav(world, body) {
   const { map } = world, { half } = map, n = Math.floor(half * 2 / CELL);
   const kind = new Uint8Array(n * n), ys = new Float32Array(n * n), natural = new Uint8Array(n * n);
   const edges = [new Uint8Array(n * n), new Uint8Array(n * n)]; // to the next cell in x and in z: 0 unknown, 1 open, 2 closed
@@ -21,9 +25,9 @@ function createNav(world) {
 
   function look(k) {
     if (kind[k]) return kind[k];
-    const x = at(k / n | 0), z = at(k % n), h = map.heightAt(x, z), y = world.groundAt(x, z, h + STEP + 0.05);
+    const x = at(k / n | 0), z = at(k % n), h = map.heightAt(x, z), y = world.groundAt(x, z, h + body.step + 0.05);
     ys[k] = y; natural[k] = y - h < 0.02 ? 1 : 0;
-    const solid = world.collideCircle(x, z, RADIUS, y + STEP + 0.02, y + HEAD)[2];
+    const solid = world.collideCircle(x, z, body.radius, y + STEP + 0.02, y + body.head)[2];
     return kind[k] = solid ? SOLID : map.waterLevel !== null && y < map.waterLevel - 0.5 ? WET : FREE;
   }
   /** Between a and the next cell in direction axis (0 = x, 1 = z). */
@@ -31,7 +35,7 @@ function createNav(world) {
     const e = edges[axis];
     if (e[a]) return e[a] === 1;
     const b = a + (axis ? 1 : n);
-    let ok = look(a) !== SOLID && look(b) !== SOLID && Math.abs(ys[a] - ys[b]) <= (natural[a] && natural[b] ? SLOPE : STEP);
+    let ok = look(a) !== SOLID && look(b) !== SOLID && Math.abs(ys[a] - ys[b]) <= (natural[a] && natural[b] ? body.slope : body.step);
     if (ok) {
       const p = [at(a / n | 0), Math.max(ys[a], ys[b]) + 0.8, at(a % n)], q = [at(b / n | 0), p[1], at(b % n)];
       ok = !world.blocked(p, q);
@@ -139,8 +143,8 @@ const REACHED = 1.3, REPLAN = 5000;
  * Sends an actor to (x, z). It has `way` (points still ahead) and `wayTo`. Straight when nothing is in between, else a search;
  * at most one search per tick for the whole match, the others keep their old way and ask again.
  */
-export function routeTo(g, a, x, z) {
-  const nav = navOf(g.world), [px, , pz] = a.pos;
+export function routeTo(g, a, x, z, nav = navOf(g.world)) {
+  const [px, , pz] = a.pos;
   if (nav.clear(px, pz, x, z)) { a.way = [[x, z]]; a.wayTo = null; return; }
   const t = a.wayTo, l = Math.hypot(px - x, pz - z);
   if (a.way?.length && t && g.now - t.at < REPLAN && Math.hypot(t.x - x, t.z - z) < Math.max(2.5, l * 0.2)) return;
@@ -162,8 +166,8 @@ export function unwedge(g, a) {
   if (spot) { a.pos[0] = spot[0]; a.pos[2] = spot[1]; a.pos[1] = g.map.heightAt(spot[0], spot[1]) + 0.1; a.vel.fill(0); }
 }
 /** Next point of the way, or null at its end. */
-export function nextPoint(a) {
-  while (a.way?.length && Math.hypot(a.way[0][0] - a.pos[0], a.way[0][1] - a.pos[2]) < REACHED) a.way.shift();
+export function nextPoint(a, reached = REACHED) {
+  while (a.way?.length && Math.hypot(a.way[0][0] - a.pos[0], a.way[0][1] - a.pos[2]) < reached) a.way.shift();
   return a.way?.length ? a.way[0] : null;
 }
 export const stopWay = (a) => { a.way = a.wayTo = null; };

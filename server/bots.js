@@ -8,6 +8,7 @@ import { centre, dist, dist2d, eyeOf, isAlive, isBurrowed, isFoe, isHunter, spec
 import { isRooted } from './effects.js';
 import { nextPoint, routeTo, stopWay, unwedge } from './nav.js';
 import { closestOnTruck, rayTruck } from './truck.js';
+import { actDriver, fetchTruck, thinkDriver } from './botDriver.js';
 
 const DEG = Math.PI / 180, TAU = Math.PI * 2;
 const SEE = 70, SEE_FOG = 42, FOV = -0.1;        // metres; cosine of the half angle of view
@@ -204,6 +205,7 @@ function thinkHunter(g, p, b) {
   p.w = Math.max(0, WEAPON_IDS.indexOf(b.gun));
 
   const near = b.visible ? dist(b.target.pos, p.pos) : Infinity, danger = b.visible && (!b.target.wild ? near < 25 : near < 9);
+  if (p.seat === 0) { thinkDriver(g, p, b); return; }
   if (p.seat !== null) { // rides along; gets out when the driver is gone
     if (g.truck.seats[0] === null || g.truck.flipped) g.message(p, { t: 'act', a: 'exit' });
     b.job = 'ride';
@@ -215,7 +217,7 @@ function thinkHunter(g, p, b) {
   release(g, p, b);
   if (danger) { b.job = 'fight'; return; }
   const { shop } = g.map, atShop = dist2d(p.pos, [shop.x, 0, shop.z]);
-  if (p.carry !== null) { b.job = 'sell'; routeTo(g, p, shop.x, shop.z); return; }
+  if (p.carry !== null) { if (!fetchTruck(g, p, b)) { b.job = 'sell'; routeTo(g, p, shop.x, shop.z); } return; }
   if (atShop < SHOP_BUY && lowAmmo(p) && p.money >= 60) g.message(p, { t: 'buy', kind: 'ammo' });
   if (g.truck.flipped && dist2d(g.truck.pos, p.pos) < 25 && !claimed(g, p, g.truck)) { errand(g, p, b, 'right', g.truck, g.truck.pos, 4, () => hold(g, p, b, 'right')); return; }
   const c = nearestBag(g, p);
@@ -223,7 +225,7 @@ function thinkHunter(g, p, b) {
   if (lowAmmo(p) && p.money >= 60) { b.job = 'ammo'; routeTo(g, p, shop.x, shop.z); return; }
   if (b.visible) { b.job = 'fight'; return; }
   if (b.target && b.seenPos) { b.job = 'search'; routeTo(g, p, b.seenPos[0], b.seenPos[2]); return; }
-  if (board(g, p)) return;
+  if (board(g, p) || fetchTruck(g, p, b)) return;
   explore(g, p, b);
 }
 const claimed = (g, p, what) => { for (const q of g.players.values()) if (q !== p && q.brain?.busy === what && isAlive(q)) return true; return false; };
@@ -246,7 +248,7 @@ function nearestBag(g, p) {
 /** Gets into the truck when a friend drives it up. */
 function board(g, p) {
   const t = g.truck, driver = g.players.get(t.seats[0]), free = [1, 2, 3].find((i) => t.seats[i] === null);
-  if (!driver || isFoe(g, p, driver) || driver.bot || t.flipped || free === undefined || dist2d(t.pos, p.pos) > 22 || Math.hypot(t.vel[0], t.vel[2]) > 3) return false;
+  if (!driver || isFoe(g, p, driver) || t.flipped || free === undefined || dist2d(t.pos, p.pos) > 22 || Math.hypot(t.vel[0], t.vel[2]) > 3) return false;
   if (dist(t.pos, p.pos) < TRUCK.enterRange) g.message(p, { t: 'act', a: 'enter', seat: free }); else { p.brain.job = 'board'; routeTo(g, p, t.pos[0], t.pos[2]); }
   return true;
 }
@@ -275,6 +277,7 @@ function explore(g, p, b) {
 }
 
 function actHunter(g, p, b) {
+  if (p.seat === 0) { actDriver(g, p, b); return; }
   const t = b.visible && isAlive(b.target ?? p) ? b.target : null, w = WEAPONS[b.gun];
   let face = null;
   if (t && w) face = aimAt(g, p, b, t, w);
