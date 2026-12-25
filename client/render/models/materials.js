@@ -1,6 +1,7 @@
 // Shared materials. Every model uses vertex colours plus a `surf` attribute (what the surface is made of), so a few
 // materials cover the whole game. Wood grain, brushed metal, cloth, fur and rust are drawn by the shader from noise.
 import * as THREE from 'three';
+import { decalTexture, surfaceTexture } from './weapons/skins.js';
 
 /** Colour components above this value mark a glowing (unlit) face, see `glow()` in rig.js. */
 export const GLOW_OFFSET = 2;
@@ -16,22 +17,36 @@ export const M = {
   wood: [2, 0.5, 0], fur: [3, 0.92, 0], cloth: [4, 0.95, 0], leather: [5, 0.58, 0], paint: [6, 0.3, 0.15], rubber: [7, 0.9, 0], skin: [8, 0.55, 0], feather: [9, 0.72, 0],
 };
 
+/** Weapons: surfaces from a texture (weapons/skins.js). Kinds 10-17, 20 sticker, 21 print, 22 coated glass; the grain runs along Z, with UPRIGHT along Y. */
+export const G = {
+  steel: [10, 0.36, 1], satin: [10, 0.44, 0.95], chrome: [10, 0.17, 1], brass: [10, 0.3, 1], cast: [11, 0.5, 0.9], blued: [11, 0.38, 0.92], black: [11, 0.5, 0.8],
+  polymer: [12, 0.62, 0], gloss: [12, 0.24, 0], wood: [13, 0.4, 0], hide: [14, 0.62, 0], check: [15, 0.55, 0], cloth: [16, 0.9, 0], paint: [17, 0.4, 0.1], rubber: [12, 0.86, 0], glass: [22, 0.04, 0],
+};
+export const UPRIGHT = 32, HOT = 64;
+/** Glow of the barrel of the gun in the hands, 0..1 (surfaces with HOT). */
+export const viewHeat = { value: 0 };
+
 const VERTEX_HEAD = `
 attribute vec4 surf;
 varying vec4 vSurf;
 varying vec3 vBind;
+varying vec3 vBindN;
 #ifdef FUR_SHELL
 attribute vec2 shell;
 varying vec2 vShell;
 #endif
 void main() {
   vSurf = vec4(surf.x, surf.yzw / 255.0);
-  vBind = position;
+  vBind = position; vBindN = normal;
 `;
 
 const FRAGMENT_HEAD = `
 varying vec4 vSurf;
 varying vec3 vBind;
+varying vec3 vBindN;
+uniform sampler2DArray tSurface;
+uniform sampler2D tDecal;
+uniform float uHeat;
 #ifdef FUR_SHELL
 varying vec2 vShell;
 #endif
@@ -54,6 +69,7 @@ const SURFACE = `
 #endif
   float sKind = floor(vSurf.x + 0.5), sRough = vSurf.y < 0.004 ? 0.75 : vSurf.y, sMetal = vSurf.z, sHeight = 0.0, sFuzz = 0.0;
   vec3 sp = vBind;
+  vec2 sGrad = vec2(0.0);
   float px = max(length(dFdx(sp)), length(dFdy(sp)));
 #define FADE(freq) (1.0 - smoothstep(0.22, 0.75, px * (freq)))
   float broad = vnoise(sp * 9.0);
@@ -99,6 +115,58 @@ const SURFACE = `
     diffuseColor.rgb *= 0.95 - edge * 0.24 * f + (hash31(vec3(floor(q), 1.0)) - 0.5) * 0.08 * f + (barb - 0.5) * 0.22 * FADE(260.0) + (broad - 0.5) * 0.1;
     sHeight = (1.0 - smoothstep(0.1, 0.5, abs(c.x))) * c.y * (1.0 - c.y) * 0.011 * f + barb * 0.0005 * FADE(260.0); sFuzz = 0.7;
   }
+#ifndef FUR_SHELL
+  if (sKind >= 20.0 && sKind < 23.0) {
+    if (sKind > 21.5) { // coated glass: dark, with a sheen that changes with the angle
+      float facing = clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0);
+      totalEmissiveRadiance += mix(vec3(0.34, 0.09, 0.42), vec3(0.02, 0.16, 0.20), smoothstep(0.35, 0.98, facing)) * (0.35 + 0.65 * smoothstep(-0.6, 0.8, vNormal.y - 0.15)) * 0.55;
+      sRough = 0.04;
+    } else {
+      vec4 ink = texture2D(tDecal, vSurf.yz);
+      if (ink.a < 0.45) discard;
+      sRough = vSurf.w; sMetal = 0.0;
+      if (sKind < 20.5) { float rub = vnoise(sp * 260.0) * 0.5 + vnoise(sp * 60.0) * 0.5; diffuseColor.rgb = ink.rgb * (0.78 + 0.3 * rub) * min(vec3(1.0), tint); }
+    }
+  } else if (sKind >= 10.0) {
+    float code = sKind; bool hot = code >= 64.0; if (hot) code -= 64.0;
+    bool upright = code >= 32.0; if (upright) code -= 32.0;
+    vec3 q = upright ? sp.xzy : sp, an = abs(upright ? vBindN.xzy : vBindN), dqx = dFdx(q), dqy = dFdy(q);
+    float layer = code - 10.0, tile = 9.0;
+    if (code == 11.0) tile = 8.0; else if (code == 12.0) tile = 24.0; else if (code == 13.0) tile = 5.0; else if (code == 14.0) tile = 15.0; else if (code == 15.0) tile = 26.0; else if (code == 16.0) tile = 20.0;
+    if (code == 17.0) layer = 1.0;
+    vec2 uv, ux, uy; // projection from the side that the surface faces
+    if (an.x >= an.y && an.x >= an.z) { uv = q.zy; ux = dqx.zy; uy = dqy.zy; } else if (an.y >= an.z) { uv = q.zx + 0.37; ux = dqx.zx; uy = dqy.zx; } else { uv = q.xy + 0.71; ux = dqx.xy; uy = dqy.xy; }
+    vec4 d = textureGrad(tSurface, vec3(uv * tile, layer), ux * tile, uy * tile);
+    float stain = textureGrad(tSurface, vec3(uv * 6.1 + 0.2, 7.0), ux * 6.1, uy * 6.1).r, tone = d.r - 0.5, edge = vSurf.w;
+    vec2 slope = d.ba - vec2(0.502); float relief = 0.0;
+    vec3 base = diffuseColor.rgb;
+    if (code == 10.0) { // bare, brushed metal: dull in the hollows, polished on the edges
+      base *= 0.98 + tone * 0.34 + (stain - 0.5) * 0.22; sRough += (d.g - 0.5) * 0.36 + (stain - 0.5) * 0.3; relief = 0.8;
+      float bare = edge * smoothstep(0.35, 0.6, stain); base = mix(base, base * 1.35 + 0.06, bare * 0.6); sRough -= bare * 0.1;
+    } else if (code == 11.0) { // blued steel worn to the bright metal on edges and scratches
+      base *= 1.0 + tone * 0.35 + (stain - 0.5) * 0.4; sRough += (d.g - 0.5) * 0.34; relief = 0.7;
+      float bare = max(edge * smoothstep(0.42, 0.62, stain + tone * 0.25), smoothstep(0.32, 0.5, tone) * 0.4);
+      base = mix(base, vec3(0.46, 0.47, 0.48), bare * 0.72); sMetal = mix(sMetal, 1.0, bare); sRough = mix(sRough, 0.33, bare * 0.7);
+    } else if (code == 12.0) { // moulded polymer and rubber
+      base *= 1.0 + tone * 0.22 + (stain - 0.5) * 0.24; sRough += (d.g - 0.5) * 0.18 + (stain - 0.5) * 0.2; relief = 1.5 * smoothstep(0.3, 0.6, vSurf.y);
+      base += edge * smoothstep(0.42, 0.7, stain) * (0.012 + base * 0.3);
+    } else if (code == 13.0) { // oiled wood
+      base = mix(base * vec3(0.44, 0.36, 0.30), base * vec3(1.28, 1.2, 1.1), clamp(d.r * 1.25 - 0.1, 0.0, 1.0)) * (0.86 + stain * 0.28); sRough += (d.g - 0.5) * 0.3 + (stain - 0.5) * 0.18; relief = 1.1;
+      base = mix(base, base * 1.35 + vec3(0.05, 0.035, 0.02), edge * smoothstep(0.4, 0.66, stain) * 0.75);
+    } else if (code == 14.0) { base *= 0.82 + d.r * 0.42 + (stain - 0.5) * 0.4; base += edge * stain * 0.05; sRough += (d.g - 0.5) * 0.3; relief = 2.0; sFuzz = 0.12; }
+    else if (code == 15.0) { base *= 0.55 + d.r * 0.9; sRough += (d.g - 0.5) * 0.3 - smoothstep(0.7, 0.95, d.r) * 0.12; relief = 2.6; }
+    else if (code == 16.0) { base *= 0.8 + d.r * 0.42 + (stain - 0.5) * 0.3; relief = 1.6; sFuzz = 0.35; }
+    else { // paint on metal, chipped on the edges
+      base *= 1.0 + tone * 0.16 + (stain - 0.5) * 0.3; sRough += (d.g - 0.5) * 0.24 + (stain - 0.5) * 0.2; relief = 0.5;
+      float chip = max(smoothstep(0.52, 0.58, stain * 0.8 + edge * 0.27 + tone * 0.12 - 0.13), smoothstep(0.36, 0.48, tone) * 0.55);
+      base = mix(base, vec3(0.40, 0.40, 0.41), chip * 0.85); sMetal = mix(sMetal, 0.95, chip); sRough = mix(sRough, 0.4, chip);
+    }
+    diffuseColor.rgb = base;
+    float near_ = 1.0 - smoothstep(0.3, 1.2, px * tile * 60.0);
+    sGrad = vec2(dot(slope, ux), dot(slope, uy)) * relief * near_;
+    if (hot) { float heat = uHeat * smoothstep(0.25, 0.65, uHeat + (stain - 0.5) * 0.3); totalEmissiveRadiance += vec3(2.4, 0.42, 0.05) * heat * heat; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.07, 0.05), heat * 0.6); }
+  }
+#endif
 #ifdef FUR_SHELL
   float strand = smoothstep(0.12, 0.88, vnoise(sp * 215.0) * 0.72 + vnoise(sp * 71.0) * 0.28);
   if (vShell.y < 0.002 || strand < vShell.x * 0.92 + 0.12) discard;
@@ -111,10 +179,10 @@ const SURFACE = `
 `;
 
 const BUMP = `
-if (sHeight != 0.0) {
+if (sHeight != 0.0 || sGrad != vec2(0.0)) {
   vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
   float det = dot(sx, r1);
-  normal = normalize(abs(det) * normal - sign(det) * (dFdx(sHeight) * r1 + dFdy(sHeight) * r2));
+  normal = normalize(abs(det) * normal - sign(det) * ((dFdx(sHeight) + sGrad.x) * r1 + (dFdy(sHeight) + sGrad.y) * r2));
 }
 `;
 
@@ -156,6 +224,7 @@ transformed += normalize(normal + vec3(0.0, -0.35, 0.75) * shell.x * shell.x) * 
 function patch(material, { view = false, shell = false } = {}) {
   if (shell) material.defines = { ...material.defines, FUR_SHELL: '' };
   material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, { tSurface: { value: surfaceTexture() }, tDecal: { value: decalTexture() }, uHeat: view ? viewHeat : { value: 0 } });
     shader.vertexShader = shader.vertexShader.replace('void main() {', VERTEX_HEAD);
     if (shell) shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', SHELL_VERTEX);
     if (view) shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', VIEW_PROJECT);
