@@ -103,6 +103,18 @@ uniform float uFogFalloff;
 uniform float uFogHeightStr;
 uniform float uFogSunStr;
 uniform float uFogEvent;
+uniform sampler2D uLit;
+uniform float uLitHalf;
+`;
+
+const FRAG_LIT = `
+#ifdef STANDARD
+{
+  vec4 lit = texture2D( uLit, vHfWorldPos.xz / ( 2.0 * uLitHalf ) + 0.5 );
+  float litD = ( vHfWorldPos.y - ( lit.a * 63.75 - 8.0 ) ) / 3.4;
+  gl_FragColor.rgb += diffuseColor.rgb * lit.rgb * lit.rgb * 1.5 * smoothstep( 1.9, 0.35, abs( litD ) );
+}
+#endif
 `;
 
 const FRAG_APPLY = `
@@ -137,7 +149,7 @@ export function patchHeightFog(material, fogUniforms, tag = 'hf') {
       .replace('#include <fog_vertex>', `#include <fog_vertex>\n${VERT_BODY}`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${FRAG_PARS}`)
-      .replace('#include <tonemapping_fragment>', `${FRAG_APPLY}\n#include <tonemapping_fragment>`)
+      .replace('#include <tonemapping_fragment>', `${FRAG_LIT}${FRAG_APPLY}\n#include <tonemapping_fragment>`)
       .replace('#include <fog_fragment>', '');
   };
   material.customProgramCacheKey = () => cacheKey;

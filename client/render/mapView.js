@@ -15,6 +15,7 @@ import { lookOf } from './map/looks.js';
 import { photoGround, photoWalls } from './map/photos.js';
 import { createAir, createBackdrop, createBirds, createLampHalos, createSky, createSmoke, createSun, generateSkyEnv } from './map/sky.js';
 import { createHeightFog, patchHeightFog } from './map/fog.js';
+import { createLightmap } from './map/lightmap.js';
 
 const NO_SHADOW = new Set(['sign', 'glow', 'poster', 'ice']);
 
@@ -44,6 +45,8 @@ export async function createMapView(map, scene, { quality = 'high', renderer = n
 
   // Atmospheric height fog with Mie sun scattering + dense 'fog' weather event
   const heightFog = own(createHeightFog(map, scene));
+  Object.assign(heightFog.uniforms, own(createLightmap(map)).uniforms); // every material of the map gets both
+  await breathe();
 
   // Procedural sky + PMREM environment map set as scene.environment
   const sky = own(createSky(env, heightFog.uniforms));

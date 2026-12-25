@@ -617,7 +617,7 @@ const REGISTRIES = [CAR_PROPS, PROPS, MAP_PROPS, LANDMARK_PROPS, SHOP_PROPS];
 const builderOf = (type) => { for (const set of REGISTRIES) if (set[type]) return set[type]; return null; };
 
 /** (x, z) => does something hang over this place, at most 9 m above the ground? In whole metres. */
-function roofRaster(map) {
+export function roofRaster(map) {
   const n = map.half * 2, bits = new Uint8Array(n * n), at = (v) => Math.max(0, Math.min(n - 1, Math.floor(v + map.half)));
   for (const c of map.colliders) {
     if (!c.min || c.max[0] - c.min[0] < 1.5 || c.max[2] - c.min[2] < 1.5) continue;
