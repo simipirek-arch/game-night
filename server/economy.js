@@ -1,8 +1,9 @@
 // The shop: weapons, ammo and upgrades.
-import { WEAPONS, WEAPON_IDS, UPGRADES, AMMO_PRICE, HUNTER, LOADOUT, canSell, refundOf, slotFor } from '../shared/defs.js';
+import { ANIMAL_LOADOUT, ANIMAL_WEAPONS, WEAPONS, WEAPON_IDS, UPGRADES, AMMO_PRICE, HUNTER, LOADOUT, armSlotFor, canBuyArm, canSell, priceOf, refundOf, slotFor } from '../shared/defs.js';
 import { has } from './protocol.js';
 import { dist2d, isAlive, isHunter } from './actors.js';
 import { refreshMaxHp } from './truck.js';
+import { armOf, endArms, resetArms } from './arms.js';
 
 export const SHOP_RANGE = 14;
 export const STARTER_GUNS = ['pistol'];
@@ -14,6 +15,7 @@ export function resetEconomy(p, money) {
   p.guns = p.slots.filter(Boolean);
   p.up = { dmg: 0, acc: 0, reload: 0, vest: 0 };
   refillAmmo(p);
+  resetArms(p);
 }
 /** Shots left per weapon, magazine and reserve together. The magazine itself is tracked by the client. */
 export function refillAmmo(p) {
@@ -40,21 +42,22 @@ function setSlot(p, slot, id) {
  * without it the gun in hand goes, else the cheapest one. Half the price of the replaced weapon is taken off.
  */
 export function buy(g, p, kind, item, slot) {
+  if (kind === 'arm') return buyArm(g, p, item, slot);
   if (!canBuy(g, p)) return 'Nakupovat můžeš jen u obchodu.';
   let price, apply, replaced;
   if (kind === 'ammo') {
-    price = AMMO_PRICE;
+    price = priceOf(AMMO_PRICE, g.match.event);
     apply = () => refillAmmo(p);
   } else if (kind === 'weapon' && has(WEAPONS, item)) {
     if (p.guns.includes(item)) return 'Tuhle zbraň už máš.';
     const inHand = p.slots.indexOf(WEAPON_IDS[p.w]), to = slotFor(p.slots, item, Number.isInteger(slot) ? slot : inHand);
     replaced = p.slots[to] ?? undefined;
-    price = WEAPONS[item].price - (replaced ? refundOf(replaced) : 0);
+    price = priceOf(WEAPONS[item].price, g.match.event) - (replaced ? refundOf(replaced) : 0);
     apply = () => setSlot(p, to, item);
   } else if (kind === 'upgrade' && has(UPGRADES, item)) {
     const u = UPGRADES[item], levels = u.who === 'truck' ? g.truck.up : p.up;
     if (levels[item] >= u.prices.length) return 'Lepší už to nebude.';
-    price = u.prices[levels[item]];
+    price = priceOf(u.prices[levels[item]], g.match.event);
     apply = () => {
       levels[item]++;
       if (item === 'armor') refreshMaxHp(g.truck);
@@ -79,5 +82,40 @@ export function sell(g, p, slot) {
   setSlot(p, slot, null);
   g.dirtyR = true;
   g.emit({ t: 'bought', id: p.id, kind: 'sell', item });
+  return null;
+}
+
+// --- the animals' black market ---
+
+const armRefund = (id) => Math.round(ANIMAL_WEAPONS[id].price * LOADOUT.refund);
+const canTrade = (g, p) => !isHunter(p) && p.online && canBuyArm(p, g.match.phase, g.map.spawns.animals, (g.now - p.spawnedAt) / 1000);
+
+function setArms(g, p, arms) {
+  if (p.fork && !arms.includes('pitchfork')) endArms(g, p);
+  p.arms = arms;
+  if (!arms.includes(armOf(p))) p.w = 0;
+  g.dirtyR = true;
+}
+/** `buy {kind:'arm'}`. slot = index in P.arms to replace when both are taken; without it the weapon in hand goes, else the cheapest. */
+function buyArm(g, p, id, slot) {
+  if (!canTrade(g, p)) return 'Černý trh má otevřeno jen v přípravě, po smrti a u doupěte.';
+  if (!has(ANIMAL_WEAPONS, id) || id === 'natural') return 'To se tu neprodává.';
+  if (p.arms.includes(id)) return 'Tuhle zbraň už máš.';
+  const inHand = p.arms.indexOf(armOf(p)), to = armSlotFor(p.arms, Number.isInteger(slot) ? slot : inHand >= 0 ? inHand : null);
+  const replaced = p.arms[to], price = priceOf(ANIMAL_WEAPONS[id].price, g.match.event) - (replaced ? armRefund(replaced) : 0);
+  if (p.money < price) return 'Nemáš dost peněz.';
+  p.money -= price;
+  setArms(g, p, replaced ? p.arms.with(to, id) : [...p.arms, id]);
+  g.emit({ t: 'bought', id: p.id, kind: 'arm', item: id, replaced });
+  return null;
+}
+/** `sell {arm:true, slot}`: half the price back. The teeth cannot be sold. */
+export function sellArm(g, p, slot) {
+  if (!canTrade(g, p)) return 'Černý trh má otevřeno jen v přípravě, po smrti a u doupěte.';
+  if (!Number.isInteger(slot) || slot < 0 || slot >= ANIMAL_LOADOUT.carried || !p.arms[slot]) return 'V tomhle slotu nic nemáš.';
+  const item = p.arms[slot];
+  p.money += armRefund(item);
+  setArms(g, p, p.arms.filter((_, i) => i !== slot));
+  g.emit({ t: 'bought', id: p.id, kind: 'sellarm', item });
   return null;
 }

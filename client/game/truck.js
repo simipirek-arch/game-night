@@ -3,7 +3,8 @@ import { F, TRUCK as T, UPGRADES } from '../../shared/defs.js';
 import { approach, clamp, damp, lerp, rotateByPose, unrotateByPose } from './math.js';
 
 const HALF_TRACK = T.width * 0.42, HALF_BASE = T.wheelBase / 2;
-const CLIMB = 0.5;                       // obstacles lower than this are driven over
+const CLIMB = 0.62;                      // obstacles lower than this are driven over
+const DRIFT_GRIP = 0.85, DRIFT_FADE = 1.6; // sideways grip while drifting; how fast it comes back after the handbrake
 const BODY_Z = [-1.65, 0, 1.65], BODY_R = 1.0;
 const BUMP_MIN = 3;                      // softer landings are not reported
 // Solid parts in local space: [z0, z1, top]. Front is -Z.
@@ -11,12 +12,12 @@ const PARTS = [[-T.length / 2, -1.35, 1.1], [-1.35, 0.35, T.height], [0.35, T.le
 const HALF_W = T.width / 2;
 
 export function createTruckState() {
-  return { p: [0, 0, 0], v: [0, 0, 0], yaw: 0, pitch: 0, roll: 0, steer: 0, spin: 0, ground: true, bump: 0, speed: 0 };
+  return { p: [0, 0, 0], v: [0, 0, 0], yaw: 0, pitch: 0, roll: 0, steer: 0, spin: 0, ground: true, bump: 0, speed: 0, drift: 0, slip: 0 };
 }
 
 export function setTruckPose(s, pose, v) {
   for (let i = 0; i < 3; i++) { s.p[i] = pose.p[i]; s.v[i] = v ? v[i] : 0; }
-  s.yaw = pose.yaw; s.pitch = pose.pitch; s.roll = pose.roll; s.steer = pose.steer || 0; s.spin = 0; s.ground = true; s.bump = 0;
+  s.yaw = pose.yaw; s.pitch = pose.pitch; s.roll = pose.roll; s.steer = pose.steer || 0; s.spin = 0; s.ground = true; s.bump = 0; s.drift = s.slip = 0;
 }
 
 /**
@@ -40,12 +41,18 @@ export function stepTruck(s, input, dt, world, mods, emit) {
     else if (throttle < 0) vf = vf > 0.5 ? vf - T.brake * dt : Math.min(vf, Math.max(-back, vf - T.accel * 0.8 * dt));
     else vf = approach(vf, 0, 3 * dt);
     if (vf > top) vf = approach(vf, top, 12 * dt);
-    if (handbrake) vf = approach(vf, 0, (mods.flipped ? 14 : 7) * dt);
-    vs *= Math.exp(-(handbrake && Math.abs(vf) > 4 ? 1.1 : T.grip) * dt);
+    // The handbrake breaks the rear loose; the grip comes back slowly and the slide turns into speed again.
+    const sliding = input && !mods.flipped && handbrake && Math.abs(vf) > 5;
+    s.drift = sliding ? Math.min(1, s.drift + dt * 7) : Math.max(0, s.drift - dt * DRIFT_FADE * (Math.abs(vs) < 1.5 ? 2.5 : 1));
+    if (handbrake) vf = approach(vf, 0, (mods.flipped ? 14 : sliding && throttle > 0 ? 2.5 : 7) * dt);
+    const side = Math.abs(vs);
+    vs *= Math.exp(-lerp(T.grip, DRIFT_GRIP, s.drift) * dt);
+    if (throttle > 0 && s.drift > 0 && vf > 0) vf = Math.min(top, vf + (side - Math.abs(vs)) * 0.7);
     // Turning needs motion; high speed makes the steering heavier, the handbrake makes it sharper.
-    const grip = clamp(vf / 5, -1, 1) * (1 - 0.5 * Math.min(1, Math.abs(vf) / T.maxSpeed)) * (handbrake ? 1.35 : 1);
-    s.spin += (s.steer * T.steer * grip - s.spin) * damp(handbrake ? 5 : 9, dt);
+    const grip = clamp(vf / 5, -1, 1) * (1 - 0.5 * Math.min(1, Math.abs(vf) / T.maxSpeed)) * (1 + 0.5 * s.drift);
+    s.spin += (s.steer * T.steer * grip - s.spin) * damp(9 - 4.5 * s.drift, dt);
   } else s.spin *= Math.exp(-0.6 * dt);
+  s.slip = vs;
   v[0] = fx * vf - fz * vs; v[2] = fz * vf + fx * vs;
   s.yaw += s.spin * dt;
 
@@ -87,11 +94,11 @@ export function stepTruck(s, input, dt, world, mods, emit) {
 }
 
 function collide(s, world, emit) {
-  const v = s.v, y0 = s.p[1] + CLIMB, y1 = s.p[1] + T.height;
+  const v = s.v, y1 = s.p[1] + T.height, tilt = Math.sin(clamp(s.pitch, -0.6, 0.6));
   for (let i = 0; i < 3; i++) {
     const fx = -Math.sin(s.yaw), fz = -Math.cos(s.yaw);
     const ox = -fx * BODY_Z[i], oz = -fz * BODY_Z[i];
-    const [dx, dz, hit] = world.collideCircle(s.p[0] + ox, s.p[2] + oz, BODY_R, y0, y1);
+    const [dx, dz, hit] = world.collideCircle(s.p[0] + ox, s.p[2] + oz, BODY_R, s.p[1] + CLIMB - tilt * BODY_Z[i], y1); // on a slope the nose is higher than the tail
     const d = Math.hypot(dx, dz);
     if (!hit || d < 1e-5) continue;
     s.p[0] += dx; s.p[2] += dz;
@@ -100,8 +107,15 @@ function collide(s, world, emit) {
     s.yaw += clamp((oz * nx - ox * nz) * d * 0.35, -0.05, 0.05);
     const into = v[0] * nx + v[2] * nz;
     if (into >= 0) continue;
-    v[0] -= nx * into * 1.3; v[2] -= nz * into * 1.3;
-    const keep = 1 - Math.min(0.35, -into * 0.03);
+    // A corner or a pole beside the middle is scraped past instead of stopping the truck dead.
+    const side = -(nx * -fz + nz * fx) * Math.sign(-BODY_Z[i] || 1), glance = Math.min(1, Math.abs(side) * 1.6);
+    const bounce = 1.3 - 0.25 * glance;
+    v[0] -= nx * into * bounce; v[2] -= nz * into * bounce;
+    let tx = -nz, tz = nx;
+    if (v[0] * tx + v[2] * tz < 0) { tx = -tx; tz = -tz; }
+    const past = -into * 0.5 * glance;
+    v[0] += tx * past; v[2] += tz * past;
+    const keep = 1 - Math.min(0.35, -into * 0.03) * (1 - 0.7 * glance);
     v[0] *= keep; v[2] *= keep;
     if (into < -4) { s.spin *= 0.5; emit('crash', -into); }
   }

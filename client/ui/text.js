@@ -1,5 +1,5 @@
 // Czech texts and small formatting helpers shared by the screens.
-import { ANIMALS, WEAPONS } from '../../shared/defs.js';
+import { ANIMALS, weaponDef } from '../../shared/defs.js';
 
 export const TEAM_NAMES = { A: 'Oranžoví', B: 'Modří' };
 
@@ -69,7 +69,7 @@ const KILL_CAUSES = { kick: 'kopanec', runover: 'kola od auta', poop: 'bombička
 /** Readable name of whatever caused a kill (weapon id, species id or special cause). */
 export function causeName(id) {
   if (!id) return '';
-  if (WEAPONS[id]) return WEAPONS[id].name;
+  if (weaponDef(id)) return weaponDef(id).name;
   if (ANIMALS[id]) return ANIMALS[id].atk.name;
   return KILL_CAUSES[id] ?? id;
 }

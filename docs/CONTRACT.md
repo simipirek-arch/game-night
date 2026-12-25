@@ -49,12 +49,12 @@ Uses a spatial hash grid. Hot path: no allocation where avoidable. Fast objects 
 `rayActor(o, d, pos, spec, crouch) -> {dist, part:'head'|'body'}|null`: exported; ray vs an actor's capsule; the head is the top 0.3 m for a hunter and a front sphere for animals (needs yaw: `pos=[x,y,z,yaw]`).
 
 ## Network: one WebSocket at `/ws`, JSON messages `{t: type, ...}`, snapshots binary. perMessageDeflate off.
-Outbound traffic is the scarce resource of the free host (5 GB a month): about 2.5 KB/s per client in busy play. `node test/load.js` prints bytes per message type.
+Outbound traffic is the scarce resource of the free host (5 GB a month): about 3.5 KB/s per client in busy play. `node test/load.js` prints bytes per message type.
 Clients never parse messages themselves: `createDecoder()` in `shared/snapshot.js` (used by `net.js`, the bots and the tests) turns every message into the objects below.
 ### Client -> server
 - `hello {name, room|null, token|null}`: room null creates one. Token (kept in sessionStorage) rejoins the same player after a drop (server keeps the slot 60 s; the host stays the host for 10 s, then the role passes on; it passes at once when the host leaves with close code 1000).
 - `team {team:'A'|'B'}`, `settings {map?, mode?, roundTime?, roundsPerHalf?, animalLives?}` (host only), `start` (host only), `end` (host only, back to the lobby)
-- `s {p:[x,y,z], v:[x,y,z], y:yaw, x:pitch, f:flags, w:weaponIndex}` at 20 Hz
+- `s {p:[x,y,z], v:[x,y,z], y:yaw, x:pitch, f:flags, w:weaponIndex}` at 30 Hz (NET_HZ); animals send the index in ANIMAL_WEAPON_IDS
 - `shoot {w:weaponId, o, d:[dirs...], hits:[{id, part, n}]}` n = pellets on that target; `hits` may have `id:'truck'`. Projectile weapons: `{w,o,d:[dir]}`
 - `detonate` explodes the sender's c4 charges (RMB with c4 in hand). Mines trigger on animals and wildlife only; sticky ones stay until used or the round ends, max 3 per kind per player
 - `reload {w}` informs the others and refills on the server after the reload time (server keeps ammo loosely; the client is the source of ammo in the magazine)
@@ -62,14 +62,14 @@ Clients never parse messages themselves: `createDecoder()` in `shared/snapshot.j
 - `act {a, id?, seat?}`: a = `pickup`(carcass id) `drop` `throw`(with d) `enter`(seat index) `exit` `steal`(carcass from the bed)
 - `hold {k:'revive'|'right'|'unstick', id?, on:true|false}`: key held; the server tracks progress. `unstick` (hunter at the wheel or within 5 m, live phase, truck upright and moved less than 1.5 m for 3 s) takes TRUCK.rightTime and moves the truck with crew and cargo to the nearest road; `righted` follows
 - `buy {kind:'weapon'|'upgrade'|'ammo', id, slot?}`: slot 0-5 = what to replace when all slots of that kind are full (see Loadout); `sell {slot}`; `species {s}` next/current species; `quack`; `chat {m}`; `ping {c:clientTime}`
-- `tr {p, y:yaw, x:pitch, r:roll, v:[x,y,z], st:steer, b:bump}` 20 Hz from the truck owner; b = vertical speed change if there was a hard landing, else 0
+- `tr {p, y:yaw, x:pitch, r:roll, v:[x,y,z], st:steer, b:bump}` 30 Hz from the truck owner; b = vertical speed change if there was a hard landing, else 0
 ### Server -> client
 - `welcome {id, token, room, now}`; `err {m}` (Czech text, fatal ones have `fatal:true`); `pong {c, now}`
 - `lobby {room, host, settings, state:'lobby'|'game', players:[{id,name,team,online}]}` on change
 - `game {match, map, mode, settings}` start; client builds the world. `match` differs for every match of a room: a client that comes back to another one than it left builds its game anew
 - `R {phase:'prep'|'live'|'roundEnd'|'halftime'|'matchEnd', half:1|2, round, endsAt(server ms), hunters:'A'|'B', score:{A,B}, reason?, winner?, players:[P], truck:{hp,maxHp,flipped,seats:[id|null x4],owner,up:{engine,armor,rails}}}` on change, at most 10 Hz. Sent whole to a new client, after a rejoin and when the phase, the round or the list of players changes; else as `r {changed fields, truck?:{changed}, players?:[{id, changed}]}`, which the decoder merges, so the game only ever sees a whole `R`
   `P = {id,name,team,role:'hunter'|'animal',species,st:'alive'|'down'|'dead'|'spectate',lives,money,guns:[ids],slots:[id|null x6],up:{dmg,acc,reload,vest},hp,maxHp,kills,deaths,pts,sold,carry:carcassId|null,seat:index|null,downUntil,respawnAt,ping}`
-- `S {ts, a:[[id,x,y,z,yaw,pitch,flags,w,hp]...], wild, gone:[id...], tr:[x,y,z,yaw,pitch,roll,steer,speed], c:[[id,x,y,z,ry]...], shots:[shot...]}` 20 Hz, binary (layout at the top of `shared/snapshot.js`). `a` contains players in play (numeric ids 1..8) and wildlife (ids >= 100; w = species index). `c` = carcasses that moved since the last snapshot; positions are world positions, also for bed carcasses only when loose; carried and bed carcasses are drawn by the client from `C`.
+- `S {ts, a:[[id,x,y,z,yaw,pitch,flags,w,hp]...], wild, gone:[id...], tr:[x,y,z,yaw,pitch,roll,steer,speed], c:[[id,x,y,z,ry]...], shots:[shot...]}` 30 Hz, binary (layout at the top of `shared/snapshot.js`). `a` contains players in play (numeric ids 1..8) and wildlife (ids >= 100; w = species index). `c` = carcasses that moved since the last snapshot; positions are world positions, also for bed carcasses only when loose; carried and bed carcasses are drawn by the client from `C`.
   - Encoded once per tick for everybody as a delta: an actor or a truck missing in the bytes has not changed, and the decoder fills it in again. Actors who left the map are listed in `gone` and disappear at once.
   - Wildlife is sent at 10 Hz: `a` has it only when `wild` is true. It is drawn 50 ms further in the past than players.
   - A keyframe with everything goes to all once a second, and to a client that is new, reconnected or had snapshots skipped because of a full send buffer (`needsKey`). A delta before the first keyframe is ignored.

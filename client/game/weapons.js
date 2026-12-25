@@ -3,6 +3,26 @@ import { LOADOUT, UPGRADES, WEAPONS, WEAPON_IDS, isExplosive as explosive } from
 import { DEG, approach, clamp, damp } from './math.js';
 
 const EQUIP_TIME = 0.28;
+const FIRST_SHOT = 0.3;      // spread of a rested first shot from the hip, as a share of the weapon's spread
+const HEAT_PER_SHOT = 0.17, HOT = 1.35;
+const STEADY_SPEED = 2.2;    // slower than this counts as standing: stop, then shoot
+const PATTERN = 32;
+
+/**
+ * Recoil of the n-th shot of a spray, as multiples of the weapon's recoil: always the same for a weapon, so it can be
+ * learned. First straight up, then swinging from side to side; [up, side] pairs.
+ */
+function recoilPattern(id, auto) {
+  let hash = 7;
+  for (let i = 0; i < id.length; i++) hash = (hash * 31 + id.charCodeAt(i)) % 9973;
+  const phase = (hash % 2 ? 0 : Math.PI) + hash % 7 * 0.09, pace = 0.42 + hash % 5 * 0.05, out = new Float32Array(PATTERN * 2);
+  for (let i = 0; i < PATTERN; i++) {
+    out[i * 2] = !auto ? 1 : i === 0 ? 0.75 : i < 5 ? 1.2 : i < 10 ? 0.95 : 0.5;
+    out[i * 2 + 1] = !auto ? (i + hash) % 2 ? 0.35 : -0.35 : i < 4 ? Math.sin(phase) * 0.3 : Math.sin(phase + (i - 3) * pace) * 1.5;
+  }
+  return out;
+}
+const patterns = {};
 
 /** hooks: fire(id, weapon, spreadDeg), reload(id, seconds), empty(), equip(id), detonate() */
 export function createWeapons(hooks) {
@@ -10,8 +30,10 @@ export function createWeapons(hooks) {
   const slots = Array(LOADOUT.size).fill(null); // what the keys 1-6 select
   let guns = [];
   let cool = 0, burstLeft = 0, reloadLeft = 0, equipLeft = 0, heat = 0, idle = 0, queued = 0;
+  let shots = 0, air = 0; // place in the recoil pattern; unsteadiness after a jump
   let kickP = 0, kickY = 0, recP = 0, recY = 0; // recoil target and the smoothed value in use
   const w = {
+    fired: 0, // shots since the start, for whoever wants to react
     id: null, aim: 0, spin: 0, spread: 0, recoil: [0, 0], acc: 0, reloadLevel: 0,
     get def() { return w.id ? WEAPONS[w.id] : null; },
     get index() { return w.id ? WEAPON_IDS.indexOf(w.id) : 0; },
@@ -77,7 +99,7 @@ export function createWeapons(hooks) {
   function equip(id) {
     if (id === w.id) return;
     w.id = id;
-    reloadLeft = 0; burstLeft = 0; queued = 0; heat = 0; w.aim = 0; w.spin = 0; equipLeft = EQUIP_TIME; cool = Math.max(0, Math.min(cool, 0.3));
+    reloadLeft = 0; burstLeft = 0; queued = 0; heat = 0; shots = 0; w.aim = 0; w.spin = 0; equipLeft = EQUIP_TIME; cool = Math.max(0, Math.min(cool, 0.3));
     hooks.equip(id);
   }
 
@@ -96,7 +118,8 @@ export function createWeapons(hooks) {
     const q = damp(38, dt);
     recP += (kickP - recP) * q; recY += (kickY - recY) * q;
     w.recoil[0] = recP; w.recoil[1] = recY;
-    heat = Math.max(0, heat - dt * (idle > 0.15 ? 4 : 0.8));
+    heat = Math.max(0, heat - dt * (idle > 0.15 ? 4 : 0.6));
+    if (idle > 0.2) shots = Math.max(0, shots - dt * 28);
   }
 
   /** ctl = {fire, firePressed, aim, aimPressed, reload}; motion = {speed, ground, slide, crouch}. */
@@ -120,10 +143,12 @@ export function createWeapons(hooks) {
 
     const accuracy = 1 - w.acc * UPGRADES.acc.step;
     const base = def.spread + (def.aimSpread - def.spread) * w.aim;
-    const run = Math.min(1.3, motion.speed / 8.6);
-    const steady = 1 - w.aim * 0.6;
-    w.spread = explosive(w.id) ? 0 : (base * (1 + heat * 0.6) * (motion.crouch && motion.ground && !motion.slide ? 0.75 : 1)
-      + (motion.ground ? run * 0.7 : 1.5) * steady) * accuracy;
+    const run = clamp((motion.speed - STEADY_SPEED) / 6, 0, 1.2);
+    air = motion.ground ? approach(air, 0, dt * 6) : 1;
+    // Shotguns keep their pattern and scoped rifles stay wild from the hip.
+    const bloom = def.pellets > 1 || def.scope ? 1 + heat * 0.3 : FIRST_SHOT + (HOT - FIRST_SHOT) * Math.sqrt(heat);
+    w.spread = explosive(w.id) ? 0 : (base * bloom * (motion.crouch && motion.ground && !motion.slide ? 0.75 : 1)
+      + (run * 0.8 + air * 1.5) * (1 - w.aim * 0.6)) * accuracy;
 
     if (ctl.reload) startReload();
     if (ctl.firePressed) queued = 0.14; else queued = Math.max(0, queued - dt); // a click just before ready still counts
@@ -141,10 +166,13 @@ export function createWeapons(hooks) {
       cool = Math.max(cool, -dt) + (burstLeft > 0 || !def.burst ? 60 / def.rpm : def.burstDelay);
       a.mag--;
       hooks.fire(w.id, def, w.spread);
-      idle = 0; heat = Math.min(1, heat + 0.12);
+      idle = 0; heat = Math.min(1, heat + HEAT_PER_SHOT); w.fired++;
+      const pattern = patterns[w.id] ??= recoilPattern(w.id, def.auto || !!def.burst);
+      const n = Math.round(shots), at = (n < PATTERN ? n : PATTERN - 16 + n % 16) * 2; // long sprays repeat the second half
+      shots = n + 1;
       const soft = accuracy * (1 - w.aim * 0.2);
-      kickP = Math.min(kickP + def.recoil[0] * DEG * soft, 16 * DEG);
-      kickY = clamp(kickY + (Math.random() * 2 - 1) * def.recoil[1] * DEG * soft, -6 * DEG, 6 * DEG);
+      kickP = Math.min(kickP + def.recoil[0] * pattern[at] * DEG * soft, 16 * DEG);
+      kickY = clamp(kickY + (pattern[at + 1] + (Math.random() - 0.5) * 0.24) * def.recoil[1] * DEG * soft, -6 * DEG, 6 * DEG);
     }
     if (a.mag <= 0) {
       burstLeft = 0;

@@ -6,18 +6,19 @@
 //   actor:   id, u8 mask, then the fields in the mask: x z (i16 cm), y (i16 cm), yaw (i16), pitch (i8), flags (u16), w (u8), hp (u16)
 //   truck:   x y z (i16 cm), yaw pitch roll (i16), steer (i8), speed (i16 cm/s)
 //   carcass: id, x y z (i16 cm), ry (i16)
-//   shot:    id, w (u8, index in WEAPON_IDS), o (3 x i16 cm), u8 n + n directions (yaw, pitch as i16)
+//   shot:    id, w (u8, index in WEAPON_IDS followed by ANIMAL_WEAPON_IDS), o (3 x i16 cm), u8 n + n directions (yaw, pitch as i16)
 //   ids are one byte below 128, else two.
 // Round state `R` is JSON: whole, or `r` with only the fields that changed.
 
-import { WEAPON_IDS } from './defs.js';
+import { ANIMAL_WEAPON_IDS, NET_HZ, WEAPON_IDS } from './defs.js';
 
-const VERSION = 1;
+const VERSION = 2;
+const SHOT_IDS = [...WEAPON_IDS, ...ANIMAL_WEAPON_IDS];
 const KEY = 1, TRUCK = 2, WILD = 4;                                  // bits of the header
 const XZ = 1, Y = 2, YAW = 4, PITCH = 8, FLAGS = 16, W = 32, HP = 64; // bits of the actor mask
 const ALL = 127;
-const KEY_EVERY = 20;  // snapshots
-const WILD_EVERY = 2;  // wildlife moves in every second snapshot (10 Hz)
+const KEY_EVERY = NET_HZ;                  // snapshots: once a second
+export const WILD_EVERY = Math.round(NET_HZ / 10); // wildlife moves in every third snapshot (10 Hz)
 const WILD_ID = 100;   // ids of wildlife start here
 const TURN = 32768 / Math.PI;
 
@@ -80,7 +81,7 @@ export function createSnapshotEncoder() {
     for (const r of c) { id(r[0]); w16(cm(r[1])); w16(cm(r[2])); w16(cm(r[3])); w16(turn(r[4])); }
     u8(shots.length);
     for (const e of shots) {
-      id(e.id); u8(WEAPON_IDS.indexOf(e.w));
+      id(e.id); u8(SHOT_IDS.indexOf(e.w));
       for (const v of e.o) w16(cm(v));
       u8(e.d.length);
       for (const d of e.d) { w16(turn(Math.atan2(-d[0], -d[2]))); w16(turn(Math.asin(Math.max(-1, Math.min(1, d[1]))))); }
@@ -151,7 +152,7 @@ export function createDecoder() {
     const c = [], shots = [];
     for (let n = r8(); n > 0; n--) c.push([rid(), m(), m(), m(), ang()]);
     for (let n = r8(); n > 0; n--) {
-      const e = { t: 'shot', id: rid(), w: WEAPON_IDS[r8()], o: [m(), m(), m()], d: [] };
+      const e = { t: 'shot', id: rid(), w: SHOT_IDS[r8()], o: [m(), m(), m()], d: [] };
       for (let k = r8(); k > 0; k--) { const yaw = ang(), y = ang(), h = Math.cos(y); e.d.push([-Math.sin(yaw) * h, Math.sin(y), -Math.cos(yaw) * h]); }
       shots.push(e);
     }

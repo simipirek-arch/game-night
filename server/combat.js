@@ -1,5 +1,5 @@
 // Damage, hitscan shots, melee, kicks, abilities and explosions.
-import { WEAPONS, HUNTER, ANIMALS, UPGRADES } from '../shared/defs.js';
+import { ANIMAL_WEAPONS, WEAPONS, HUNTER, ANIMALS, UPGRADES } from '../shared/defs.js';
 import { dirVec, int, isObj, has, rv, r2, takeToken, vec } from './protocol.js';
 import { centre, dist, eyeOf, heightOf, inPlay, isAlive, isBurrowed, isHunter, specOf } from './actors.js';
 import { kickCarcass } from './carcasses.js';
@@ -7,11 +7,12 @@ import { closestOnTruck, damageTruck, leaveSeat } from './truck.js';
 import { launch, launchPoop } from './projectiles.js';
 import { hearNoise, provoke } from './ai.js';
 import { useSpecial } from './specials.js';
+import { gripOf, rangedArm, shield } from './arms.js';
 
-const LAG_SLACK = 0.6;       // metres added to melee range: clients see others in the past
+export const LAG_SLACK = 0.6;       // metres added to melee range: clients see others in the past
 const TRUCK_BULLET = 0.15;   // share of bullet damage the truck takes
 const TRUCK_BITE = 0.3;      // share of a bite without its own truckDmg
-const RATE_SLACK = 1.5;
+export const RATE_SLACK = 1.5;
 const ABILITY_WINDOW = { pounce: 1.6, charge: 1.6 }; // seconds in which atkhit is accepted
 
 export const dmgBonus = (p) => (isHunter(p) ? 1 + UPGRADES.dmg.step * p.up.dmg : 1);
@@ -31,7 +32,9 @@ export function damage(g, a, raw, { by = null, w = null, part = 'body', p = null
   a.hurtAt = g.now;
   const ev = { t: 'dmg', id: a.id, by: by?.id ?? null, amt, hp: r2(a.hp), part };
   if (p) ev.p = rv(p);
+  if (has(ANIMAL_WEAPONS, w)) ev.w = w;
   g.emit(ev);
+  if (by) g.mode.onDamage(g, a, by, amt);
   if (a.wild && by) provoke(g, a, by);
   if (a.hp <= 0) g.defeat(a, by, w);
 }
@@ -41,18 +44,21 @@ function falloff(w, d) {
   return d <= a ? 1 : d >= b ? min : 1 - (1 - min) * ((d - a) / (b - a));
 }
 
-/** `shoot` message. */
+/** `shoot` message, from hunters and from animals with a ranged weapon. */
 export function onShoot(g, p, m) {
-  if (!isAlive(p) || !isHunter(p) || !has(WEAPONS, m.w) || !p.guns.includes(m.w)) return;
-  const w = WEAPONS[m.w];
+  if (!isAlive(p) || g.now < p.stunUntil) return;
+  const hunter = isHunter(p), w = hunter ? (has(WEAPONS, m.w) && p.guns.includes(m.w) ? WEAPONS[m.w] : null) : rangedArm(g, p, m.w);
+  if (!w) return;
   const dirs = Array.isArray(m.d) && m.d.length >= 1 && m.d.length <= w.pellets ? m.d.map(dirVec) : null;
   let o = vec(m.o, 500);
   if (!o || !dirs || dirs.includes(null)) return;
   if (p.seat === 0) return; // the driver has both hands on the wheel
   const rate = w.rpm / 60 * RATE_SLACK;
   if (!takeToken(p.fire[m.w] ??= {}, g.now, rate, Math.max(w.burst ?? 2, rate * 0.4))) return;
-  if (!(p.ammo[m.w] > 0)) return;
-  p.ammo[m.w]--;
+  if (hunter) { // animals only have a magazine, which their client counts
+    if (!(p.ammo[m.w] > 0)) return;
+    p.ammo[m.w]--;
+  }
   if (dist(o, p.pos) > 8) o = eyeOf(p);
   hearNoise(g, p, w.silent ? 7 : 28);
 
@@ -69,7 +75,7 @@ export function onShoot(g, p, m) {
     if (n <= 0 || seen.has(key)) continue;
     seen.add(key);
     left -= n;
-    const base = w.dmg * n * dmgBonus(p);
+    const base = w.dmg * n * (hunter ? dmgBonus(p) : gripOf(p));
     if (h.id === 'truck') {
       const d = dirs[0];
       damageTruck(g, base * TRUCK_BULLET, p, [d[0] * 0.2, 0, d[2] * 0.2]);
@@ -77,13 +83,13 @@ export function onShoot(g, p, m) {
     }
     const a = g.actor(h.id);
     if (!a || a === p || !inPlay(a) || isBurrowed(a)) continue;
-    const head = h.part === 'head';
-    damage(g, a, base * (head ? w.head : 1) * falloff(w, dist(o, a.pos)), { by: p, w: m.w, part: head ? 'head' : 'body', p: centre(a) });
+    const cover = hunter ? shield(g, a, o) : 1, head = h.part === 'head' && cover === 1;
+    damage(g, a, base * cover * (head ? w.head : 1) * falloff(w, dist(o, a.pos)), { by: p, w: m.w, part: head ? 'head' : 'body', p: centre(a) });
   }
 }
 
 /** Is actor/point segment [low, high] at (x, z) inside the cone? Returns the distance or Infinity. */
-function inCone(eye, d, target, low, high, range, coneDeg) {
+export function inCone(eye, d, target, low, high, range, coneDeg) {
   const y = Math.max(low, Math.min(high, eye[1]));
   const v = [target[0] - eye[0], y - eye[1], target[2] - eye[2]];
   const l = Math.hypot(v[0], v[1], v[2]);
@@ -93,7 +99,7 @@ function inCone(eye, d, target, low, high, range, coneDeg) {
   return cos >= Math.cos(coneDeg * Math.PI / 180) ? l : Infinity;
 }
 
-function eachInCone(g, p, d, range, cone, fn) {
+export function eachInCone(g, p, d, range, cone, fn) {
   const eye = eyeOf(p);
   g.eachActor((a) => {
     if (a === p || !isAlive(a) || isBurrowed(a)) return;

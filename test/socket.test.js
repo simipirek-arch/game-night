@@ -75,7 +75,7 @@ test('sockets: junk, unknown room, room code, rejoin, oversized message', async 
   } finally { await s.close(); }
 });
 
-test('8 bots at 20 Hz for 5 s', async () => {
+test('8 bots at full rate for 5 s', async () => {
   const s = await open();
   const bots = [];
   try {

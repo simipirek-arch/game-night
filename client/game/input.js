@@ -2,6 +2,7 @@
 const GAME_KEYS = new Set(['Tab', 'Space', 'Slash', 'Quote', 'AltLeft']);
 const LOOK = 0.0022; // radians per mouse count at sensitivity 1
 const MAX_JUMP = 800; // larger movements are browser glitches after a lock change
+const BUTTONS = ['Mouse0', 'Mouse1', 'Mouse2'], BUTTON_BITS = [1, 4, 2];
 const RELOCK_MS = 1400; // browsers refuse a new lock for about 1.3 s after Esc
 
 export function createInput(canvas, { isTyping, wantsLock, onLockLost, autotest }) {
@@ -34,22 +35,39 @@ export function createInput(canvas, { isTyping, wantsLock, onLockLost, autotest 
   };
   let expected = false, retryTimer = 0;
 
+  /**
+   * Releases what is no longer held although its keyup never arrived (system shortcuts, two Shift keys at once,
+   * a button let go outside the window). Scripted events carry no such state.
+   */
+  function sync(e) {
+    if (!e.isTrusted) return;
+    if (e.buttons !== undefined) for (let i = 0; i < 3; i++) if (!(e.buttons & BUTTON_BITS[i])) down.delete(BUTTONS[i]);
+    if (!e.getModifierState('Shift')) { down.delete('ShiftLeft'); down.delete('ShiftRight'); }
+  }
+
   window.addEventListener('keydown', (e) => {
+    sync(e);
     if (isTyping()) return;
     if (GAME_KEYS.has(e.code)) e.preventDefault();
     if (e.repeat) return;
     down.add(e.code); pressed.add(e.code);
   });
-  window.addEventListener('keyup', (e) => down.delete(e.code));
+  window.addEventListener('keyup', (e) => {
+    down.delete(e.code);
+    sync(e);
+    if (e.code.startsWith('Meta')) down.clear(); // while Meta is held some systems report no keyup at all
+  });
   window.addEventListener('blur', () => input.releaseAll());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) input.releaseAll(); });
   // Side buttons must not go back in the browser history and leave the match.
   for (const type of ['mousedown', 'mouseup', 'auxclick']) window.addEventListener(type, (e) => { if (e.button > 2) e.preventDefault(); });
   window.addEventListener('mousedown', (e) => {
     if (!input.active()) return;
     down.add(`Mouse${e.button}`); pressed.add(`Mouse${e.button}`);
   });
-  window.addEventListener('mouseup', (e) => down.delete(`Mouse${e.button}`));
+  window.addEventListener('mouseup', (e) => { down.delete(`Mouse${e.button}`); sync(e); });
   window.addEventListener('mousemove', (e) => {
+    sync(e);
     if (!input.active()) return;
     if (Math.abs(e.movementX) > MAX_JUMP || Math.abs(e.movementY) > MAX_JUMP) return;
     input.lookX += e.movementX * LOOK; input.lookY += e.movementY * LOOK;

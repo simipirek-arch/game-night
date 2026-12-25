@@ -9,7 +9,7 @@ export function createCameraRig(world) {
   const camera = new THREE.PerspectiveCamera(60, 1, 0.05, 700);
   camera.rotation.order = 'YXZ';
   const from = [0, 0, 0], dir = [0, 0, 0];
-  let fov = 0, pull = 1;
+  let pull = 1;
   /** Moves the camera sideways and up by the shake, in metres. */
   function jolt(shake) {
     camera.translateX(shake.x); camera.translateY(shake.y);
@@ -19,12 +19,12 @@ export function createCameraRig(world) {
   const rig = {
     camera,
     /** Horizontal field of view at 16:9 divided by the zoom; wider screens see more. */
-    setFov(horizontal, zoom, extra, dt) {
-      const goal = 2 * Math.atan(Math.tan((horizontal + extra) * DEG / 2) / (16 / 9) / zoom) / DEG;
-      const next = fov && zoom === 1 ? fov + (goal - fov) * damp(16, dt) : goal;
+    setFov(horizontal, zoom, extra) {
+      const next = 2 * Math.atan(Math.tan(Math.min(150, horizontal + extra) * DEG / 2) / (16 / 9) / zoom) / DEG;
       if (Math.abs(next - camera.fov) > 0.005) { camera.fov = next; camera.updateProjectionMatrix(); }
-      fov = next;
     },
+    /** Changes only the direction, for recoil that belongs to the frame already placed. */
+    turn(yaw, pitch) { camera.rotation.x = pitch; camera.rotation.y = yaw; camera.updateMatrixWorld(); },
     setAspect(a) { camera.aspect = a; camera.updateProjectionMatrix(); },
     firstPerson(eye, yaw, pitch, roll, shake) {
       camera.position.set(eye[0], eye[1], eye[2]);

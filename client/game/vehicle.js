@@ -1,9 +1,11 @@
 // The truck on this client: simulated here for its owner, interpolated for everybody else.
 import { TRUCK } from '../../shared/defs.js';
-import { angleDiff, lerp, lerpAngle, round, roundVec } from './math.js';
+import { angleDiff, clamp, lerp, lerpAngle, rotateByPose, round, roundVec } from './math.js';
 import { createHistory } from './history.js';
+import { createSfx } from './sfx.js';
 import { createTruckState, setTruckPose, stepTruck, truckPoint } from './truck.js';
 
+const UP = [0, 1, 0];
 const BLEND = 9; // how fast the visual offset after a hand-over disappears
 const newPose = () => ({ p: [0, 0, 0], yaw: 0, pitch: 0, roll: 0, steer: 0 });
 function copyPose(to, from) {
@@ -11,18 +13,23 @@ function copyPose(to, from) {
   to.yaw = from.yaw; to.pitch = from.pitch; to.roll = from.roll; to.steer = from.steer || 0;
 }
 const ANGLES = ['yaw', 'pitch', 'roll'];
+const SOFT = new Set(['snow', 'dirt', 'grass', 'sand', 'water']);
+const WHEELS = [[-0.92, 0, 1.55], [0.92, 0, 1.55], [-0.92, 0, -1.55], [0.92, 0, -1.55]]; // rear, rear, front, front
+const TRACK_STEP = 0.55, TRACK_WIDTH = 0.27;
 
 export function createVehicle({ scene, models, world, fx, audio }) {
-  const model = models.createTruck();
+  const model = models.createTruck(), sfx = createSfx(audio);
   scene.add(model.group);
   model.group.rotation.order = 'YXZ';
   const history = createHistory();
   const sim = createTruckState(), before = newPose(), snap = newPose();
   const offset = newPose();
   const read = { p: [0, 0, 0], a: [0, 0, 0], v: [0, 0, 0] };
-  const look = { steer: 0, speed: 0, hpPct: 1, flipped: false, up: { engine: 0, armor: 0, rails: 0 }, dt: 0, driver: false };
+  const look = { steer: 0, speed: 0, hpPct: 1, flipped: false, up: { engine: 0, armor: 0, rails: 0 }, dt: 0, driver: false, sus: { y: 0, pitch: 0, roll: 0 }, slip: 0 };
   let smokeIn = 0, crashCool = 0;
-  const point = [0, 0, 0];
+  const point = [0, 0, 0], up = [0, 1, 0], throwBack = [0, 0, 0];
+  const sus = look.sus, susV = { y: 0, pitch: 0, roll: 0 }, goal = { y: 0, pitch: 0, roll: 0 }, lastV = [0, 0, 0]; // body on its springs, on top of the simulated pose
+  const tracks = WHEELS.map(() => ({ p: [0, 0, 0], on: false, spray: 0 }));
 
   const t = {
     model, sim,
@@ -80,6 +87,7 @@ export function createVehicle({ scene, models, world, fx, audio }) {
       for (let i = 0; i < 3; i++) offset.p[i] *= k;
       for (const a of ANGLES) offset[a] *= k;
       if (t.own) { setView(before, sim, alpha); for (let i = 0; i < 3; i++) t.v[i] = sim.v[i]; t.speed = sim.speed; }
+      suspension(dt);
       const g = model.group, v = t.view;
       g.position.set(v.p[0], v.p[1], v.p[2]);
       g.rotation.set(v.pitch, v.yaw, v.roll);
@@ -104,7 +112,8 @@ export function createVehicle({ scene, models, world, fx, audio }) {
     if (crashCool > 0) return;
     crashCool = 0.25;
     audio.play('truck_hit', { pos: sim.p, vol: Math.min(1, speed / 12) });
-    if (kind === 'crash') fx.dust(sim.p);
+    susV.y -= Math.min(speed, 12) * 0.06; susV.pitch -= kind === 'crash' ? Math.min(speed, 14) * 0.035 : 0;
+    if (kind === 'crash') fx.sparks(truckPoint(t.view, [0, 0.7, -2.4], point), up, Math.min(16, 4 + speed), 6);
     t.onContact?.(kind, speed);
   }
 
@@ -128,16 +137,71 @@ export function createVehicle({ scene, models, world, fx, audio }) {
     const near = Math.hypot(t.view.p[0] - camPos.x, t.view.p[2] - camPos.z) < 90;
     const running = !t.flipped && (info.seats[0] != null || Math.abs(t.speed) > 1.5);
     audio.engine(running && near, Math.abs(t.speed), t.view.p);
+    if (near && dt > 0) wheels(dt);
     if (!near || smokeIn > 0) return;
     const pct = info.hp / info.maxHp;
     if (pct < 0.4 || t.flipped) {
       smokeIn = pct < 0.2 || t.flipped ? 0.09 : 0.22;
       fx.smoke(truckPoint(t.view, [0, 1.15, -1.9], point));
-    } else if (Math.abs(t.speed) > 9) {
-      smokeIn = 0.12;
-      const ground = world.map.groundType(t.view.p[0], t.view.p[2]);
-      if (ground !== 'asphalt' && ground !== 'stone') fx.dust(truckPoint(t.view, [Math.random() < 0.5 ? -0.9 : 0.9, 0.1, 1.7], point));
     }
+  }
+
+  /** Squat, dive and lean from the change of the velocity; soft ground rattles the body. */
+  function suspension(dt) {
+    if (dt <= 0) return;
+    const v = t.view, fx = -Math.sin(v.yaw), fz = -Math.cos(v.yaw), k = 1 / Math.max(dt, 0.008);
+    const ax = clamp((t.v[0] - lastV[0]) * k, -40, 40), ay = clamp((t.v[1] - lastV[1]) * k, -60, 60), az = clamp((t.v[2] - lastV[2]) * k, -40, 40);
+    for (let i = 0; i < 3; i++) lastV[i] = t.v[i];
+    const forward = ax * fx + az * fz, side = ax * -fz + az * fx, rough = SOFT.has(ground()) ? Math.min(1, Math.abs(t.speed) / 14) : 0;
+    goal.pitch = clamp(forward * 0.0032, -0.045, 0.04); goal.roll = clamp(side * 0.0042, -0.055, 0.055);
+    // Riders of a truck simulated elsewhere feel its crashes too.
+    if (!t.own && crashCool <= 0 && Math.abs(forward) > 32 && Math.abs(t.speed) > 3) { crashCool = 0.4; t.onContact?.('crash', Math.abs(forward) * 0.2); }
+    susV.y -= ay * 0.012 * dt * 10;
+    if (rough) { susV.y += (Math.random() - 0.5) * rough * dt * 14; susV.roll += (Math.random() - 0.5) * rough * dt * 7; susV.pitch += (Math.random() - 0.5) * rough * dt * 5; }
+    for (let left = Math.min(dt, 0.1); left > 0; left -= 0.01) {
+      const h = Math.min(left, 0.01);
+      for (const n in sus) { susV[n] += ((goal[n] - sus[n]) * 150 - susV[n] * 11) * h; sus[n] = clamp(sus[n] + susV[n] * h, -0.09, 0.09); }
+    }
+    if (t.flipped) sus.y = sus.pitch = sus.roll = 0;
+    v.p[1] += sus.y; v.pitch += sus.pitch; v.roll += sus.roll;
+  }
+  const ground = () => (world.map.waterLevel != null && t.view.p[1] < world.map.waterLevel - 0.1 ? 'water' : world.map.groundType(t.view.p[0], t.view.p[2]));
+
+  /** What the wheels leave behind: spray, tyre smoke and tracks. */
+  function wheels(dt) {
+    const v = t.view, fxDir = -Math.sin(v.yaw), fzDir = -Math.cos(v.yaw);
+    const forward = t.v[0] * fxDir + t.v[2] * fzDir, slip = t.v[0] * -fzDir + t.v[2] * fxDir, speed = Math.abs(forward) + Math.abs(slip);
+    const kind = ground(), soft = SOFT.has(kind), down = !t.flipped && (t.own ? sim.ground : Math.abs(t.v[1]) < 2);
+    look.slip = slip;
+    const skidding = Math.abs(slip) > 2.4 || t.own && sim.drift > 0.4;
+    if (skidding && down && !soft && speed > 5) squeal(speed, dt); else squealIn = 0;
+    rotateByPose(v, UP, up);
+    for (let i = 0; i < 4; i++) {
+      const w = tracks[i];
+      truckPoint(v, WHEELS[i], point);
+      point[1] += 0.015 - sus.y;
+      const marks = down && speed > 1.5 && kind !== 'water' && (soft ? i < 2 : skidding && i < 2);
+      if (!marks) w.on = false;
+      else if (!w.on || Math.hypot(point[0] - w.p[0], point[2] - w.p[2]) > 4) { w.on = true; for (let j = 0; j < 3; j++) w.p[j] = point[j]; }
+      else if (Math.hypot(point[0] - w.p[0], point[2] - w.p[2]) > TRACK_STEP) {
+        fx.skid(w.p, point, up, TRACK_WIDTH, kind, soft ? 0.45 + (skidding ? 0.3 : 0) : 0.35 + Math.min(0.4, Math.abs(slip) * 0.06));
+        for (let j = 0; j < 3; j++) w.p[j] = point[j];
+      }
+      if (!down || i > 1 && !skidding && kind !== 'water') continue;
+      const strength = soft ? clamp((speed - 4) / 12, 0, 1) + (skidding ? 0.35 : 0) : skidding ? 0.7 : 0;
+      w.spray += strength * dt * 40;
+      if (w.spray < 1) continue;
+      w.spray = Math.random() * 0.4;
+      throwBack[0] = -t.v[0] * 0.12 + fzDir * slip * -0.35; throwBack[1] = strength * 1.4; throwBack[2] = -t.v[2] * 0.12 - fxDir * slip * -0.35;
+      point[1] += 0.12;
+      fx.spray(point, throwBack, kind, Math.min(1, strength));
+    }
+  }
+  let squealIn = 0;
+  function squeal(speed, dt) {
+    if ((squealIn -= dt) > 0) return;
+    squealIn = 0.24;
+    sfx('skid', { pos: t.view.p, vol: Math.min(0.7, speed / 24) });
   }
   return t;
 }

@@ -1,5 +1,7 @@
 // Client entry: screens, connection and the main loop. The match itself lives in game/game.js.
 import { buildMap } from '../shared/maps/index.js';
+import * as THREE from 'three';
+import { createWorld } from '../shared/world.js';
 import { createUI } from './ui/ui.js';
 import { createAudio } from './ui/audio.js';
 import { createFx } from './render/fx.js';
@@ -18,6 +20,7 @@ const audio = createAudio();
 const renderer = createRenderer(canvas);
 renderer.setQuality(ui.settings.quality);
 audio.setVolume(ui.settings.volume);
+if (ui.settings.music !== undefined) audio.setMusicVolume?.(ui.settings.music);
 
 /** Set while a map is loading: {queue} of match messages that arrived in the meantime. */
 let pendingGame = null;
@@ -67,20 +70,10 @@ const net = createNet({
     if (game && gameMatch === msg.match) return; // reconnected to the running match
     endGame();
     ui.screen('loading');
-    // Let the loading screen appear before the map build blocks the page.
-    pendingGame = { queue: [] };
-    const mine = pendingGame;
-    setTimeout(() => {
-      if (pendingGame !== mine) return;
-      gameMatch = msg.match;
-      game = createGame({ map: buildMap(msg.map), renderer, ui, audio, net, input, models, createFx, createMapView });
-      models.preload(renderer.gl, game.scene, game.camera); // compiles the shaders for this map's light and fog
-      pendingGame = null;
-      for (const m of mine.queue) route(m);
-      ui.screen('game');
-      input.clearPresses(); // mouse movement from the lobby must not turn the view
-      if (!game.menuOpen) input.lock();
-    }, 30);
+    load(msg).catch((e) => {
+      console.error(e);
+      ui.toast('Mapu se nepodařilo načíst. Zkus stránku obnovit.', 'error');
+    });
   },
   R: route, C: route, W: route, S: route, ev: route,
   err(msg) {
@@ -95,15 +88,65 @@ const net = createNet({
   },
 });
 
+/** Shows the progress and lets the browser draw it before the next step blocks the page. */
+function progress(pct, text) {
+  ui.loading?.(pct, text);
+  return new Promise((resolve) => {
+    // Frames stop in a hidden tab, so a timer goes on without them.
+    const timer = setTimeout(resolve, 60);
+    requestAnimationFrame(() => setTimeout(() => { clearTimeout(timer); resolve(); }, 0));
+  });
+}
+
+/** Builds the match step by step. Gives up quietly when another match or the lobby came in between. */
+async function load(msg) {
+  const mine = pendingGame = { queue: [] }, stale = () => pendingGame !== mine;
+  let mapView = null, next = null;
+  const discard = () => { if (next) next.dispose(); else mapView?.dispose(); };
+  try {
+    await progress(0.05, 'Rozkládám mapu…');
+    if (stale()) return;
+    const map = buildMap(msg.map);
+    await progress(0.2, 'Stavím svět…');
+    if (stale()) return;
+    const world = createWorld(map), scene = new THREE.Scene();
+    await progress(0.3, 'Sázím stromy a sypu sníh…');
+    if (stale()) return;
+    mapView = await createMapView(map, scene, { quality: ui.settings.quality });
+    await progress(0.65, 'Krmím zvířata…');
+    if (stale()) { discard(); return; }
+    next = createGame({ map, world, scene, mapView, renderer, ui, audio, net, input, models, createFx, createMapView });
+    await progress(0.75, 'Mažu zbraně…');
+    if (stale()) { discard(); return; }
+    // Compiles the shaders for this map's light and fog.
+    await models.preload(renderer.gl, next.scene, next.camera, (pct) => ui.loading?.(0.75 + pct * 0.2, 'Mažu zbraně…'));
+    await renderer.prepare?.(next.scene, next.camera);
+    await progress(0.97, 'Startuju kachnomobil…');
+    if (stale()) { discard(); return; }
+  } catch (e) {
+    if (!stale()) pendingGame = null;
+    discard();
+    throw e;
+  }
+  game = next; gameMatch = msg.match;
+  pendingGame = null;
+  for (const m of mine.queue) route(m);
+  ui.loading?.(1, '');
+  ui.screen('game');
+  input.clearPresses(); // mouse movement from the lobby must not turn the view
+  if (!game.menuOpen) input.lock();
+}
+
 function route(m) {
   if (!game) {
     if (pendingGame) pendingGame.queue.push(m);
     else if (m.t === 'ev') lobbyEvents(m.l);
     return;
   }
-  if (m.t === 'S') { game.onS(m); if (m.shots.length && !document.hidden) game.onEvents(m.shots); }
+  if (m.t === 'S') { game.onS(m); if (m.shots.length && !document.hidden) game.onShots(m.ts, m.shots); }
   else if (m.t === 'R') game.onR(m);
   else if (m.t === 'C') game.carcasses.setList(m.list);
+  else if (m.t === 'W') game.actors.setWild(m.list);
   else if (m.t === 'ev') game.onEvents(document.hidden ? m.l.filter(isLasting) : m.l);
 }
 
@@ -128,12 +171,13 @@ ui.on('start', () => net.send({ t: 'start' }));
 ui.on('end', () => net.send({ t: 'end' }));
 ui.on('leave', () => { net.leave(); net.forget(); goHome(); });
 ui.on('buy', ({ kind, id, slot }) => net.send({ t: 'buy', kind, id, slot }));
-ui.on('sell', ({ slot }) => net.send({ t: 'sell', slot }));
+ui.on('sell', ({ slot, arm }) => net.send({ t: 'sell', slot, arm }));
 ui.on('species', ({ s }) => net.send({ t: 'species', s }));
 ui.on('chat', ({ m }) => net.send({ t: 'chat', m }));
 ui.on('resume', () => { if (!game) return; game.setPaused(false); if (!game.menuOpen) input.lock(); });
 ui.on('setting', ({ key, value }) => {
   if (key === 'volume') audio.setVolume(value);
+  if (key === 'music') audio.setMusicVolume?.(value);
   if (key === 'quality') { renderer.setQuality(value); game?.mapView.setQuality(value); }
 });
 
@@ -145,7 +189,7 @@ window.addEventListener('keydown', (e) => {
   audio.unlock();
   // Without a pointer lock (menus, headless tests) Escape has to toggle the pause itself.
   if (e.code === 'Escape' && game && !input.locked && !ui.isTyping()) {
-    if (ui.isShopOpen()) game.toggleShop();
+    if (ui.isShopOpen() || ui.isAnimalShopOpen?.()) game.toggleShop();
     else if (ui.isSpeciesOpen()) game.toggleSpecies();
     // Some browsers also deliver the Escape that ended the lock; it must not close the menu it has just opened.
     else if (game.R?.phase !== 'matchEnd' && performance.now() - input.lostAt > 300) { game.setPaused(!game.paused); if (!game.paused) input.lock(); }

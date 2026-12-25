@@ -1,5 +1,6 @@
 // Load test with a throttled server process (Linux, root, cgroup v1 or v2 cpu controller).
-// node test/load.js [map=city] [seconds=60] [cpu=0.1] [bots=8]     cpu=0 means no limit
+// node test/load.js [map=city] [seconds=60] [cpu=0.1] [bots=8] [brawl]     cpu=0 means no limit
+// brawl: animals are dropped next to a hunter every 4 s, so that blades, chainsaws and pitchforks never rest
 // The server runs with a small harness that keeps hunters alive and the round going, so the fighting never stops,
 // and reports its own event loop delay.
 import { spawn } from 'node:child_process';
@@ -24,14 +25,23 @@ async function serve() {
   const { start } = await import('../server/index.js');
   const { monitorEventLoopDelay } = await import('node:perf_hooks');
   const server = await start({ port: Number(process.env.PORT), prebuild: true });
+  let brawlAt = 0;
   const loop = monitorEventLoopDelay({ resolution: 20 });
   setInterval(() => {
     for (const { game } of server.rooms.values()) {
       if (game?.match.phase !== 'live') continue;
       if (!loop.enabled) { loop.enabled = true; loop.enable(); }
       game.match.endsAt = game.now + 100_000;
+      if (process.env.BRAWL && game.now > brawlAt) {
+        brawlAt = game.now + 4000;
+        const prey = [...game.players.values()].filter((p) => p.role === 'hunter' && p.st === 'alive');
+        for (const p of game.players.values()) {
+          const h = prey[p.id % (prey.length || 1)];
+          if (h && p.role === 'animal' && p.st === 'alive') game.place(p, [h.pos[0] + 1.5, h.pos[1] + 0.3, h.pos[2] + (p.id % 3)], p.yaw);
+        }
+      }
       for (const p of game.players.values()) {
-        if (p.role === 'animal') p.lives = 5;
+        if (p.role === 'animal') { p.lives = 5; if (p.arms.length < 5) p.arms = ['machete', 'pitchfork', 'chainsaw', 'nailgun', 'bat'].slice(p.id % 3); }
         else if (p.st === 'alive') { p.hp = p.maxHp; p.money = 5000; for (const id of ['dynamite', 'c4', 'mine', 'egg']) p.ammo[id] = 3; if (p.guns.length < 7) p.guns.push('ak', 'dynamite', 'c4', 'mine', 'egg'); p.ammo.ak = 90; }
       }
     }
@@ -44,14 +54,14 @@ async function serve() {
   });
 }
 
-async function main([map = 'city', seconds = '60', cpu = '0.1', count = '8']) {
+async function main([map = 'city', seconds = '60', cpu = '0.1', count = '8', brawl = '']) {
   const { Bot } = await import('./bot.js');
   const { buildMap } = await import('../shared/maps/index.js');
   const port = await new Promise((r) => { const s = createServer().listen(0, () => { const { port: p } = s.address(); s.close(() => r(p)); }); });
   const group = Number(cpu) > 0 ? limit(Number(cpu)) : null;
   const entry = fileURLToPath(new URL('./load.js', import.meta.url));
   const t0 = performance.now();
-  const server = spawn('sh', ['-c', `${group ? `echo $$ > ${group.dir}/cgroup.procs; ` : ''}exec "$0" "$@"`, process.execPath, entry, 'serve'], { env: { ...process.env, PORT: String(port) }, stdio: ['ignore', 'inherit', 'inherit'] });
+  const server = spawn('sh', ['-c', `${group ? `echo $$ > ${group.dir}/cgroup.procs; ` : ''}exec "$0" "$@"`, process.execPath, entry, 'serve'], { env: { ...process.env, PORT: String(port), BRAWL: brawl }, stdio: ['ignore', 'inherit', 'inherit'] });
   const url = `http://127.0.0.1:${port}`, bots = [];
   const usage = () => { const f = readFileSync(`/proc/${server.pid}/stat`, 'utf8').split(' '); return (Number(f[13]) + Number(f[14])) * 10; }; // ms of CPU
   const rss = () => Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${server.pid}/status`, 'utf8'))[1]) / 1024;
@@ -91,7 +101,7 @@ async function main([map = 'city', seconds = '60', cpu = '0.1', count = '8']) {
     console.log(`HTTP round trip:             ${spread(lag)}`);
     if (group) console.log(`cgroup before: ${stat0}\ncgroup after:  ${group.stat()}`);
     const sum = {};
-    for (const b of bots) for (const k of ['shots', 'throws', 'poops', 'specials', 'drove']) sum[k] = (sum[k] ?? 0) + b.stats[k];
+    for (const b of bots) for (const k of ['shots', 'throws', 'poops', 'specials', 'drove', 'swings', 'nails', 'sawn', 'tosses']) sum[k] = (sum[k] ?? 0) + b.stats[k];
     const { sold, kills, downs, booms } = bots[0].stats, R = bots[0].R;
     console.log('activity', JSON.stringify({ ...sum, sold, kills, downs, booms, round: R.round, score: R.score }));
     console.log('errors', JSON.stringify([...new Set(bots.flatMap((b) => b.errors))]));

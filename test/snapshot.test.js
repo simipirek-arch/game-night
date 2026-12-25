@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FakeSocket, setup } from './fixtures.js';
-import { TEAM_MODE as T, WEAPONS } from '../shared/defs.js';
+import { NET_HZ, TEAM_MODE as T, WEAPONS } from '../shared/defs.js';
 import { rng } from '../shared/rng.js';
-import { createDecoder, createSnapshotEncoder, diffRound } from '../shared/snapshot.js';
+import { createDecoder, createSnapshotEncoder, diffRound, WILD_EVERY } from '../shared/snapshot.js';
 import { createWeapons } from '../client/game/weapons.js';
 
 const TAU = Math.PI * 2;
@@ -35,7 +35,7 @@ test('snapshot round trip: a random crowd, late joiner included', () => {
     const e = encoder.encode(s), m = decoder.decode(e.data);
     const l = late.decode(n < 7 ? new Uint8Array(0) : n === 7 ? e.key() : e.data);
     assert.equal(m.ts, s.ts);
-    assert.equal(m.wild, n % 2 === 0);
+    assert.equal(m.wild, n % WILD_EVERY === 0);
     if (m.wild) { known.clear(); for (const a of list) known.set(a[0], a); }
     const want = list.filter((a) => a[0] < 100 || m.wild);
     assert.deepEqual(ids(m), ids({ a: want }));
@@ -58,12 +58,12 @@ test('snapshot round trip: a random crowd, late joiner included', () => {
 test('deltas are small, unchanged actors stay, keyframes come every second', () => {
   const encoder = createSnapshotEncoder(), decoder = createDecoder();
   const rows = [1, 2, 3, 4, 5, 6, 7, 8, 100, 101].map((id) => [id, id, 0, 0, 0, 0, 1, 0, 100]);
-  for (let n = 0; n < 60; n++) {
+  for (let n = 0; n < 3 * NET_HZ; n++) {
     rows[2][1] += 0.1;
     const { data } = encoder.encode(snap(n * 50, rows));
-    if (n % 20) assert.ok(data.length < 25, `${data.length} bytes`); else assert.ok(data.length > 100);
+    if (n % NET_HZ) assert.ok(data.length < 25, `${data.length} bytes`); else assert.ok(data.length > 100);
     const m = decoder.decode(data);
-    assert.equal(m.a.length, n % 2 ? 8 : 10);
+    assert.equal(m.a.length, n % WILD_EVERY ? 8 : 10);
     near(m.a.find((a) => a[0] === 3)[1], rows[2][1], 0.0051, 'moving');
     assert.equal(m.a.find((a) => a[0] === 5)[1], 5);
   }
@@ -76,7 +76,7 @@ test('removal: at once, also of wildlife between its turns, and through a keyfra
   a.decode(e.data); b.decode(e.data);
   e = encoder.encode(snap(50, [row(1), row(101)]));
   assert.deepEqual(a.decode(e.data).gone, [2, 100]);
-  e = encoder.encode(snap(100, [row(1), row(101)]));
+  for (let i = 2; i <= WILD_EVERY; i++) e = encoder.encode(snap(50 * i, [row(1), row(101)]));
   assert.deepEqual(ids(a.decode(e.data)), [1, 101]);
   // b lost its connection and needs a keyframe now
   b.reset();

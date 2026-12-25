@@ -17,10 +17,10 @@ const RESPAWN = 15000;
 export function populate(g) {
   g.wildlife.clear();
   g.wildQueue = [];
-  for (let i = 0; i < g.mode.rules.wildlife; i++) spawnWild(g);
+  for (let i = 0; i < g.mode.rules.wildlife; i++) spawnWild(g, i === 0 && g.match.event?.id === 'goldduck');
 }
 
-function spawnWild(g) {
+function spawnWild(g, gold = false) {
   const spots = g.map.spawns.wildlife;
   let best = spots[0], score = -1;
   for (let i = 0; i < 4; i++) { // random spot, preferring one away from hunters
@@ -29,9 +29,9 @@ function spawnWild(g) {
     for (const p of g.players.values()) if (isHunter(p) && isAlive(p)) d = Math.min(d, Math.hypot(p.pos[0] - s.x, p.pos[2] - s.z));
     if (d > score) { score = d; best = s; }
   }
-  const species = POOL[Math.floor(g.random() * POOL.length)];
+  const species = gold ? 'duck' : POOL[Math.floor(g.random() * POOL.length)];
   const w = {
-    id: g.nextWild++, wild: true, role: 'animal', online: true, st: 'alive', species, hp: ANIMALS[species].hp,
+    id: g.nextWild++, wild: true, gold, role: 'animal', online: true, st: 'alive', species, hp: ANIMALS[species].hp,
     pos: [best.x, g.world.groundAt(best.x, best.z), best.z], vel: [0, 0, 0], yaw: g.random() * 6.28, flags: F.GROUND,
     mood: 'idle', heading: 0, speed: 0, thinkAt: g.now + g.random() * 500, moodUntil: 0, target: null,
     biteAt: 0, stunUntil: 0, hurtAt: 0, stuck: 0, grounded: true,
@@ -153,4 +153,4 @@ export function stepWildlife(g) {
 }
 
 export const wildRow = (w) => [w.id, r2(w.pos[0]), r2(w.pos[1]), r2(w.pos[2]), r2(w.yaw), 0, w.flags, ANIMAL_IDS.indexOf(w.species), w.hp];
-export const wildList = (g) => [...g.wildlife.values()].map((w) => ({ id: w.id, s: w.species }));
+export const wildList = (g) => [...g.wildlife.values()].map((w) => (w.gold ? { id: w.id, s: w.species, gold: true } : { id: w.id, s: w.species }));

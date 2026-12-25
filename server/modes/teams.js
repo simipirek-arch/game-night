@@ -1,5 +1,5 @@
 // Hunters against animals: two halves, the teams swap roles in between.
-import { ANIMALS, HUNTER, TEAM_MODE } from '../../shared/defs.js';
+import { ANIMALS, ANIMAL_MONEY, EVENTS, HUNTER, TEAM_MODE } from '../../shared/defs.js';
 import { isAlive, isHunter, nameOf } from '../actors.js';
 import { spawnCarcass, dropCarried, stopEating } from '../carcasses.js';
 import { knockDown } from '../combat.js';
@@ -8,6 +8,7 @@ import { maxHpOf, refillAmmo, resetEconomy } from '../economy.js';
 import { populate, removeWild } from '../ai.js';
 import { resetTruck } from '../truck.js';
 import { endSpecial } from '../specials.js';
+import { endArms } from '../arms.js';
 
 const T = TEAM_MODE;
 const FRIENDLY_FIRE = 0.5;
@@ -27,12 +28,23 @@ function startHalf(g, half) {
   g.truck.up = { engine: 0, armor: 0, rails: 0 };
   for (const p of g.players.values()) {
     p.role = p.team === g.match.hunters ? 'hunter' : 'animal';
-    resetEconomy(p, isHunter(p) ? T.startMoney : 0);
+    resetEconomy(p, isHunter(p) ? T.startMoney : ANIMAL_MONEY.start);
   }
+  g.match.lastEvent = null;
+  for (const p of g.players.values()) p.sales = 0;
   startRound(g);
 }
 
+/** Every round but the first of a half has something special, never the same twice in a row. */
+function drawEvent(g) {
+  const m = g.match, ids = Object.keys(EVENTS).filter((id) => id !== m.lastEvent);
+  m.lastEvent = m.round > 1 ? ids[Math.floor(g.random() * ids.length) % ids.length] : null;
+  m.event = m.lastEvent && { id: m.lastEvent, name: EVENTS[m.lastEvent].name, desc: EVENTS[m.lastEvent].desc };
+}
+
 function startRound(g) {
+  drawEvent(g);
+  for (const p of g.players.values()) endArms(g, p);
   g.projectiles.clear();
   g.carcasses.clear();
   g.dirtyC = true;
@@ -49,6 +61,9 @@ function startRound(g) {
 
 function revive(g, p, maxHp) {
   endSpecial(g, p);
+  endArms(g, p);
+  p.hurtBy.clear();
+  p.spawnedAt = g.now;
   Object.assign(p, { st: 'alive', maxHp, hp: maxHp, downUntil: null, respawnAt: null, downedBy: null, moveHit: null, fire: {} });
   g.dirtyR = true;
 }
@@ -72,7 +87,7 @@ function spawnAnimal(g, p) {
 }
 
 function endRound(g, reason, winner) {
-  for (const p of g.players.values()) { cancelHold(g, p); stopEating(g, p); endSpecial(g, p); }
+  for (const p of g.players.values()) { cancelHold(g, p); stopEating(g, p); endSpecial(g, p); endArms(g, p); }
   setPhase(g, 'roundEnd', T.roundEndTime, { reason, winner });
 }
 
@@ -99,6 +114,29 @@ function checkLive(g) {
   if (g.now >= m.endsAt) endRound(g, 'Čas vypršel.');
 }
 
+/** Everybody but the killer who hurt a in the last seconds: a point in the table and some money. */
+function assists(g, a, killer) {
+  const helped = [];
+  for (const [id, at] of a.hurtBy) {
+    const p = g.players.get(id);
+    if (!p || p === killer || p.role === a.role || g.now - at > T.assistTime * 1000) continue;
+    p.assists++;
+    p.money += isHunter(p) ? T.assistMoney : ANIMAL_MONEY.assist;
+    helped.push(id);
+  }
+  a.hurtBy.clear();
+  return helped.length ? helped : undefined;
+}
+
+/** The hunter who has sold the most in this half; the one who got there first when it is a tie. */
+function bestSeller(g) {
+  const m = g.match, old = g.players.get(m.wanted);
+  let best = old && isHunter(old) && old.sales > 0 ? old : null;
+  for (const p of g.players.values()) if (isHunter(p) && p.sales > (best?.sales ?? 0)) best = p;
+  m.wanted = best?.id ?? null;
+  return m.wanted;
+}
+
 function killHunter(g, p) {
   const d = p.downedBy;
   p.st = 'dead';
@@ -107,8 +145,8 @@ function killHunter(g, p) {
   p.deaths++;
   g.dirtyR = true;
   const by = g.players.get(d.by);
-  if (by && by.role === 'animal') { by.kills++; by.pts += T.killPoints; }
-  g.emit({ t: 'kill', id: p.id, by: d.by, w: d.w, name: p.name, byName: d.byName });
+  if (by && by.role === 'animal') { by.kills++; by.pts += T.killPoints; by.money += ANIMAL_MONEY.kill + bountyOf(g, p); }
+  g.emit({ t: 'kill', id: p.id, by: d.by, w: d.w, name: p.name, byName: d.byName, as: d.as });
 }
 
 function killAnimal(g, a, by, w) {
@@ -123,6 +161,7 @@ function killAnimal(g, a, by, w) {
   } else {
     dropCarried(g, a);
     endSpecial(g, a);
+    endArms(g, a);
     a.lives--;
     a.deaths++;
     a.respawnAt = a.lives > 0 ? g.now + T.respawnTime * 1000 : null;
@@ -132,9 +171,12 @@ function killAnimal(g, a, by, w) {
       m.score[m.hunters] += T.killPoints;
     }
   }
+  const as = a.wild ? undefined : assists(g, a, hunter);
   g.dirtyR = true;
-  g.emit({ t: 'kill', id: a.id, by: by?.id ?? null, w, name: nameOf(a), byName: by ? nameOf(by) : undefined });
+  g.emit({ t: 'kill', id: a.id, by: by?.id ?? null, w, name: nameOf(a), byName: by ? nameOf(by) : undefined, as });
 }
+
+const bountyOf = (g, p) => (isHunter(p) && p.sales > 0 && bestSeller(g) === p.id ? ANIMAL_MONEY.bounty : 0);
 
 export default {
   id: T.id,
@@ -153,7 +195,7 @@ export default {
     else if (m.phase === 'roundEnd') {
       if (m.round < g.settings.roundsPerHalf) {
         m.round++;
-        for (const p of side(g, 'hunter')) p.money += T.roundMoney;
+        for (const p of g.players.values()) p.money += isHunter(p) ? T.roundMoney : ANIMAL_MONEY.round;
         startRound(g);
       } else if (m.half === 1) setPhase(g, 'halftime', T.halftime);
       else {
@@ -167,7 +209,7 @@ export default {
   join(g, p) {
     const m = g.match, active = m.phase === 'prep' || m.phase === 'live';
     p.role = p.team === m.hunters ? 'hunter' : 'animal';
-    resetEconomy(p, isHunter(p) ? T.startMoney + T.roundMoney * (m.round - 1) : 0);
+    resetEconomy(p, isHunter(p) ? T.startMoney + T.roundMoney * (m.round - 1) : ANIMAL_MONEY.start + ANIMAL_MONEY.round * (m.round - 1));
     p.maxHp = isHunter(p) ? HUNTER.hp : ANIMALS[p.species].hp;
     p.st = 'spectate';
     p.lives = isHunter(p) ? 1 : g.settings.animalLives;
@@ -187,21 +229,37 @@ export default {
     if (isHunter(a)) {
       dropCarried(g, a);
       knockDown(g, a, by, w);
+      a.downedBy.as = assists(g, a, by);
     } else killAnimal(g, a, by, w);
   },
 
   onSale(g, c, by) {
-    const m = g.match, hunters = side(g, 'hunter'), money = ANIMALS[c.s].value;
+    const m = g.match, hunters = side(g, 'hunter'), money = ANIMALS[c.s].value * (c.gold ? EVENTS.goldduck.value : 1);
     const pts = c.wild ? T.wildSalePoints : T.salePoints;
     for (const p of hunters) p.money += Math.round(money / hunters.length);
     m.score[m.hunters] += pts;
-    if (by) { by.sold++; by.pts += pts; }
+    if (by) { by.sold++; by.sales++; by.pts += pts; }
     g.dirtyR = true;
-    g.emit({ t: 'sold', by: by?.id ?? null, money, pts, s: c.s });
+    g.emit({ t: 'sold', by: by?.id ?? null, money, pts, s: c.s, gold: c.gold || undefined });
+  },
+
+  bountyOf,
+
+  onDamage(g, a, by, amt) {
+    if (a.wild || by.wild || a === by) return;
+    a.hurtBy.set(by.id, g.now);
+    if (!isHunter(by) && isHunter(a)) { by.money += amt * ANIMAL_MONEY.perDmg; g.dirtyMoney = true; }
+  },
+
+  onFlip(g, by) {
+    if (by.wild || isHunter(by)) return;
+    by.money += ANIMAL_MONEY.truckFlip;
+    g.dirtyR = true;
   },
 
   onEaten(g, p) {
     p.lives++;
+    p.money += ANIMAL_MONEY.eaten;
     g.dirtyR = true;
   },
 };

@@ -13,18 +13,24 @@ export function wishDir(input, yaw, out) {
   return 1;
 }
 
-/** Quick start and stop, while speed above the target (from slides and jumps) bleeds off gently. */
-export function groundMove(v, wish, moving, target, accel, friction, dt) {
+/**
+ * Quick start, stop and turn, while speed above the target (from slides and jumps) bleeds off gently.
+ * keep 0..1 = share of that momentum loss which is switched off for a moment (just landed or just left a slide).
+ */
+export function groundMove(v, wish, moving, target, accel, friction, dt, keep = 0) {
   const speed = Math.hypot(v[0], v[2]);
   if (!moving) {
-    const drop = (Math.max(speed, 3) * friction + 6) * dt;
+    const drop = (Math.max(speed, 3) * friction * 1.25 + 16) * dt * (1 - keep * 0.7);
     const k = speed > drop ? (speed - drop) / speed : 0;
     v[0] *= k; v[2] *= k;
     return;
   }
-  const goal = speed > target ? Math.max(target, speed - (speed - target) * friction * 0.35 * dt - 2 * dt) : target;
+  const goal = speed > target ? Math.max(target, speed - ((speed - target) * friction * 0.35 + 2) * (1 - keep) * dt) : target;
   const dx = wish[0] * goal - v[0], dz = wish[1] * goal - v[2];
-  const d = Math.hypot(dx, dz), step = accel * dt;
+  // The first steps are quicker, and so is turning against the motion: a counter-strafe stops at once.
+  const against = speed > 0.5 ? Math.max(0, -(v[0] * wish[0] + v[2] * wish[1]) / speed) : 0;
+  const start = speed < target * 0.5 ? 0.5 : 0;
+  const d = Math.hypot(dx, dz), step = accel * (1 + start + against * 0.9) * dt;
   if (d <= step) { v[0] += dx; v[2] += dz; } else { v[0] += dx / d * step; v[2] += dz / d * step; }
 }
 

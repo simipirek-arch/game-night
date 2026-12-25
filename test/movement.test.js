@@ -3,10 +3,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWorld } from '../shared/world.js';
 import { ANIMALS, F, HUNTER, TRUCK } from '../shared/defs.js';
+import { buildMap } from '../shared/maps/index.js';
 import { createHunterState, resetHunter, stepHunter, leanOffset } from '../client/game/player.js';
 import { createAnimalState, resetAnimal, startAbility, stepAnimal } from '../client/game/animal.js';
 import { createTruckState, rayTruck, resolveOnTruck, setTruckPose, stepTruck, toTruckLocal, truckPoint } from '../client/game/truck.js';
 import { resetState } from '../client/game/movement.js';
+import { createDelay, createHistory } from '../client/game/history.js';
+import { createWeapons } from '../client/game/weapons.js';
 
 const DT = 1 / 120;
 // Flat 80 m arena: long wall at x = 10, steep hill in the west, tree, thick block, truck ramp.
@@ -19,6 +22,9 @@ const world = createWorld({
     { t: 'box', min: [30, 0, -30], max: [40, 6, -20] },
     { t: 'ramp', min: [18, 0, 0], max: [26, 1.6, 10], dir: 'z-' },
     { t: 'box', min: [-6, 1.3, 20], max: [0, 1.6, 40] },
+    { t: 'box', min: [50, 0, 50], max: [54, 2.15, 54] },                                                       // can be climbed
+    { t: 'box', min: [50, 0, 60], max: [54, 2.8, 64] },                                                        // too high
+    { t: 'box', min: [50, 0, 70], max: [54, 1.8, 74] }, { t: 'box', min: [50, 2.5, 69.5], max: [54, 3, 74] }, // no room on top
   ],
 });
 const keys = (o = {}) => ({ forward: 0, right: 0, jump: false, jumpPressed: false, sprint: false, crouch: false, crouchPressed: false, lean: 0, ...o });
@@ -47,6 +53,56 @@ test('sprint is reached fast and stops fast', () => {
   assert.ok(s.flags & F.SPRINT);
   run(0.35, keys());
   assert.ok(flat(s.v) < 0.2);
+});
+
+test('a counter-strafe and letting go stop the hunter within 0.13 s', () => {
+  const { s, run } = hunter([0, 0, 0]);
+  run(0.4, keys({ right: 1 }));
+  run(0.08, keys({ right: -1 }));
+  assert.ok(s.v[0] < 1, `counter-strafe ${s.v[0]}`);
+  run(0.4, keys({ forward: 1, sprint: true }));
+  run(0.13, keys());
+  assert.ok(flat(s.v) < 1, `stop ${flat(s.v)}`);
+});
+
+test('a ledge of 2.15 m is climbed fast; a higher one and one without room are not', () => {
+  const at = (z) => {
+    const h = hunter([52, 0, z + 6]);
+    h.run(0.3, keys({ forward: 1, sprint: true }));
+    h.run(0.75, keys({ forward: 1, sprint: true, jump: true, jumpPressed: true }));
+    return h;
+  };
+  const up = at(50);
+  assert.ok(up.events.includes('mantle'));
+  assert.ok(Math.abs(up.s.p[1] - 2.15) < 0.01 && up.s.ground, `on top ${up.s.p}`);
+  assert.ok(flat(up.s.v) > 4, 'keeps running');
+  const high = at(60);
+  assert.ok(!high.events.includes('mantle') && high.s.p[2] > 64.3);
+  const tight = at(70);
+  assert.ok(!tight.events.includes('mantle') && tight.s.p[1] < 1.79, `${tight.s.p}`);
+});
+
+test('slide-hops keep the momentum, cancelling a slide too', () => {
+  const { s, run } = hunter([0, 0, 75]);
+  run(0.4, keys({ forward: 1, sprint: true }));
+  run(0.05, keys({ forward: 1, sprint: true, crouch: true, crouchPressed: true }));
+  for (let i = 0; i < 3; i++) {
+    run(0.72, keys({ forward: 1, sprint: true, jump: true, jumpPressed: true, crouch: true }));
+    assert.ok(flat(s.v) > 11.5, `hop ${i}: ${flat(s.v)}`);
+    s.p[2] = s.prev[2] = 60;
+  }
+  run(0.4, keys({ forward: 1, sprint: true, crouch: true }));
+  const before = flat(s.v);
+  run(0.1, keys({ forward: 1, sprint: true }));
+  assert.ok(!s.slide && flat(s.v) > before * 0.95, `cancel ${before} -> ${flat(s.v)}`);
+});
+
+test('a wallrun starts from a jump at 40 degrees into the wall and keeps the speed', () => {
+  const { s, run, events } = hunter([5, 0, 40], -40 * Math.PI / 180);
+  run(0.45, keys({ forward: 1, sprint: true }));
+  run(0.45, keys({ forward: 1, sprint: true, jumpPressed: true }));
+  assert.ok(events.includes('wallrun'), `${events}`);
+  assert.ok(flat(s.v) > 7, `speed ${flat(s.v)}`);
 });
 
 test('slide boosts once, decays, and a slide-jump keeps the speed', () => {
@@ -144,6 +200,31 @@ test('no NaN and no tunnelling in a long random run', () => {
     assert.ok(Math.abs(s.p[0]) <= 80 && Math.abs(s.p[2]) <= 80);
     assert.ok(!(s.p[0] > 10.1 && s.p[0] < 10.9 && Math.abs(s.p[2]) < 59 && s.p[1] < 8.9), `inside the wall ${s.p}`);
   }
+});
+
+for (const id of ['city', 'jungle']) test(`random running, sliding and climbing on ${id} never ends inside a solid`, () => {
+  const map = buildMap(id), real = createWorld(map);
+  let seed = 11, mantles = 0;
+  const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  for (let n = 0; n < 12; n++) {
+    const at = map.spawns.animals[n % map.spawns.animals.length], s = createHunterState();
+    resetState(s, [at.x, map.heightAt(at.x, at.z), at.z], rnd() * 6.28); resetHunter(s);
+    for (let i = 0; i < 160; i++) {
+      s.yaw += (rnd() - 0.5) * (rnd() > 0.8 ? 4 : 0.8);
+      const input = keys({ forward: rnd() > 0.1 ? 1 : 0, right: Math.round(rnd() * 2 - 1), sprint: rnd() > 0.2, jump: rnd() > 0.4, jumpPressed: rnd() > 0.5, crouch: rnd() > 0.7, crouchPressed: rnd() > 0.7 });
+      for (let k = 0; k < 24; k++) {
+        const x = s.p[0], z = s.p[2];
+        stepHunter(s, input, DT, real, mods(), (e) => { if (e === 'mantle') mantles++; });
+        input.jumpPressed = input.crouchPressed = false;
+        assert.ok(s.p.every(Number.isFinite) && Math.hypot(s.p[0] - x, s.p[2] - z) < 0.9, `jump from ${x},${z} to ${s.p}, mantle ${s.mantle} ${s.mantleFrom} -> ${s.mantleTo}`);
+      }
+      if (s.mantle > 0) continue;
+      const [dx, dz] = real.collideCircle(s.p[0], s.p[2], HUNTER.radius * 0.8, s.p[1] + 0.6, s.p[1] + HUNTER.crouchHeight);
+      assert.ok(Math.hypot(dx, dz) < 0.05, `inside a solid at ${s.p}: ${dx} ${dz}`);
+      assert.ok(s.p[1] > map.heightAt(s.p[0], s.p[2]) - 0.05);
+    }
+  }
+  assert.ok(mantles > 5, `only ${mantles} ledges climbed`);
 });
 
 function animal(species, p, yaw = 0) {
@@ -263,4 +344,68 @@ test('the prep zone holds a hunter without jitter and pulls a distant one in smo
   assert.ok(far.s.p[2] > 11.5, 'no jump');
   far.run(1, keys(), mods({ leash }));
   assert.ok(far.s.p[2] < 5.01);
+});
+
+test('interpolation follows a run, does not overshoot a stop and heals a wrong guess without a jump', () => {
+  const h = createHistory(), out = { p: [0, 0, 0], a: [0, 0], v: [0, 0, 0] };
+  const x = (t) => Math.min(6, t * 0.008); // 8 m/s, stops at 6 m
+  let last = null, sent = 0;
+  for (let t = 0; t < 1400; t += 4) {
+    while (sent + 60 <= t) { h.push([sent, x(sent), 0, 0, 0, 0, 1, 0]); sent += 33; }
+    if (!h.sample(t - 80, 2, out)) continue;
+    if (last !== null && t > 300) assert.ok(Math.abs(out.p[0] - last) < 0.008 * 4 * 1.8 + 0.001, `step ${out.p[0] - last} at ${t}`);
+    assert.ok(out.p[0] <= 6.3, `overshoot ${out.p[0]}`);
+    last = out.p[0];
+  }
+  assert.ok(Math.abs(last - 6) < 0.001);
+  // Snapshots stop for a while: the actor runs on, then the error fades.
+  h.clear();
+  for (let t = 0; t <= 330; t += 33) h.push([t, t * 0.008, 0, 0, 0, 0, 1, 0]);
+  h.sample(320, 2, out); h.sample(420, 2, out);
+  const guess = out.p[0];
+  h.push([430, 330 * 0.008 + 0.1, 0, 0, 0, 0, 1, 0]);
+  h.sample(424, 2, out);
+  assert.ok(Math.abs(out.p[0] - guess) < 0.1, `jump ${out.p[0] - guess}`);
+});
+
+test('a state that missed one server tick does not freeze a runner', () => {
+  const h = createHistory(), out = { p: [0, 0, 0], a: [0, 0], v: [0, 0, 0] };
+  for (let i = 0; i < 12; i++) h.push([i * 33, (i === 6 ? 5 : i) * 0.264, 0, 0, 0, 0, 1, 0]);
+  for (let t = 100; t < 300; t += 8) { h.sample(t, 2, out); assert.ok(Math.abs(out.p[0] - t * 0.008) < 0.02, `${out.p[0]} at ${t}`); }
+});
+
+test('the render delay is 60-80 ms on a stable link and covers 40 ms of jitter', () => {
+  const settle = (late) => { const d = createDelay(); for (let i = 0; i < 300; i++) { d.arrived(late(i), i * 33.3); d.update(1 / 30); } return d.value; };
+  const stable = settle((i) => 30 + i % 3), jitter = settle((i) => 20 + (i * 17) % 41);
+  assert.ok(stable >= 60 && stable <= 80, `stable ${stable}`);
+  assert.ok(jitter >= 85 && jitter < 105, `jitter ${jitter}`);
+});
+
+test('recoil is the same in every spray and settles; standing shots are more accurate than running ones', () => {
+  const spray = () => {
+    const path = [], w = createWeapons({ fire: (id, def, spread) => path.push([w.recoil[0], w.recoil[1], spread]), reload() {}, empty() {}, equip() {}, detonate() {} });
+    w.setSlots(['ak', null, null, null, null, null]);
+    const ctl = { fire: false, firePressed: false, aim: false, aimPressed: false, reload: false }, still = { speed: 0, ground: true, slide: false, crouch: false };
+    for (let i = 0; i < 60; i++) w.update(1 / 60, ctl, still);
+    const run = { ...still, speed: 8.6 };
+    w.update(1 / 60, ctl, run); const moving = w.spread; w.update(1 / 60, ctl, still);
+    for (let i = 0; i < 90; i++) w.update(1 / 60, { ...ctl, fire: true }, still);
+    for (let i = 0; i < 60; i++) w.update(1 / 60, ctl, still);
+    return { path, moving, rest: w.recoil[0] };
+  };
+  const a = spray(), b = spray();
+  assert.ok(a.path.length >= 14);
+  a.path.forEach((p, i) => assert.ok(Math.hypot(p[0] - b.path[i][0], p[1] - b.path[i][1]) < 0.012, `shot ${i} differs`));
+  assert.ok(a.path[0][2] < 0.6 && a.path[8][2] > a.path[0][2] * 2 && a.moving > a.path[0][2] * 2, `${a.path[0][2]} ${a.path[8][2]} ${a.moving}`);
+  assert.ok(Math.abs(a.rest) < 0.002);
+});
+
+test('the handbrake makes the truck drift and the slide turns back into speed', () => {
+  const { s, run } = truck([-15, 0, 75]);
+  run(2.6, drive({ throttle: 1 }));
+  run(0.7, drive({ throttle: 1, steer: 1, handbrake: true }));
+  assert.ok(s.drift > 0.9 && Math.abs(s.slip) > 4, `slip ${s.slip}`);
+  const speed = flat(s.v);
+  run(0.5, drive({ throttle: 1 }));
+  assert.ok(flat(s.v) > speed * 0.75, `${speed} -> ${flat(s.v)}`);
 });

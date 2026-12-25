@@ -1,14 +1,17 @@
 // Thrown and launched things: grenades, dynamite, bolts, mines, remote charges and duck droppings.
-import { WEAPONS, ANIMALS } from '../shared/defs.js';
+import { ANIMAL_WEAPONS, WEAPONS, ANIMALS } from '../shared/defs.js';
 import { rv } from './protocol.js';
-import { dist2d, inPlay, isAlive, isBurrowed, isHunter, isCrouched, specOf } from './actors.js';
+import { centre, dist2d, eyeOf, inPlay, isAlive, isBurrowed, isHunter, isCrouched, specOf } from './actors.js';
 import { rayActor } from '../shared/world.js';
-import { damage, dmgBonus, explode } from './combat.js';
+import { damage, dmgBonus, explode, inCone } from './combat.js';
 import { damageTruck, rayTruck } from './truck.js';
+import { shield } from './arms.js';
 
 const MAX_STICKY = 3;       // per kind and player
 const SAFE_TIME = 0.25;     // seconds in which a projectile ignores its thrower and the truck they ride
 const SUBSTEP = 1.2;        // metres
+const REFLECT_SLACK = 1.5, REFLECT_SPEED = 26, REFLECT_AIM = Math.cos(25 * Math.PI / 180); // metres, m/s
+const FORK = { gravity: ANIMAL_WEAPONS.pitchfork.thrown.gravity, impact: true, direct: true, stay: true, bounce: 0, fuse: 6 };
 const POOP = { gravity: 18, impact: true, bounce: 0, fuse: 6 };
 
 function add(g, p, w, cfg, o, v, blast) {
@@ -36,6 +39,41 @@ export function launchPoop(g, p) {
   const pr = add(g, p, 'poop', POOP, o, v, { radius: ab.radius, dmg: ab.dmg });
   g.emit({ t: 'poop', id: pr.id, by: p.id, o: rv(o), v: rv(v) });
 }
+
+/** A thrown pitchfork: hurts hunters, sticks in walls. Owned by the arms code until it is back. */
+export function launchFork(g, p, w, o, d, dmg, truckDmg) {
+  const t = w.thrown, k = 0.5;
+  const v = [d[0] * t.speed + p.vel[0] * k, d[1] * t.speed + 1.5, d[2] * t.speed + p.vel[2] * k];
+  const pr = add(g, p, 'pitchfork', FORK, o, v, { dmg, truckDmg, head: 1 });
+  g.emit({ t: 'proj', id: pr.id, w: 'pitchfork', o: rv(o), v: rv(v), by: p.id });
+  return pr;
+}
+
+/** A swung bat sends flying things back where the batter looks. They are the batter's from then on. */
+export function reflectNear(g, p, { d, range, cone }) {
+  const eye = eyeOf(p);
+  for (const pr of g.projectiles.values()) {
+    if (pr.stuck || pr.by === p || !isHunter(pr.by) || inCone(eye, d, pr.pos, pr.pos[1], pr.pos[1], range + REFLECT_SLACK, cone + 20) === Infinity) continue;
+    const speed = Math.max(REFLECT_SPEED, Math.hypot(pr.v[0], pr.v[1], pr.v[2]));
+    pr.v = returnTo(pr, eye, d, speed) ?? [d[0] * speed, d[1] * speed + 2, d[2] * speed];
+    pr.by = p;
+    pr.age = 0;
+    // Whatever it was, it now goes off where it lands.
+    pr.cfg = { ...pr.cfg, impact: true, sticky: false, remote: false, bounce: 0, fuse: 5 };
+    g.emit({ t: 'reflect', id: pr.id, by: p.id, p: rv(pr.pos), v: rv(pr.v) });
+  }
+}
+
+/** Velocity that takes a reflected thing to whoever sent it, when the batter looks about that way. */
+function returnTo(pr, eye, d, speed) {
+  if (!inPlay(pr.by)) return null;
+  const c = centre(pr.by), look = [0, 1, 2].map((i) => c[i] - eye[i]);
+  if (look[0] * d[0] + look[1] * d[1] + look[2] * d[2] < REFLECT_AIM * Math.hypot(...look)) return null;
+  const v = [0, 1, 2].map((i) => c[i] - pr.pos[i]), l = Math.hypot(...v) || 1;
+  return [v[0] / l * speed, v[1] / l * speed + pr.cfg.gravity * l / speed / 2, v[2] / l * speed];
+}
+
+export const removeProjectile = (g, pr) => { if (g.projectiles.has(pr.id)) remove(g, pr); };
 
 function remove(g, pr) {
   g.projectiles.delete(pr.id);
@@ -88,9 +126,9 @@ function fly(g, pr) {
     for (let i = 0; i < 3; i++) pr.pos[i] += d[i] * len;
     if (Math.abs(pr.pos[0]) > g.map.half || Math.abs(pr.pos[2]) > g.map.half || pr.pos[1] < -40) { remove(g, pr); return; }
     if (!wall) continue;
-    if (cfg.direct) { remove(g, pr); return; }
-    if (cfg.impact) { blow(g, pr); return; }
-    if (cfg.sticky) {
+    if (cfg.direct && !cfg.stay) { remove(g, pr); return; }
+    if (cfg.impact && !cfg.stay) { blow(g, pr); return; }
+    if (cfg.sticky || cfg.stay) {
       pr.stuck = true;
       g.emit({ t: 'stick', id: pr.id, p: rv(pr.pos) });
       return;
@@ -106,6 +144,7 @@ function hitSomething(g, pr, d, len) {
   let best = len, target = null, part = 'body';
   g.eachActor((a) => {
     if (!inPlay(a) || isBurrowed(a) || (a === pr.by && pr.age < 1)) return;
+    if (pr.cfg.stay && !isHunter(a)) return; // the pitchfork passes other animals
     if (Math.abs(a.pos[0] - pr.pos[0]) > 5 || Math.abs(a.pos[2] - pr.pos[2]) > 5) return;
     const hit = rayActor(pr.pos, d, [a.pos[0], a.pos[1], a.pos[2], a.yaw], specOf(a), isCrouched(a));
     if (hit && hit.dist <= best) { best = hit.dist; target = a; part = hit.part; }
@@ -117,9 +156,10 @@ function hitSomething(g, pr, d, len) {
   if (!target) return false;
   for (let i = 0; i < 3; i++) pr.pos[i] += d[i] * best;
   if (!pr.cfg.direct) { blow(g, pr); return true; }
-  const { head } = pr.blast, dmg = pr.blast.dmg * dmgBonus(pr.by);
-  if (target === 'truck') damageTruck(g, dmg * 0.15, pr.by, [d[0] * 0.3, 0, d[2] * 0.3]);
-  else damage(g, target, dmg * (part === 'head' ? head : 1), { by: pr.by, w: pr.w, part, p: pr.pos });
+  const { head } = pr.blast, cover = target === 'truck' ? 1 : shield(g, target, [pr.pos[0] - d[0] * 3, 0, pr.pos[2] - d[2] * 3]);
+  const dmg = cover * pr.blast.dmg * dmgBonus(pr.by);
+  if (target === 'truck') damageTruck(g, pr.blast.truckDmg ?? dmg * 0.15, pr.by, [d[0] * 0.3, 0, d[2] * 0.3]);
+  else damage(g, target, dmg * (part === 'head' && cover === 1 ? head : 1), { by: pr.by, w: pr.w, part, p: pr.pos });
   remove(g, pr);
   return true;
 }

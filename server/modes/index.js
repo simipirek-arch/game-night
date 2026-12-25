@@ -5,6 +5,8 @@
 //   join(g, p) / leave(g, p)   player enters a running match / drops out for good
 //   damageScale(g, by, to)     0 = no damage; team rules and friendly fire
 //   onDefeat(g, actor, by, w)  hp reached 0
+//   onDamage(g, actor, by, amt) after every hit, onFlip(g, by) somebody turned the truck over
+//   bountyOf(g, p)             reward on this player's head, 0 = none
 //   onSale(g, carcass, by), onEaten(g, p, carcass)
 import teams from './teams.js';
 

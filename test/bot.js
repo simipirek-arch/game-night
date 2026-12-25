@@ -3,14 +3,14 @@
 // to the shop and measure the connection: a realistic load, not good players.
 import { pathToFileURL } from 'node:url';
 import WebSocket from 'ws';
-import { ANIMALS, ANIMAL_IDS, F, HUNTER, NET_HZ, WEAPONS, WEAPON_IDS } from '../shared/defs.js';
+import { ANIMALS, ANIMAL_IDS, ANIMAL_WEAPONS, ANIMAL_WEAPON_IDS, F, HUNTER, NET_HZ, WEAPONS, WEAPON_IDS } from '../shared/defs.js';
 import { createDecoder } from '../shared/snapshot.js';
 import { createWorld } from '../shared/world.js';
 import { createTruckState, setTruckPose, stepTruck } from '../client/game/truck.js';
 
 const worlds = new Map(); // bots of one process share the maps
 const worldOf = (id, buildMap) => { if (!worlds.has(id)) worlds.set(id, createWorld(buildMap(id))); return worlds.get(id); };
-const DRIVE_STEPS = 6; // of 1/120 s per tick, like the client
+const DRIVE_STEPS = Math.round(120 / NET_HZ); // of 1/120 s per tick, like the client
 
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
@@ -20,8 +20,8 @@ export class Bot {
     Object.assign(this, { name, buildMap, room });
     this.pos = [0, 0, 0]; this.vel = [0, 0, 0]; this.yaw = 0; this.grounded = true;
     this.placed = false; this.others = []; this.bytes = 0; this.types = {}; this.nextFire = 0; this.nextTurn = 0; this.errors = [];
-    this.truck = createTruckState(); this.driving = false; this.nextAct = 0; this.nextAbility = 0; this.nextSpecial = 0; this.nextPing = 0; this.reverseUntil = 0;
-    this.carcasses = []; this.arrivals = []; this.rtts = []; this.stats = { shots: 0, throws: 0, poops: 0, specials: 0, drove: 0, sold: 0, kills: 0, downs: 0, booms: 0 };
+    this.truck = createTruckState(); this.driving = false; this.nextAct = 0; this.nextAbility = 0; this.nextSpecial = 0; this.nextPing = 0; this.reverseUntil = 0; this.sawing = false; this.combo = 0; this.arm = 0;
+    this.carcasses = []; this.arrivals = []; this.rtts = []; this.stats = { shots: 0, throws: 0, poops: 0, swings: 0, nails: 0, sawn: 0, tosses: 0, specials: 0, drove: 0, sold: 0, kills: 0, downs: 0, booms: 0 };
     const decoder = createDecoder();
     this.ws = new WebSocket(url.replace(/^http/, 'ws').replace(/\/$/, '') + '/ws');
     this.ws.on('open', () => this.send({ t: 'hello', name, room, token: null }));
@@ -66,7 +66,11 @@ export class Bot {
     if (was?.st === 'alive' && this.me.st === 'dead') this.send({ t: 'species', s: Math.random() < 0.4 ? 'duck' : pick(ANIMAL_IDS) });
     if (R.phase !== 'prep' || before?.phase === 'prep') return;
     this.send({ t: 'species', s: pick(ANIMAL_IDS) });
-    if (this.me.role === 'hunter') {
+    if (this.me.role === 'animal') {
+      const arms = ANIMAL_WEAPON_IDS.slice(1).filter((id) => ANIMAL_WEAPONS[id].price <= this.me.money && !this.me.arms.includes(id));
+      if (arms.length) this.send({ t: 'buy', kind: 'arm', id: pick(arms) });
+      if (Math.random() < 0.05 && this.me.arms.length > 1) this.send({ t: 'sell', arm: true, slot: 0 });
+    } else if (this.me.role === 'hunter') {
       const affordable = WEAPON_IDS.filter((id) => WEAPONS[id].price <= this.me.money && !this.me.guns.includes(id));
       if (affordable.length) this.send({ t: 'buy', kind: 'weapon', id: pick(affordable) }); // full slots: the server replaces one
       if (Math.random() < 0.15) this.send({ t: 'sell', slot: Math.floor(Math.random() * 6) });
@@ -80,6 +84,7 @@ export class Bot {
     else if (e.t === 'boom') this.stats.booms++;
     if (e.id !== this.id) return;
     if (e.t === 'spawn') { this.pos = [...e.p]; this.vel = [0, 0, 0]; this.yaw = e.yaw; this.placed = true; }
+    else if (e.t === 'saw') this.sawing = e.on;
     else if (e.t === 'push') for (let i = 0; i < 3; i++) this.vel[i] += e.v[i];
   }
 
@@ -155,7 +160,8 @@ export class Bot {
     this.grounded = res.ground;
     if (res.wall && res.ground) { this.vel[1] = spec.jump; if (Math.random() < 0.1) this.yaw += 1.5; }
 
-    let w = 0;
+    let w = hunter ? 0 : this.arm;
+    if (this.sawing && !(target?.dist < 5)) this.send({ t: 'saw', on: false });
     if (this.R.phase === 'live' && this.me.st === 'alive' && target && now > this.nextFire) w = this.attack(target, hunter, now);
     this.send({ t: 's', p: this.pos, v: this.vel, y: this.yaw, x: 0, f: this.grounded ? F.GROUND : flying ? F.FLY : 0, w });
   }
@@ -181,14 +187,35 @@ export class Bot {
     setTimeout(() => this.send({ t: 'atkhit', k: 'dive', id: target.id }), 400);
   }
 
+  /** Picks a carried weapon for the distance. Returns its index. */
+  useArm(target, o, d, now) {
+    const near = target.dist < 3.4, fits = this.me.arms.filter((id) => (ANIMAL_WEAPONS[id].type === 'ranged' ? !near : near));
+    const id = Math.random() < 0.15 || !fits.length ? 'natural' : pick(fits), w = ANIMAL_WEAPONS[id];
+    this.nextFire = now + 700;
+    if (this.sawing && id !== 'chainsaw') this.send({ t: 'saw', on: false });
+    if (id === 'natural') { if (near) this.send({ t: 'atk', k: 'primary', o, d }); }
+    else if (id === 'chainsaw') { if (!this.sawing) { this.send({ t: 'saw', on: true }); this.stats.sawn++; } }
+    else if (w.type === 'ranged') {
+      if (target.dist > 40) return 0;
+      const hits = Math.random() < 0.15 ? [{ id: target.id, part: 'body', n: Math.ceil(w.pellets / 2) }] : [];
+      this.send({ t: 'shoot', w: id, o, d: Array.from({ length: w.pellets }, () => d.map((x) => x + (Math.random() - 0.5) * 0.08)), hits });
+      this.nextFire = now + 60000 / w.rpm * (w.auto ? 1.2 : 3); this.stats.nails++;
+    } else if (w.thrown && Math.random() < 0.3) { this.send({ t: 'toss', o, d }); this.stats.tosses++; }
+    else {
+      const c = w.combo ? this.combo++ % w.combo.length : 0;
+      this.send({ t: 'wind', w: id, c });
+      setTimeout(() => this.send({ t: 'swing', w: id, o, d, c }), w.windup * 1000);
+      this.nextFire = now + w.cooldown * 1000; this.stats.swings++;
+    }
+    return ANIMAL_WEAPON_IDS.indexOf(id);
+  }
+
   attack(target, hunter, now) {
     const o = [this.pos[0], this.pos[1] + 1.5, this.pos[2]];
     const v = [target.pos[0] - o[0], target.pos[1] + 0.6 - o[1], target.pos[2] - o[2]], l = Math.hypot(...v) || 1;
     const d = v.map((x) => x / l);
     if (!hunter) {
-      if (target.dist < 3) this.send({ t: 'atk', k: 'primary', o, d });
-      this.nextFire = now + 700;
-      return 0;
+      return this.arm = this.useArm(target, o, d, now);
     }
     if (this.me.seat === 0) return 0;
     const boom = Math.random() < 0.05;

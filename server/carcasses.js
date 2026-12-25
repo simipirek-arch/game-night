@@ -19,7 +19,7 @@ export function spawnCarcass(g, actor) {
     id: g.nextCarcass++, s: actor.species, where: 'ground', slot: null, by: null,
     pos: [actor.pos[0], actor.pos[1] + 0.3, actor.pos[2]],
     vel: [actor.vel[0] * 0.4, 3, actor.vel[2] * 0.4], ry: actor.yaw,
-    wild: actor.wild === true, name: actor.name, asleep: false, moved: true, noCatchUntil: 0, touchedBy: null,
+    wild: actor.wild === true, gold: actor.gold === true, name: actor.name, asleep: false, moved: true, noCatchUntil: 0, touchedBy: null,
   };
   g.carcasses.set(c.id, c);
   g.dirtyC = true;
@@ -181,7 +181,7 @@ function eat(g, p, c) {
   const t = (g.now - p.carrySince) / 1000, need = g.mode.rules.eatTime;
   if (t < need) {
     p.eating = true;
-    if (g.tick % 5 === 0) g.emit({ t: 'hold', id: p.id, k: 'eat', pct: r2(t / need), target: c.id });
+    if (g.tick % 8 === 0) g.emit({ t: 'hold', id: p.id, k: 'eat', pct: r2(t / need), target: c.id });
     return;
   }
   release(g, p);
@@ -196,5 +196,6 @@ export const carcassList = (g) => [...g.carcasses.values()].map((c) => {
   if (c.where === 'bed') o.slot = c.slot;
   if (c.where === 'carried') o.by = c.by;
   if (!c.wild) o.name = c.name;
+  if (c.gold) o.gold = true;
   return o;
 });

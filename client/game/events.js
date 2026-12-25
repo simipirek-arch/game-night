@@ -1,8 +1,8 @@
 // Reactions to server events: feed, sounds, effects and what they do to the local player.
-import { ANIMALS, F, WEAPONS } from '../../shared/defs.js';
+import { ANIMALS, F, WEAPONS, weaponDef } from '../../shared/defs.js';
 import { angleDiff } from './math.js';
 
-const PREDICTED_MS = 600; // a hit marker already shown is not repeated for the server's confirmation
+const PREDICTED_MS = 900; // a hit marker already shown is not repeated for the server's confirmation
 
 /** Returns {[eventType]: handler}. */
 export function createEvents(game, { ui, audio, net }) {
@@ -27,8 +27,19 @@ export function createEvents(game, { ui, audio, net }) {
 
   const VOICES = { duck: 'quack', rabbit: 'squeak', wolf: 'growl', boar: 'oink', bear: 'growl' };
 
+  const lastHit = new Map(); // actor -> last own hit, for the way it falls
+  /** The dead animal flies away from the blow. */
+  function tumble(e) {
+    const from = e.by != null ? where(e.by) : null, a = actors.get(e.id);
+    if (!a || isMe(e.id)) return;
+    let v = null;
+    if (from) { const x = a.pos[0] - from[0], z = a.pos[2] - from[2], l = Math.hypot(x, z) || 1; v = [x / l * 5, 3.5, z / l * 5]; }
+    actors.die(e.id, { v, p: lastHit.get(e.id)?.p });
+    lastHit.delete(e.id);
+  }
+
   return {
-    shot(e) { if (!isMe(e.id)) shooting.remote(e, WEAPONS[e.w]); },
+    shot(e) { if (!isMe(e.id)) shooting.remote(e, weaponDef(e.w)); },
     reload(e) { if (!isMe(e.id)) { actors.trigger(e.id, 'reload'); sound('reload', e.id, 0.5); } },
     atk(e) {
       if (isMe(e.id)) return;
@@ -42,8 +53,9 @@ export function createEvents(game, { ui, audio, net }) {
     dmg(e) {
       if (isMe(e.id)) {
         if (game.me) game.me.hp = e.hp;
-        audio.play('hurt'); fx.shake(Math.min(0.8, 0.15 + e.amt / 100));
+        audio.play('hurt'); fx.shake(Math.min(0.6, 0.1 + e.amt / 130));
         const from = e.by != null && !isMe(e.by) && where(e.by);
+        game.hurt(e.amt, from || null);
         if (from) {
           const c = game.camera;
           ui.damageFrom(angleDiff(Math.atan2(c.position.x - from[0], c.position.z - from[2]), c.rotation.y));
@@ -54,9 +66,10 @@ export function createEvents(game, { ui, audio, net }) {
       const tough = ((actors.get(e.id)?.flags ?? 0) & F.TOUGH) !== 0;
       const mark = (p) => { if (tough) { fx.impact(p, [0, 1, 0], 'metal'); audio.play('clang', { pos: p }); } else fx.blood(p); };
       if (!isMe(e.by)) { if (e.p) mark(e.p); return; }
+      lastHit.set(e.id, { p: e.p, amt: e.amt });
       const shown = game.predicted.get(e.id);
       if (shown && performance.now() - shown < PREDICTED_MS) return;
-      if (e.p) mark(e.p);
+      if (e.p) { mark(e.p); game.damageNumber(e.p, e.amt, e.part === 'head' ? 'head' : 'hit'); }
       ui.hitmarker(tough ? 'tough' : e.part === 'head' ? 'head' : 'hit');
       if (!tough) audio.play('hit', { vol: 0.7 });
     },
@@ -69,9 +82,15 @@ export function createEvents(game, { ui, audio, net }) {
     kill(e) {
       const victim = player(e.id), by = player(e.by);
       ui.kill({ by: e.byName ?? (e.by != null ? nameOf(e.by) : null), victim: e.name ?? nameOf(e.id), weapon: e.w, byTeam: by?.team, team: victim?.team });
+      if (isMe(e.id)) game.killedBy(e.by, e.w);
       const pos = where(e.id), species = victim?.role === 'animal' ? victim.species : actors.get(e.id)?.species;
       if (pos && species) { if (ANIMALS[species].fly) fx.feathers(pos); if (!isMe(e.id)) audio.play(VOICES[species] ?? 'squeak', { pos }); }
-      if (isMe(e.by)) { ui.hitmarker('kill'); audio.play('headshot', { vol: 0.8 }); ui.popup(victim ? `Ulovil jsi: ${victim.name}` : `Ulovil jsi: ${e.name}`); }
+      if (isMe(e.by) && !isMe(e.id)) {
+        const last = lastHit.get(e.id);
+        if (pos && last) { at[1] += 0.3; game.damageNumber(at, last.amt, 'kill'); }
+      }
+      tumble(e);
+      if (isMe(e.by)) { ui.hitmarker('kill'); game.sfx('kill_confirm', { vol: 0.8 }); ui.popup(victim ? `Ulovil jsi: ${victim.name}` : `Ulovil jsi: ${e.name}`); }
     },
     revive(e) {
       sound('revive', e.id);
@@ -81,12 +100,16 @@ export function createEvents(game, { ui, audio, net }) {
       projectiles.launch(e.id, e.w, e.o, e.v);
       if (isMe(e.by)) return;
       actors.trigger(e.by, 'shoot');
-      sound(WEAPONS[e.w].cat === 'výbušniny' ? 'throw' : `shot_${e.w}`, e.by, WEAPONS[e.w].silent ? 0.35 : 1);
+      const w = WEAPONS[e.w]; // the pitchfork is not among them
+      sound(!w || w.cat === 'výbušniny' ? 'throw' : `shot_${e.w}`, e.by, w?.silent ? 0.35 : 1);
     },
     poop(e) { projectiles.poop(e.id, e.o, e.v); },
     boom(e) {
       projectiles.remove(e.id);
-      fx.explosion(e.p, e.r);
+      const floor = game.world.groundAt(e.p[0], e.p[2], e.p[1] + 0.3), c = game.camera.position;
+      fx.explosion(e.p, e.r, floor);
+      const near = 1 - Math.hypot(e.p[0] - c.x, e.p[1] - c.y, e.p[2] - c.z) / (e.r * 4.5);
+      if (near > 0) game.feel.blast(c.x - e.p[0], c.z - e.p[2], game.body.yaw, near * near);
       audio.play('boom', { pos: e.p, vol: Math.min(1, 0.4 + e.r / 10) });
     },
     stick(e) { projectiles.stick(e.id, e.p); },
@@ -139,9 +162,10 @@ export function createEvents(game, { ui, audio, net }) {
     ammo(e) { if (isMe(e.id)) weapons.setLeft(e.left); },
     bought(e) {
       if (!isMe(e.id)) return;
-      audio.play(e.kind === 'sell' ? 'cash' : 'buy');
+      audio.play(e.kind.startsWith('sell') ? 'cash' : 'buy');
       if (e.kind === 'ammo') weapons.refill();
       else if (e.kind === 'weapon') game.equipWhenOwned(e.item);
+      else if (e.kind === 'arm') game.arms.bought(e.item);
     },
     runover(e) { sound('truck_hit', e.id); },
     hold(e) { game.holdProgress(e); },

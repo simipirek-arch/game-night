@@ -1,5 +1,5 @@
 // Carcasses and flying things.
-import { ANIMALS, WEAPONS } from '../../shared/defs.js';
+import { ANIMALS, ANIMAL_WEAPONS, WEAPONS } from '../../shared/defs.js';
 import { damp, lerpAngle } from './math.js';
 import { truckPoint } from './truck.js';
 
@@ -16,11 +16,12 @@ export function createCarcasses({ scene, models, vehicle, actors }) {
         seen.add(c.id);
         let e = list.get(c.id);
         if (!e) {
-          const mesh = models.createCarcass(c.s);
+          const mesh = models.createCarcass(c.s, { gold: !!c.gold });
           scene.add(mesh);
           mesh.rotation.order = 'YXZ';
           mesh.position.set(c.p[0], c.p[1], c.p[2]);
-          list.set(c.id, e = { id: c.id, mesh, pos: [...c.p], target: [...c.p], ry: 0, targetRy: 0 });
+          const wait = c.where === 'ground' ? actors.tumbling(c.p) : 0; // its animal is still falling over
+          list.set(c.id, e = { id: c.id, mesh, pos: [...c.p], target: [...c.p], ry: 0, targetRy: 0, wait });
         }
         if (e.where && e.where !== 'ground' && c.where === 'ground') { e.pos = e.mesh.getWorldPosition(e.mesh.position.clone()).toArray(); }
         if (c.where === 'ground') e.target = [...c.p];
@@ -38,7 +39,8 @@ export function createCarcasses({ scene, models, vehicle, actors }) {
     update(dt, myId, camera, firstPerson) {
       for (const e of list.values()) {
         const m = e.mesh;
-        m.visible = e.where !== 'carried' || firstPerson || e.by !== myId;
+        if (e.wait > 0) e.wait -= dt;
+        m.visible = !(e.wait > 0) && (e.where !== 'carried' || firstPerson || e.by !== myId);
         // Back to the scene after hanging on a carrier, also when that carrier's model is gone.
         if (m.parent !== scene && (e.where !== 'carried' || !actors.get(e.by))) scene.add(m);
         if (e.where === 'bed') {
@@ -70,15 +72,18 @@ export function createCarcasses({ scene, models, vehicle, actors }) {
   return api;
 }
 
+const UP = [0, 1, 0];
+const FORK = { gravity: ANIMAL_WEAPONS.pitchfork.thrown.gravity, bounce: 0, direct: true, model: 'pitchfork' };
 const POOP = { gravity: 18, bounce: 0, model: 'poop' };
 const MAX_AGE = 95;
 
 /** Projectiles are simulated here for looks only; the server decides where they end. */
-export function createProjectiles({ scene, models, world }) {
+export function createProjectiles({ scene, models, world, fx }) {
   const list = new Map(), dir = [0, 0, 0];
   function add(id, spec, o, v) {
     remove(id);
-    const mesh = models.createProjectile(spec.model);
+    let mesh;
+    try { mesh = models.createProjectile(spec.model); } catch { mesh = models.createProjectile('bolt'); mesh.scale.setScalar(3); } // no pitchfork model yet
     mesh.position.set(o[0], o[1], o[2]);
     scene.add(mesh);
     list.set(id, { mesh, spec, p: [...o], v: [...v], rest: false, age: 0 });
@@ -89,7 +94,7 @@ export function createProjectiles({ scene, models, world }) {
   }
   return {
     list, remove,
-    launch: (id, w, o, v) => add(id, WEAPONS[w].proj, o, v),
+    launch: (id, w, o, v) => add(id, WEAPONS[w]?.proj ?? FORK, o, v),
     poop: (id, o, v) => add(id, POOP, o, v),
     stick(id, p) {
       const e = list.get(id);
@@ -113,6 +118,8 @@ export function createProjectiles({ scene, models, world }) {
           if (!b || Math.hypot(e.v[0], e.v[1], e.v[2]) < 0.6) e.rest = true;
         } else for (let i = 0; i < 3; i++) e.p[i] += e.v[i] * dt;
         e.mesh.position.set(e.p[0], e.p[1], e.p[2]);
+        if (speed > 9) fx.trail(id, e.p, e.spec.direct ? 0xdfe8ff : 0xffe2b0, e.spec.direct ? 0.05 : 0.1);
+        if (e.spec.model === 'dynamite' && (e.fuse = (e.fuse ?? 0) - dt) < 0) { e.fuse = 0.07; fx.sparks(e.p, UP, 2, 2.5); }
         if (e.spec.direct) e.mesh.rotation.set(Math.asin(dir[1]), Math.atan2(-dir[0], -dir[2]), 0, 'YXZ');
         else if (!e.rest) { e.mesh.rotation.x += dt * 7; e.mesh.rotation.y += dt * 4; }
       }

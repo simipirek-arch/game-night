@@ -1,29 +1,33 @@
 // Everybody else on the map: interpolated players and wildlife with their models and footsteps.
-import { ANIMALS, ANIMAL_IDS, F, HUNTER, TEAM_COLORS, TRUCK, WEAPON_IDS } from '../../shared/defs.js';
+import { ANIMALS, ANIMAL_IDS, ANIMAL_WEAPON_IDS, F, HUNTER, TEAM_COLORS, TRUCK, WEAPON_IDS } from '../../shared/defs.js';
 import { angleDiff } from './math.js';
 import { createHistory } from './history.js';
 import { toTruckLocal, truckPoint } from './truck.js';
 
 const WILD_ID = 100;
-const WILD_COLOR = '#8a6f4d';
+const WILD_COLOR = '#8a6f4d', GOLD_COLOR = '#ffc928';
 const WILD_DELAY = 50;       // ms; wildlife comes at half the rate, so it is drawn a bit further in the past
 const FORGET = 700;          // ms without a sample before an actor disappears
 const STEP_HEARING = 32;
+const TUMBLE = 0.5;          // seconds a dead animal rolls before its carcass takes over
+const LINGER = 120;          // ms an actor that left the map stays drawn, until the news of its death arrives
 
 export function createActors({ scene, models, world, vehicle, audio, fx }) {
   const list = new Map();
+  const dying = []; // {a, age, v, side, y}: models that fall over; no longer in the list
+  const gold = new Set(); // wildlife with a price on its head: the golden duck
   let roster = new Map(), myId = 0, newest = 0, revealed = false;
   const read = { p: [0, 0, 0], a: [0, 0], v: [0, 0, 0] }, local = [0, 0, 0], eye = [0, 0, 0];
 
   function describe(id, w) {
     const p = roster.get(id);
     if (p) return { kind: p.role, species: p.species, team: p.team, name: p.name };
-    return { kind: 'animal', species: ANIMAL_IDS[w] ?? ANIMAL_IDS[0], team: null, name: null };
+    return { kind: 'animal', species: ANIMAL_IDS[w] ?? ANIMAL_IDS[0], team: null, name: null, gold: gold.has(id) };
   }
 
   function create(id, info) {
-    const color = info.team ? TEAM_COLORS[info.team] : WILD_COLOR;
-    const model = info.kind === 'hunter' ? models.createHunter({ color, name: info.name }) : models.createAnimal(info.species, { color, name: info.name });
+    const color = info.team ? TEAM_COLORS[info.team] : info.gold ? GOLD_COLOR : WILD_COLOR;
+    const model = info.kind === 'hunter' ? models.createHunter({ color, name: info.name }) : models.createAnimal(info.species, { color, name: info.name, gold: info.gold });
     model.group.rotation.order = 'YXZ';
     scene.add(model.group);
     return {
@@ -37,10 +41,10 @@ export function createActors({ scene, models, world, vehicle, audio, fx }) {
     a.mound?.removeFromParent();
     scene.remove(a.model.group);
     a.model.dispose();
-    list.delete(a.id);
+    if (list.get(a.id) === a) list.delete(a.id);
   }
 
-  const same = (a, info) => a.kind === info.kind && a.species === info.species && a.team === info.team && a.name === info.name;
+  const same = (a, info) => a.kind === info.kind && a.species === info.species && a.team === info.team && a.name === info.name && !a.gold === !info.gold;
   const state = { speed: 0, vy: 0, flags: 0, pitch: 0, weapon: null, dt: 0, dead: false, down: false, time: 0, move: 0, seat: 0 };
 
   const api = {
@@ -51,6 +55,8 @@ export function createActors({ scene, models, world, vehicle, audio, fx }) {
       roster = new Map(players.map((p) => [p.id, p]));
       for (const a of [...list.values()]) if (a.id < WILD_ID && !roster.has(a.id)) remove(a);
     },
+    /** Wildlife roster `W`. */
+    setWild(rows) { gold.clear(); for (const w of rows) if (w.gold) gold.add(w.id); },
     /** rows = everybody on the map (wildlife only in every other snapshot), gone = ids that left it. */
     snapshot(ts, rows, gone) {
       newest = Math.max(newest, ts);
@@ -62,13 +68,32 @@ export function createActors({ scene, models, world, vehicle, audio, fx }) {
         let a = list.get(id);
         if (a && !same(a, info)) { remove(a); a = null; }
         if (!a) list.set(id, a = create(id, info));
-        a.seen = now; a.hp = r[8];
+        a.seen = now; a.hp = r[8]; a.leftAt = 0;
         a.history.push([ts, r[1], r[2], r[3], r[4], r[5], r[6], r[7]]);
       }
-      for (const id of gone) { const a = list.get(id); if (a && !a.self) remove(a); }
+      for (const id of gone) { const a = list.get(id); if (a && !a.self) { if (a.visible) a.leftAt = now; else remove(a); } }
+    },
+    /**
+     * The actor died: an animal tumbles for TUMBLE seconds. hit = {v: push of the blow, p: point}.
+     * Returns true when something is shown.
+     */
+    die(id, hit) {
+      const a = list.get(id);
+      if (!a || a.self || !a.visible || a.kind !== 'animal' || a.flags & F.BURROW) return false;
+      list.delete(id);
+      const v = [a.v[0] * 0.7 + (hit?.v?.[0] ?? 0), Math.max(1.5, a.v[1] * 0.5 + (hit?.v?.[1] ?? 2)), a.v[2] * 0.7 + (hit?.v?.[2] ?? 0)];
+      dying.push({ a, age: 0, v, side: Math.random() < 0.5 ? 1 : -1, own: !!a.model.ragdoll });
+      a.model.setTagVisible(false);
+      a.model.ragdoll?.({ v, hit: hit?.p ?? null });
+      return true;
+    },
+    /** Seconds until a carcass at p may appear: the animal that turns into it is still falling. */
+    tumbling(p) {
+      for (const d of dying) if (Math.hypot(d.a.pos[0] - p[0], d.a.pos[2] - p[2]) < 4) return Math.max(0, TUMBLE - d.age);
+      return 0;
     },
     teleport(id) { const a = list.get(id); if (a) { a.history.clear(); a.placed = false; } },
-    trigger(id, name) { list.get(id)?.model.trigger(name); },
+    trigger(id, name, options) { list.get(id)?.model.trigger(name, options); },
     flash(id) { list.get(id)?.model.flash(); },
     nameOf(id) { const p = roster.get(id); return p ? p.name : ANIMALS[list.get(id)?.species]?.name ?? 'Zvíře'; },
     /** After a howl the animals see hunters through walls. */
@@ -93,6 +118,7 @@ export function createActors({ scene, models, world, vehicle, audio, fx }) {
       const now = performance.now();
       for (const a of list.values()) {
         if (a.self) continue;
+        if (a.leftAt && now - a.leftAt > LINGER) { remove(a); continue; }
         if (now - a.seen > FORGET && newest - a.history.last?.[0] > FORGET || now - a.seen > 5000) { remove(a); continue; }
         const s = a.history.sample(a.id >= WILD_ID ? renderTime - WILD_DELAY : renderTime, 2, read);
         if (!s) { a.visible = a.model.group.visible = false; if (a.mound) a.mound.visible = false; continue; }
@@ -109,14 +135,36 @@ export function createActors({ scene, models, world, vehicle, audio, fx }) {
         if (a.kind === 'animal') specials(a, dt);
         if (a.visible) footsteps(a, dt, camPos);
       }
+      for (let i = dying.length - 1; i >= 0; i--) if (!tumble(dying[i], dt, time)) { remove(dying[i].a); dying.splice(i, 1); }
     },
-    clear() { for (const a of [...list.values()]) remove(a); },
+    clear() { for (const d of dying) remove(d.a); dying.length = 0; for (const a of [...list.values()]) remove(a); },
   };
 
   /** The owner sees the truck in the present; people standing on it must move with that picture. */
   function followRide(a) {
     toTruckLocal(vehicle.snap, a.pos, local);
     if (Math.abs(local[0]) < TRUCK.width / 2 && Math.abs(local[2]) < TRUCK.length / 2 && local[1] > 0.8 && local[1] < TRUCK.height + 0.5) truckPoint(vehicle.view, local, a.pos);
+  }
+
+  /** Flies on with the blow and rolls onto its side. A model with its own ragdoll only gets moved. */
+  function tumble(d, dt, time) {
+    const { a, v } = d;
+    d.age += dt;
+    if (d.age >= TUMBLE) return false;
+    v[1] -= 20 * dt;
+    const x = a.pos[0] + v[0] * dt, z = a.pos[2] + v[2] * dt;
+    if (world.collideCircle(x, z, a.spec.radius * 0.6, a.pos[1] + 0.6, a.pos[1] + 1)[2]) v[0] = v[2] = 0;
+    else { a.pos[0] = x; a.pos[2] = z; }
+    const floor = world.groundAt(a.pos[0], a.pos[2], a.pos[1] + 0.6);
+    a.pos[1] += v[1] * dt;
+    if (a.pos[1] < floor) { a.pos[1] = floor; v[1] = 0; const k = Math.exp(-7 * dt); v[0] *= k; v[2] *= k; }
+    const g = a.model.group, k = Math.min(1, d.age / (TUMBLE * 0.8)), roll = k * k * (3 - 2 * k);
+    g.position.set(a.pos[0], a.pos[1] + (d.own ? 0 : Math.sin(roll * Math.PI / 2) * a.spec.radius * 0.6), a.pos[2]);
+    if (!d.own) g.rotation.set(Math.sin(k * Math.PI) * 0.35, a.pos[3], d.side * roll * Math.PI / 2);
+    state.speed = 0; state.vy = v[1]; state.flags = 0; state.pitch = 0; state.weapon = null; state.dt = dt; state.time = time;
+    state.down = false; state.dead = d.own; state.seat = 0; state.move = 0;
+    a.model.setState(state);
+    return true;
   }
 
   /** What everybody sees of a rabbit under the ground and of a diving duck. */
@@ -152,6 +200,8 @@ export function createActors({ scene, models, world, vehicle, audio, fx }) {
     if (a.seat != null) { g.rotation.x = 0; g.rotation.z = 0; }
     state.speed = a.speed; state.vy = a.v[1]; state.flags = a.seat != null ? a.flags | F.SEATED : a.flags; state.pitch = a.pitch;
     state.weapon = a.kind === 'hunter' ? WEAPON_IDS[a.w] ?? null : null;
+    const arm = a.kind === 'animal' && a.id < WILD_ID && a.w > 0 ? ANIMAL_WEAPON_IDS[a.w] ?? null : null; // what an animal player holds
+    state.arm = arm; state.blocking = arm === 'pan' && (a.flags & F.AIM) !== 0; state.revving = arm === 'chainsaw' && (a.flags & F.RELOAD) !== 0;
     state.dt = dt; state.time = time; state.down = a.st === 'down'; state.dead = a.st === 'dead';
     state.seat = a.seat ?? 0; state.move = a.speed > 0.5 ? angleDiff(a.pos[3], Math.atan2(-a.v[0], -a.v[2])) : 0;
     a.model.setTagVisible(!a.self && a.team !== null && a.team === roster.get(myId)?.team);
@@ -167,7 +217,7 @@ export function createActors({ scene, models, world, vehicle, audio, fx }) {
     if (Math.hypot(a.pos[0] - camPos.x, a.pos[2] - camPos.z) > STEP_HEARING) return;
     const ground = world.map.groundType(a.pos[0], a.pos[2]);
     audio.play(`step_${ground}`, { pos: a.pos, vol: a.id >= WILD_ID ? 0.35 : 0.8 });
-    if (a.speed > 9 && ground !== 'asphalt') fx.dust(api.eye(a, eye).fill(a.pos[1] + 0.1, 1, 2));
+    if (a.speed > 7) { eye[0] = a.pos[0]; eye[1] = a.pos[1] + 0.1; eye[2] = a.pos[2]; fx.spray(eye, a.v, ground, a.speed > 10 ? 0.5 : 0.25); }
   }
   return api;
 }

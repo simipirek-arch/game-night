@@ -1,6 +1,6 @@
 # Boyzzz Game Night
 
-Střílečka v prohlížeči pro 1 až 8 hráčů. Jeden tým loví, druhý hraje za zvěř, která se brání, a v poločase se role vymění. Lovci mají zbraně, obchod a pickup Kachnomobil. Zvěř létá, skáče, kouše, krade úlovky z korby a převrací auto.
+Střílečka v prohlížeči pro 1 až 8 hráčů. Jeden tým loví, druhý hraje za zvěř, která se brání, a v poločase se role vymění. Lovci mají zbraně, obchod a pickup Kachnomobil. Zvěř má mačety, motorovky a černý trh, létá, skáče, kouše, krade úlovky z korby a převrací auto.
 
 Nic se neinstaluje: hostitel založí lobby, pošle odkaz a hraje se. Hraje se na počítači s klávesnicí a myší.
 
@@ -26,7 +26,26 @@ Speciální schopnosti na klávese **E**:
 
 Po mapě běhá i divoká zvěř řízená počítačem: kachny a králíci utíkají, vlci, divočáci a medvědi se brání.
 
-## Zbraně
+## Výzbroj zvěře
+
+Zvěř neběhá s prázdnýma. Každé zvíře má svůj útok a k tomu **dvě zbraně**, mačetu dostane zadarmo. Zbytek prodává **Černý trh** (klávesa B): v přípravě, po smrti, 8 sekund po návratu do hry a do 14 m od míst, kde se zvěř objevuje.
+
+| Zbraň | Cena | K čemu je |
+|---|---|---|
+| Mačeta | zdarma | rychlé trojkombo, třetí sek bolí nejvíc |
+| Baseballka | 250 | odpálí lovce i letící výbušninu zpátky, vybuchne jemu |
+| Babiččina pánev | 350 | omráčí (lovec 0,8 s nestřílí), podržením R kryje zepředu 75 % střel |
+| Vidle | 450 | dlouhý dosah, G je hodí; vrátí se do 4 s, nebo si pro ně dojdi |
+| Dřevorubecká sekera | 600 | pomalá, medvěd s ní skolí lovce bez vesty jednou ranou, seká i auto |
+| Hřebíkovačka | 700 | střílí na dálku, nejlepší do 12 m |
+| Motorovka | 900 | drž levé tlačítko a řež, benzín vydrží 5 s a sám se dolévá |
+| Upilovaná dvojka | 1200 | dvě rány zblízka |
+
+Větší zvíře bije víc: kachna 75 %, králík 85 %, vlk 100 %, divočák 110 %, medvěd 130 %.
+
+Zvěř začíná poločas s 300 $ a za každé další kolo dostane 300. Dál vydělává: 1 $ za bod poškození lovcům, 250 za vyřazení lovce, 80 za asistenci, 200 za převrácené auto a 150 za sežraný úlovek. Na lovce, který toho v poločase prodal nejvíc, je **odměna** 200 navíc. Zbraně přežijí smrt a vydrží do konce poločasu, prodat jdou za polovinu.
+
+## Zbraně lovců
 
 | Kategorie | Zbraně (cena v obchodě) |
 |---|---|
@@ -68,8 +87,13 @@ Lovec unese **4 zbraně a 2 druhy výbušnin**, startovní pistole zabírá jede
 | B | obchod |
 | G | hodit úlovek |
 | **Jen zvěř** | |
-| Levé tlačítko | útok |
+| Levé tlačítko | útok zbraní v tlapě, motorovku drž |
 | Pravé tlačítko | schopnost |
+| 1 | vlastní zuby, drápy a zobák |
+| 2 a 3, kolečko | nesené zbraně |
+| R | přebít; s pánví držet = krýt se |
+| G | hodit vidle (když neneseš úlovek) |
+| B | Černý trh |
 | E | speciální schopnost |
 | N | vybrat zvíře |
 
@@ -83,6 +107,8 @@ Po vyřazení přepínáš levým a pravým tlačítkem, koho sleduješ.
 - **Zvěř** má 5 životů na kolo, po 4 sekundách se vrací a může si vybrat jiný druh. Když zvíře (vlk, divočák, medvěd) úlovek nese 5 sekund, sežere ho a získá život.
 - Po mrtvém zvířeti zůstane úlovek. Lovci ho dovezou nebo donesou k obchodu a prodají: peníze se rozdělí mezi lovce a tým dostane body.
 - Týmové body se získávají jen za lov, takže rozhoduje, který tým loví líp: skolené zvíře hráče 2, prodaný úlovek hráče 3, prodaný divoký úlovek 1, vybití všech životů zvěře bonus 5. Za vyřazeného lovce dostane hráč za zvěř 2 osobní body do tabulky.
+- Od druhého kola každého poločasu se v přípravě vylosuje událost: **Zlatá kachna** (jedna divoká kachna má ve výkupu trojnásobnou cenu), **Mlha**, nebo **Výprodej** (obchod i černý trh o 40 % levnější).
+- Asistence: kdo soupeře zranil do 10 sekund před tím, než ho dorazil někdo jiný, dostane peníze (lovec 50, zvěř 80).
 - Kolo končí vypršením času, vyřízením všech lovců, nebo když zvěři dojdou životy.
 - Zbraně, peníze a vylepšení vydrží do konce poločasu. Lovci se můžou zranit i navzájem (50 %).
 - Vyhrává tým s více body za oba poločasy.
@@ -106,7 +132,7 @@ Na co myslet u plánu zdarma:
 
 - **Po 15 minutách bez provozu server usne.** Další otevření stránky ho probudí, trvá to asi minutu. Otevři si ho chvíli před hraním.
 - Po uspání, restartu nebo novém nasazení **zmizí všechna lobby**. Založ nové a pošli nový odkaz.
-- V ceně je **5 GB odchozích dat za měsíc**. Plná hra v 8 lidech spotřebuje zhruba 0,3 až 0,5 GB za hodinu, tedy to vyjde asi na 10 až 15 hodin hraní. Když data dojdou a účet nemá platební kartu, Render služby do konce měsíce zastaví. Spotřebu vidíš v Renderu.
+- V ceně je **5 GB odchozích dat za měsíc**. Plná hra v 8 lidech podle měření s boty posílá 3,5 až 4,5 KB/s každému, tedy asi 0,1 GB za hodinu, k tomu stažení stránky. Když data dojdou a účet nemá platební kartu, Render služby do konce měsíce zastaví. Spotřebu vidíš v Renderu.
 - Server má jen 0,1 procesoru a 512 MB paměti a běží ve Frankfurtu.
 
 Když ti vypadne spojení, máš 60 sekund na návrat na své místo (stačí obnovit stránku ve stejném panelu).
@@ -155,6 +181,12 @@ Modely, textury i zvuky se generují v kódu, žádné soubory s nimi v projektu
 3. Zvuk výstřelu: `client/ui/sounds.js`.
 4. Popisek v obchodě: `WEAPON_BLURBS` v `client/ui/text.js`.
 5. Úplně nová kategorie musí být i v `CATEGORY_NAMES` (`client/ui/text.js`). Do slotů na výbušniny jde jen kategorie `výbušniny`.
+
+### Nová zbraň pro zvěř
+
+1. Záznam v `ANIMAL_WEAPONS` v `shared/defs.js` (na konec). Typy `melee`, `chain` a `ranged` fungují bez dalšího kódu.
+2. Zvláštní chování: `server/arms.js` a `client/game/arms.js`.
+3. Spusť `npm test`. `TTK=1 node --test test/arms.test.js` vypíše, za jak dlouho která zbraň lovce skolí.
 
 ### Nové zvíře
 

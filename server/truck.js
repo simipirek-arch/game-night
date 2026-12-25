@@ -160,6 +160,7 @@ export function damageTruck(g, amt, by, impulse) {
   }
   ejectFromBed(g, TRUCK.bed.slots, 9);
   g.emit({ t: 'flip', by: by?.id ?? null });
+  if (by) g.mode.onFlip(g, by);
 }
 
 export function rightTruck(g) {

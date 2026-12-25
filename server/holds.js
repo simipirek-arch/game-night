@@ -57,7 +57,7 @@ export function stepHolds(g) {
     if (p.hold.time >= kind.time) {
       cancelHold(g, p);
       kind.done(g, p, target);
-    } else if (g.tick % 4 === 0) report(g, p, r2(p.hold.time / kind.time));
+    } else if (g.tick % 6 === 0) report(g, p, r2(p.hold.time / kind.time));
   }
 }
 /** A mate being revived does not bleed out in the meantime. */

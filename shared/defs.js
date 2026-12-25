@@ -1,7 +1,7 @@
 // All tunable game data. Used by both the server and the client.
 // Units: metres, seconds, degrees where noted. In-game names are Czech.
 
-export const NET_HZ = 20;
+export const NET_HZ = 30; // server ticks, snapshots and client states per second
 export const MAX_PLAYERS = 8;
 
 // Bit flags in actor state (see docs/CONTRACT.md)
@@ -136,7 +136,7 @@ export const canSell = (slots, i) => !!slots[i] && (i >= LOADOUT.guns || slots.s
 export const TEAM_MODE = {
   id: 'teams', name: 'Lovci proti zvěři', roundsPerHalf: 3, roundTime: 120, prepTime: 15, roundEndTime: 6,
   halftime: 12, matchEndTime: 25, animalLives: 5, respawnTime: 4, startMoney: 500, roundMoney: 400,
-  killMoney: 100, wildKillMoney: 30, killPoints: 2, wildKillPoints: 0, salePoints: 3, wildSalePoints: 1, wipeBonus: 5,
+  killMoney: 100, assistMoney: 50, assistTime: 10, wildKillMoney: 30, killPoints: 2, wildKillPoints: 0, salePoints: 3, wildSalePoints: 1, wipeBonus: 5,
   wildlife: 6, eatTime: 5, // an animal carrying a carcass for eatTime seconds eats it and gains a life
 };
 
@@ -150,19 +150,56 @@ export const TEAM_COLORS = { A: '#ff8a3d', B: '#3da5ff' };
 // Weapons that animals carry in their paws, beaks and hooves (see docs/V2.md). Index 0 is the species' own attack.
 // type: 'natural' | 'melee' | 'chain' (held, damage per second) | 'ranged'. cone is the half-angle in degrees.
 // dmg and force are multiplied by ANIMAL_GRIP[species]. combo = damage multiplier of consecutive swings.
+// Seconds: cooldown, windup (key press to contact), stun, stunAgain (no second stun before), fuel (running time), refuel (empty to full),
+// restart (fuel needed after running dry), thrown.recover (until a thrown weapon is back; within thrown.pickup metres it is picked up at once).
+// block = share of frontal bullet damage taken away. stunMove = speed of a stunned hunter, who cannot shoot either.
 export const ANIMAL_WEAPONS = {
   natural:   { name: 'Vlastní síly',     icon: '🐾', type: 'natural', price: 0, desc: 'Zuby, drápy a zobák. Vždycky po ruce.' },
-  machete:   { name: 'Mačeta',           icon: '🔪', type: 'melee', price: 0,   dmg: 34, range: 2.6, cone: 55, cooldown: 0.42, windup: 0.09, force: 4, combo: [1, 1, 1.6], truckDmg: 25, move: 1.0, desc: 'Rychlé trojkombo, třetí sek bolí nejvíc.' },
+  machete:   { name: 'Mačeta',           icon: '🔪', type: 'melee', price: 0,   dmg: 34, range: 2.6, cone: 55, cooldown: 0.42, windup: 0.09, force: 2.5, combo: [1, 1, 1.6], truckDmg: 25, move: 1.0, desc: 'Rychlé trojkombo, třetí sek bolí nejvíc.' },
   bat:       { name: 'Baseballka',       icon: '🏏', type: 'melee', price: 250, dmg: 30, range: 2.7, cone: 60, cooldown: 0.7, windup: 0.16, force: 17, truckDmg: 30, reflect: true, move: 0.98, desc: 'Odpálí lovce i letící výbušninu zpátky.' },
-  pan:       { name: 'Babiččina pánev',  icon: '🍳', type: 'melee', price: 350, dmg: 38, range: 2.3, cone: 50, cooldown: 0.75, windup: 0.14, force: 7, stun: 0.8, block: 0.75, truckDmg: 20, move: 0.95, desc: 'Omráčí. Podržením R kryje zepředu před střelami.' },
-  pitchfork: { name: 'Vidle',            icon: '🔱', type: 'melee', price: 450, dmg: 48, range: 3.9, cone: 22, cooldown: 0.8, windup: 0.18, force: 6, truckDmg: 45, thrown: { dmg: 80, speed: 34, gravity: 12, recover: 4 }, move: 0.96, desc: 'Dlouhý dosah. G je hodí a za chvíli se vrátí.' },
+  pan:       { name: 'Babiččina pánev',  icon: '🍳', type: 'melee', price: 350, dmg: 38, range: 2.3, cone: 50, cooldown: 0.75, windup: 0.14, force: 7, stun: 0.8, stunMove: 0.35, stunAgain: 2.5, block: 0.75, blockCone: 65, truckDmg: 20, move: 0.95, desc: 'Omráčí. Podržením R kryje zepředu před střelami.' },
+  pitchfork: { name: 'Vidle',            icon: '🔱', type: 'melee', price: 450, dmg: 48, range: 3.9, cone: 22, cooldown: 0.8, windup: 0.18, force: 6, truckDmg: 45, thrown: { dmg: 80, speed: 34, gravity: 12, recover: 4, pickup: 1.8 }, move: 0.96, desc: 'Dlouhý dosah. G je hodí a za chvíli se vrátí.' },
   axe:       { name: 'Dřevorubecká sekera', icon: '🪓', type: 'melee', price: 600, dmg: 88, range: 2.8, cone: 45, cooldown: 1.15, windup: 0.32, force: 10, truckDmg: 110, move: 0.92, desc: 'Pomalá, ale jedna rána rozhodne. Seká i auto.' },
-  chainsaw:  { name: 'Motorovka',        icon: '🪚', type: 'chain', price: 900, dps: 125, range: 2.4, cone: 38, tick: 0.1, spinup: 0.35, fuel: 5, refuel: 9, force: 1.2, truckDps: 150, move: 0.9, desc: 'Drž LMB a řež. Pozor na benzín, dolévá se sama.' },
-  nailgun:   { name: 'Hřebíkovačka',     icon: '🔩', type: 'ranged', price: 700, dmg: 11, head: 1.5, rpm: 480, auto: true, mag: 24, reload: 1.8, pellets: 1, spread: 2.4, recoil: [0.4, 0.4], falloff: [12, 38, 0.35], move: 0.97, desc: 'Konečně něco na dálku. Zblízka fakt štípe.' },
-  sawnoff:   { name: 'Upilovaná dvojka', icon: '💥', type: 'ranged', price: 1200, dmg: 8, head: 1.3, rpm: 170, auto: false, mag: 2, reload: 2.4, pellets: 11, spread: 6.5, recoil: [5, 1.2], falloff: [6, 22, 0.15], shoveSelf: 6, move: 0.95, desc: 'Sebraná lovci. Teď míří na něj.' },
+  chainsaw:  { name: 'Motorovka',        icon: '🪚', type: 'chain', price: 900, dps: 125, range: 2.4, cone: 38, tick: 0.1, spinup: 0.35, fuel: 5, refuel: 9, restart: 1, force: 1.2, truckDps: 150, move: 0.9, desc: 'Drž LMB a řež. Pozor na benzín, dolévá se sama.' },
+  nailgun:   { name: 'Hřebíkovačka',     icon: '🔩', type: 'ranged', price: 700, sound: 'nail', dmg: 11, head: 1.5, rpm: 480, auto: true, mag: 24, reload: 1.8, pellets: 1, spread: 2.4, recoil: [0.4, 0.4], falloff: [12, 38, 0.35], move: 0.97, desc: 'Konečně něco na dálku. Zblízka fakt štípe.' },
+  sawnoff:   { name: 'Upilovaná dvojka', icon: '💥', type: 'ranged', price: 1200, sound: 'sawnoff', dmg: 8, head: 1.3, rpm: 170, auto: false, mag: 2, reload: 2.4, pellets: 11, spread: 6.5, recoil: [5, 1.2], falloff: [6, 22, 0.15], shoveSelf: 6, move: 0.95, desc: 'Sebraná lovci. Teď míří na něj.' },
 };
 export const ANIMAL_WEAPON_IDS = Object.keys(ANIMAL_WEAPONS); // index is sent over the network
 export const ANIMAL_GRIP = { duck: 0.75, rabbit: 0.85, wolf: 1.0, boar: 1.1, bear: 1.3 };
 // Slots: 1 natural, 2-3 weapons. The machete is given for free. Weapons survive death and last for the half.
-export const ANIMAL_LOADOUT = { carried: 2, startWeapon: 'machete' };
-export const ANIMAL_MONEY = { start: 300, round: 300, kill: 250, assist: 80, truckFlip: 200, eaten: 150, perDmg: 1 };
+// The shop is open in prep, while dead, within shopRange metres of an animal spawn and for shopTime seconds after a respawn.
+export const ANIMAL_LOADOUT = { carried: 2, startWeapon: 'machete', shopRange: 14, shopTime: 8 };
+// kill: also paid for a hunter who bled out. perDmg: per point of damage to hunters. bounty: on top for the hunter with P.bounty.
+export const ANIMAL_MONEY = { start: 300, round: 300, kill: 250, assist: 80, truckFlip: 200, eaten: 150, perDmg: 1, bounty: 200 };
+export const COMBO_TIME = 0.6; // seconds after the cooldown in which the next swing continues the combo
+
+/** Any weapon, of a hunter or an animal. */
+export const weaponDef = (id) => WEAPONS[id] ?? ANIMAL_WEAPONS[id];
+/** Slot (index in P.arms) that a new animal weapon goes to: a free one, else the wanted one, else the one with the cheapest weapon. */
+export function armSlotFor(arms, wanted = null) {
+  if (arms.length < ANIMAL_LOADOUT.carried) return arms.length;
+  if (Number.isInteger(wanted) && wanted >= 0 && wanted < arms.length) return wanted;
+  return arms.reduce((best, id, i) => (ANIMAL_WEAPONS[id].price < ANIMAL_WEAPONS[arms[best]].price ? i : best), 0);
+}
+/** Chainsaw fuel (seconds of running) after dt seconds. Same on both sides. */
+export function sawFuel(fuel, on, dt) {
+  const w = ANIMAL_WEAPONS.chainsaw;
+  return on ? Math.max(0, fuel - dt) : Math.min(w.fuel, fuel + dt * w.fuel / w.refuel);
+}
+/** May this animal buy? p = {st, pos}, spawns = map.spawns.animals, alive = seconds since the last respawn. */
+export function canBuyArm(p, phase, spawns, alive) {
+  if (phase === 'prep') return p.st === 'alive' || p.st === 'dead';
+  if (phase !== 'live') return false;
+  if (p.st === 'dead') return true;
+  const r = ANIMAL_LOADOUT.shopRange;
+  return p.st === 'alive' && (alive <= ANIMAL_LOADOUT.shopTime || spawns.some((s) => Math.hypot(s.x - p.pos[0], s.z - p.pos[2]) <= r));
+}
+
+// One of these is drawn for every round but the first of a half and announced in its prep: R.event = {id, name, desc}.
+export const EVENTS = {
+  goldduck: { name: 'Zlatá kachna', desc: 'Po mapě lítá zlatá kachna. Ve výkupu má trojnásobnou cenu.', value: 3 },
+  fog: { name: 'Mlha', desc: 'Padla hustá mlha. Poslouchej kroky.', far: 55 }, // far = metres of sight
+  sale: { name: 'Výprodej', desc: 'Obchod i černý trh mají všechno o 40 % levněji.', discount: 0.4 },
+};
+/** Price during the round's event (R.event or null). Refunds are always counted from the full price. */
+export const priceOf = (price, event) => (event?.id === 'sale' ? Math.round(price * (1 - EVENTS.sale.discount)) : price);
