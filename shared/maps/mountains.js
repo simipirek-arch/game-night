@@ -502,14 +502,13 @@ function piste(k, t, w) {
 
 function mine(k, t, w) {
   const { x, z, y, rows } = MINE;
-  w.warren(x, z, rows, { y, h: 3.8, tops: [6.4, 9.6], c: 0x7c7670, floor: ['stone', 0x6b645c], crystals: [0xffb84a, 0x6fd0ff, 0xffd84a], lamp: 0xffc870, talus: 0.6 });
+  w.warren(x, z, rows, { y, h: 3.8, tops: [6.4, 9.6], c: 0x7c7670, floor: ['stone', 0x6b645c], crystals: [0xffb84a, 0x6fd0ff, 0xffd84a], lamp: 0xffc870, talus: 0.6, low: [[150, 186, 153.6, 188, 6.4], [158, 132, 161.2, 134, 6.4]] });
   // Rails and carts through the main gallery and along the west road
   for (const [a, b, m] of [[126, 198, 161.2]]) { k.prop('rails', (a + b) / 2, y, m, 0, { len: b - a }); }
   const cart = (cx, cz, load) => { k.box(cx - 1.1, y + 0.35, cz - 0.7, cx + 1.1, y + 1.25, cz + 0.7, 'metal', 0x5c6670, { top: ['stone', load], bottom: true }); for (const s of [-0.7, 0.7]) k.box(cx + s - 0.2, y + 0.05, cz - 0.6, cx + s + 0.2, y + 0.4, cz + 0.6, 'metal', 0x2c2f35, { noCol: true }); };
   cart(134.5, 161.2, 0x8d6a3a); cart(158, 161.2, 0x3a3634); cart(186, 161.2, 0x8d6a3a);
   // The massif is climbed on both sides; its top is a small mountain of its own
   w.stair(151.8, 188, 'z-', y + 6.4, 3.6, 1.5, 'stone', 0x7c7670); w.stair(159.6, 132, 'z+', y + 6.4, 3.2, 1.5, 'stone', 0x7c7670);
-  t.crag(150, 184, 156, 188, y + 6.4, { c: 0x7c7670 }); t.crag(158, 132, 164, 136, y + 6.4, { c: 0x7c7670 });
   for (const [a, b] of [[127.8, 164], [196.2, 164]]) { for (const s of [-4.3, 4.3]) k.box(a - 0.35, y - 0.4, b + s - 0.35, a + 0.35, y + 4.2, b + s + 0.35, 'wood', DARK); k.box(a - 0.4, y + 4.2, b - 4.9, a + 0.4, y + 4.9, b + 4.9, 'wood', DARK, SNOWY); k.sign(a + (a < 150 ? -0.46 : 0.46), y + 4.55, b, a < 150 ? 1 : 3, 5.4, 0.62, 'DŮL KVAKOŇ', '#3b3f46', '#ffd86b'); }
   // Headframe with its wheel on the yard in the south-west
   const hx = 122, hz = 196, g = k.h(hx, hz);
@@ -595,9 +594,9 @@ function sawmillWoods(k, t, w) {
 }
 
 function glacier(k, t, w) {
-  w.warren(ICE.x, ICE.z, ICE.rows, { y: ICE.y, h: 3.6, tops: [5.4, 9.4], c: 0x9cc6df, floor: ['stone', 0xa9cfe4], crystals: [0x6fd0ff, 0x8f8aff, 0x6fffd8], lamp: 0xbfe6ff, talus: 0.7 });
+  w.warren(ICE.x, ICE.z, ICE.rows, { y: ICE.y, h: 3.6, tops: [5.4, 9.4], c: 0x9cc6df, floor: ['stone', 0xa9cfe4], crystals: [0x6fd0ff, 0x8f8aff, 0x6fffd8], lamp: 0xbfe6ff, talus: 0.7, low: [[ICE.x + 38, ICE.z + 46, ICE.x + 41.6, ICE.z + 48, 5.4]] });
   const y = ICE.y, x = ICE.x, z = ICE.z;
-  w.stair(x + 39.8, z + 48, 'z-', y + 5.4, 3.6, 1.6, 'stone', 0xb8d8ea); t.crag(x + 37, z + 44, x + 43, z + 48, y + 5.4, { c: 0x9cc6df });
+  w.stair(x + 39.8, z + 48, 'z-', y + 5.4, 3.6, 1.6, 'stone', 0xb8d8ea);
   k.sign(x + 56.3, y + 4.6, z + 26, 3, 5, 0.9, 'LEDOVÉ JESKYNĚ', '#2f62a3', '#ffffff', { border: true, thick: 0.1 });
   k.prop('campfire', x + 30, y, z + 26, 0); k.solid(x + 29.4, y, z + 25.4, x + 30.6, y + 0.35, z + 26.6, 'stone');
   // Seracs: blocks of ice, a frozen fall over the edge of the glacier

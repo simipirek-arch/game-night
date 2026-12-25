@@ -138,9 +138,9 @@ export function createWild(k, t, { snow, rock, wood = 0x9c6b3f, dark = 0x6e4a2b,
 
     /**
      * Massif with tunnels on level ground. rows = strings, a sign per cell of `cell` metres: # rock, . tunnel, o open yard, blank = nothing; in a tunnel also
-     * l lamp, c crystal, b crates, i icicles. h = height of the tunnels, tops = lowest and highest top of the rock. Openings are where a tunnel meets the outside.
+     * l lamp, c crystal, b crates, i icicles. h = height of the tunnels, tops = lowest and highest top of the rock, low = [[x0, z0, x1, z1, height]] where stairs come up, bare = no boulders there. Openings are where a tunnel meets the outside.
      */
-    warren(x0, z0, rows, { cell = 4, h = 3.6, tops = [6, 9], c = rock, y = k.h(x0 + rows[0].length * cell / 2, z0 + rows.length * cell / 2), floor = ['stone', 0x77736c], crystals = [0x6fd0ff], lamp = 0xffd890, talus = 0.5, big = 3, bare } = {}) {
+    warren(x0, z0, rows, { cell = 4, h = 3.6, tops = [6, 9], c = rock, y = k.h(x0 + rows[0].length * cell / 2, z0 + rows.length * cell / 2), floor = ['stone', 0x77736c], crystals = [0x6fd0ff], lamp = 0xffd890, talus = 0.5, big = 3, bare, low = [] } = {}) {
       const nx = rows[0].length, nz = rows.length, at = (i, j) => rows[j]?.[i] ?? ' ', rockAt = (i, j) => at(i, j) === '#', roofed = (i, j) => !'# o'.includes(at(i, j)), used = new Set(), X = (i) => x0 + i * cell, Z = (j) => z0 + j * cell;
       for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) if (at(i, j) !== ' ' && (!i || at(i - 1, j) === ' ')) { let e = i; while (e < nx && at(e, j) !== ' ') e++; k.rect(X(i), Z(j), X(e), Z(j + 1), floor[0], { c: floor[1] }); }
       const blocks = (test, put) => {
@@ -154,7 +154,7 @@ export function createWild(k, t, { snow, rock, wood = 0x9c6b3f, dark = 0x6e4a2b,
           put(X(i), Z(j), X(i + a), Z(j + b));
         }
       };
-      blocks(rockAt, (a, b, d, e) => t.crag(a, b, d, e, y + k.range(...tops), { c, y0: y - 1.6 }));
+      blocks(rockAt, (a, b, d, e) => t.crag(a, b, d, e, y + Math.min(k.range(...tops), ...low.filter((r) => a < r[2] && d > r[0] && b < r[3] && e > r[1]).map((r) => r[4])), { c, y0: y - 1.6 }));
       blocks(roofed, (a, b, d, e) => t.crag(a, b, d, e, y + k.range(Math.max(h + 1.2, tops[0] - 0.6), tops[1] - 0.4), { c, y0: y + h, under: true }));
       for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
         const s = at(i, j), cx = X(i) + cell / 2, cz = Z(j) + cell / 2;
@@ -184,6 +184,8 @@ export function createWild(k, t, { snow, rock, wood = 0x9c6b3f, dark = 0x6e4a2b,
       for (let i = 0; i < 12; i++) l = Math.max(1.5, (l + (top - foot(l)) * run) / 2);
       const y = Math.min(foot(l), foot(l + 0.4)) - 0.12, a = v ? z : x, b = a + s * l, p = Math.min(a, b), q = Math.max(a, b);
       if (v) k.ramp(x - wide / 2, y, p, x + wide / 2, top, q, dir, mat, c, { steps: true }); else k.ramp(p, y, z - wide / 2, q, top, z + wide / 2, dir, mat, c, { steps: true });
+      const r = v ? [x - wide / 2, p, x + wide / 2, q] : [p, z - wide / 2, q, z + wide / 2], under = t.low(...r) - 0.4;
+      if (under < y - 0.4) k.box(r[0], under, r[1], r[2], y, r[3], mat, c);
     },
 
     /** Lookout tower: a zigzag of `n` flights (2.4 m each) and a platform with a roof on posts. Local footprint -3.8..3.8 x -3..6. Returns the height of the platform. */
