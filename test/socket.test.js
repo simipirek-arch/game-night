@@ -170,3 +170,19 @@ test('the real entry point starts, answers behind a proxy and leaves on SIGTERM'
     assert.equal(await gone, 0);
   } finally { child.kill('SIGKILL'); }
 });
+
+test('maps: the one chosen in the lobby is built before the match starts, the last of several clicks only', async () => {
+  const built = [], s = await start({ port: 0, host: '127.0.0.1', buildMap: (id) => { built.push(id); return testMap(id); }, distDir: '/nonexistent', log: () => {} });
+  try {
+    const a = await connect(s.port);
+    a.send({ t: 'hello', name: 'A' });
+    await a.wait('welcome');
+    for (const map of ['jungle', 'bay', 'mountains']) a.send({ t: 'settings', map });
+    await sleep(700);
+    assert.deepEqual(built, ['mountains']);
+    a.send({ t: 'start' });
+    await a.wait('game');
+    assert.deepEqual(built, ['mountains']);
+    a.ws.terminate();
+  } finally { await s.close(); }
+});
