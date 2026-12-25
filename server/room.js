@@ -27,6 +27,8 @@ export class Room {
 
   // --- output ---
   send(p, obj) { if (p.sock?.readyState === 1) p.sock.send(JSON.stringify(obj)); }
+  /** The TCP sockets of those who are here; sockets of the tests have none. */
+  wires() { const l = []; for (const p of this.players.values()) if (p.sock?.readyState === 1 && p.sock._socket) l.push(p.sock._socket); return l; }
   /** msg = object or finished JSON text; encoded once for everybody. */
   broadcast(msg) {
     const data = Buffer.from(typeof msg === 'string' ? msg : JSON.stringify(msg));
@@ -268,7 +270,9 @@ export class Room {
     for (const p of this.players.values()) if (!p.online && now - p.goneAt >= SLOT_TIME) this.remove(p);
     if (this.passHost()) this.sendLobby();
     if (!this.game || !this.online.length) return true; // nobody is watching: paused
+    const socks = this.wires();
     try {
+      for (const s of socks) s.cork(); // everything of one tick leaves in one packet
       this.game.step(now);
       this.errors = 0;
       if (this.game.finished) this.endGame();
@@ -278,7 +282,7 @@ export class Room {
         this.endGame();
         this.emit({ t: 'msg', m: 'Hra narazila na chybu, vracíme se do lobby.' });
       }
-    }
+    } finally { for (const s of socks) s.uncork(); }
     return true;
   }
 }

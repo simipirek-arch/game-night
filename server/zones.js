@@ -77,9 +77,9 @@ export function wildSpot(g, mate = null) {
   }
   return list[0]?.[0] ?? g.map.spawns.wildlife[Math.floor(g.random() * g.map.spawns.wildlife.length)];
 }
-/** The grids of a big map are looked at bit by bit, the zone first, so that no search has to do it all at once. */
+/** The grids of the zone are looked at bit by bit, so that no search has to do it all at once: mostly in the breaks, when little else happens. */
 export function warmGrids(g) {
-  if (!g.zone || g.warm === g.zone.i || g.tick % 2) return;
-  const nav = g.tick % 4 ? truckNavOf(g.world) : navOf(g.world);
-  if (nav.warm(g.zone.x, g.zone.z)) g.cold = 0; else if (++g.cold > 1) { g.warm = g.zone.i; g.cold = 0; }
+  if (!g.zone || g.warm === g.zone.i || g.match.phase === 'live' && g.tick % 4) return;
+  const foot = g.cold === 0;
+  if (!(foot ? navOf(g.world) : truckNavOf(g.world)).warm(g.zone.x, g.zone.z, g.zone.r + 30)) { g.cold++; if (g.cold > 1) { g.warm = g.zone.i; g.cold = 0; } }
 }

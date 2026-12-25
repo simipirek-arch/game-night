@@ -238,13 +238,13 @@ function createNav(world, body) {
     }
     return way.length ? way : [[x1, z1]];
   }
-  /** Looks at one more region of a big map, those near (x, z) first; false when all are known. */
-  function warm(x, z) {
+  /** Looks at one more region of a big map within reach of (x, z), the near ones first; false when all of them are known. */
+  function warm(x, z, reach) {
     if (!big) return false;
     const key = `${x},${z}`;
     if (warmth.key !== key) {
       const far = (r) => Math.hypot(at((r / m | 0) * REGION + 4) - x, at(r % m * REGION + 4) - z);
-      Object.assign(warmth, { key, i: 0, list: regions.map((_, r) => r).filter((r) => !regions[r] || regions[r].linked !== 3).sort((a, b) => far(a) - far(b)) });
+      Object.assign(warmth, { key, i: 0, list: regions.map((_, r) => r).filter((r) => far(r) < reach && regions[r]?.linked !== 3).sort((a, b) => far(a) - far(b)) });
     }
     if (warmth.i >= warmth.list.length) return false;
     const r = warmth.list[warmth.i++];

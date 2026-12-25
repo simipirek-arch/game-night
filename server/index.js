@@ -14,6 +14,7 @@ const MAX_ROOMS = 40;
 const MAX_SOCKETS = 200;
 const HELLO_TIME = 10_000;
 const HEARTBEAT = 5_000;
+const STATE = 115, QUOTE = 34;         // s, "
 const MAX_MISSED = 3;
 const MSG_RATE = 150, MSG_BURST = 400; // messages per second and socket
 const MAX_DROPPED = 3000;              // messages over the limit before a flooding socket is closed
@@ -47,7 +48,7 @@ export async function start({ port = 3000, host = '0.0.0.0', distDir = fileURLTo
   });
   http.keepAliveTimeout = PROXY_IDLE;
   http.headersTimeout = PROXY_IDLE + 5000;
-  const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 16 * 1024, perMessageDeflate: false });
+  const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 16 * 1024, perMessageDeflate: false, skipUTF8Validation: true });
 
   function newRoom() {
     let code;
@@ -93,7 +94,7 @@ export async function start({ port = 3000, host = '0.0.0.0', distDir = fileURLTo
       }
       if (binary) return;
       try {
-        const m = JSON.parse(data);
+        const m = JSON.parse(data[6] === STATE && data[7] === QUOTE ? data.latin1Slice() : data.toString()); // `{"t":"s"`, 30 a second from everybody, has only numbers in it
         if (!isObj(m)) return;
         if (ws.room) { if (ws.player.sock === ws) ws.room.message(ws.player, m); } else if (m.t === 'hello') hello(ws, m);
       } catch (e) {
