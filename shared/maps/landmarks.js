@@ -2144,11 +2144,787 @@ function buildIdol(k, x, z, q, y) {
     L.prop('lm_fern', fx, 0, fz, 0, { s: fs, n: 7 });
   }
 
-  // Original Czech idol-head joke signs (correct grammar!)
-  L.sign(0, 4.35, 8.55, 2, 5.6, 0.58, 'BŮH KVAKOTL – VSTUP ÚSTY', '#3b2e1c', '#6bffa8');
+  // Original Czech idol-head joke signs (correct grammar, sign clear in front of upper lip!)
+  L.sign(0, 4.5, 8.95, 2, 5.6, 0.58, 'BŮH KVAKOTL – VSTUP ÚSTY', '#3b2e1c', '#6bffa8');
   L.sign(0, 3.7, -8.62, 0, 5.4, 0.56, 'ZADNÍ VÝCHOD – KDYBY SE ZAVŘELA PUSA', '#2b4228', '#ffe49e');
   L.sign(0, 11.5, 7.56, 2, 5.2, 0.54, 'KORUNA VLÁDCE – VÝHLED BEZ POPLATKU', '#4a2b18', '#ffd24a');
   L.sign(-3.8, 2.7, 6.94, 0, 4.4, 0.48, 'NEKRMTE HLAVU – UŽ JEDLA TURISTY', '#5a2818', '#ffe49e');
+}
+
+// ===========================================================================
+// BATCH 4 — DOG PARK (maps: ['dogpark']) — Friendly, colourful, ZERO snow!
+// ===========================================================================
+
+// ---------------------------------------------------------------------------
+// 16. DOG PARK — Agility Arena with Stands & Commentator Box (w: 36, d: 28, h: 10.5)
+// ---------------------------------------------------------------------------
+function buildAgility(k, x, z, q, y) {
+  const L = landmarkFrame(k, x, z, q, y);
+  const WOOD = 0xc98a4b, DARK = 0x7c4e28, CREAM = 0xf3ecdc, BLUE = 0x3b7bc4, RED = 0xd84c3e, YELLOW = 0xf2c144, TEAL = 0x3e9e8c;
+
+  // Bright park grass arena floor pad + clubhouse timber floor (visual only)
+  L.box(-14.6, 0.0, -3.4, 14.6, 0.025, 9.4, 'moss', 0x5ca344, { noCol: true });
+  L.box(-11.4, 0.0, -12.0, 11.4, 0.03, -6.2, 'wood', 0xb6824d, { noCol: true });
+  L.prop('lm_paw_print', 0, 0.03, -0.4, 0, { flat: true, s: 1.5, c: YELLOW });
+  L.prop('lm_paw_print', 0, 0.03, -9.0, 0, { flat: true, s: 1.15, c: TEAL });
+
+  // NORTH GRANDSTAND UNDER-STAND CLUBHOUSE (x in [-11.6, 11.6], z in [-12.4, -6.0], y = 0..3.2, t = 0.4)
+  L.wallX(-11.6, 11.6, -12.2, 0, 3.2, 0.4, [[-1.4, 1.4, 0, 2.5]], 'plaster', CREAM);  // North entrance 0
+  L.wallX(-11.6, 11.6, -6.2, 0, 3.2, 0.4, [[-1.5, 1.5, 0, 2.5]], 'plaster', CREAM);   // South arena portal 3
+  L.wallZ(-11.4, -12.0, -6.4, 0, 3.2, 0.4, [[-9.8, -7.2, 0, 2.5]], 'plaster', CREAM); // West entrance 1 (z = -8.5)
+  L.wallZ(11.4, -12.0, -6.4, 0, 3.2, 0.4, [[-9.8, -7.2, 0, 2.5]], 'plaster', CREAM);  // East entrance 2 (z = -8.5)
+  // Clubhouse Ceiling / North Stand Upper Deck (y = 2.95..3.20, bottom: true automatically because y > 0.4!)
+  L.box(-11.8, 2.95, -12.4, 11.8, 3.2, -5.8, 'wood', WOOD);
+
+  // Two-tone interior wall wainscoting + matching exterior & interior windows on North wall (x = -8.4, -4.6, 4.6, 8.4)
+  for (const sx of [-1, 1]) {
+    L.prop('lm_stairwell_wall', sx * 6.5, 0.03, -11.98, 2, { w: 9.6, h: 2.9, bandH: 1.15, lowC: TEAL, hiC: CREAM, stripeC: YELLOW, lowMat: 'wood' });
+    L.prop('lm_stairwell_wall', sx * 6.5, 0.03, -6.42, 0, { w: 9.6, h: 2.9, bandH: 1.15, lowC: TEAL, hiC: CREAM, stripeC: YELLOW, lowMat: 'wood' });
+  }
+  for (const wx of [-8.4, -4.6, 4.6, 8.4]) {
+    L.prop('lm_window', wx, 1.15, -12.42, 0, { w: 1.7, h: 1.3, d: 0.16, lit: true, c: 0xf7f2e4 });
+    L.prop('lm_window', wx, 1.15, -11.98, 2, { w: 1.7, h: 1.3, d: 0.12, lit: true, c: 0xf7f2e4 });
+  }
+  // North exterior striped awnings & paw emblems (lively back facade, clear of North door x in [-1.4, 1.4]!)
+  for (const ax of [-6.5, 6.5]) {
+    L.prop('lm_awning', ax, 2.85, -12.4, 0, { w: 6.2, d: 1.2, c: BLUE, c2: CREAM });
+    L.prop('lm_paw_print', ax, 1.55, -12.42, 0, { s: 0.9, c: RED });
+  }
+  // Clubhouse Interior Furnishing (strictly clear of central N-S lane x in [-2.2, 2.2] & E-W aisle z in [-10.0, -7.0]!)
+  L.thing('lm_furniture', -6.4, 0, -11.35, 3, [0.86, 1.8, 1.56], 'wood', { kind: 'trophy' });
+  L.thing('lm_furniture', 6.4, 0, -11.35, 3, [0.86, 1.8, 1.56], 'wood', { kind: 'trophy' });
+  L.thing('lm_furniture', -8.2, 0, -6.95, 0, [2.8, 1.05, 0.88], 'wood', { kind: 'bar', w: 2.8, c: WOOD });
+  L.thing('lm_furniture', 8.2, 0, -6.95, 0, [2.8, 1.05, 0.88], 'wood', { kind: 'bar', w: 2.8, c: WOOD });
+  L.bench(-4.4, 0, -6.95, 0);
+  L.bench(4.4, 0, -6.95, 0);
+  L.prop('lm_pet_bowl', -3.6, 0.03, -11.2, 2);
+  L.prop('lm_pet_bowl', 3.6, 0.03, -11.2, 2);
+  L.prop('lm_notice_board', -3.0, 1.35, -6.44, 0, { w: 1.6, h: 1.05, c: DARK });
+  L.prop('lm_poster', 3.0, 1.25, -6.44, 0, { w: 1.1, h: 1.3, c: BLUE, c2: YELLOW, v: 0 });
+  for (const lx of [-7.5, -2.6, 2.6, 7.5]) L.prop('lm_lantern', lx, 2.95, -9.1, 0, { style: 'pendant', drop: 0.36 });
+
+  // North Stand Front Bleacher Tiers (split left & right of central arena doorway x in [-2.4, 2.4]!)
+  for (const [x0, x1] of [[-11.6, -2.4], [2.4, 11.6]]) {
+    L.box(x0, 0, -4.2, x1, 0.55, -3.4, 'wood', BLUE);
+    L.box(x0, 0, -5.0, x1, 1.1, -4.2, 'wood', YELLOW);
+    L.box(x0, 0, -5.8, x1, 1.65, -5.0, 'wood', BLUE);
+  }
+
+  // Twin Outer Stairs up to North Stand Top Deck (y = 0 -> 3.2, slope 3.2/6.6 = 0.485, 2.6 m clear of W/E doors!)
+  for (const s of [-1, 1]) {
+    const sx0 = s < 0 ? -16.0 : 14.0, sx1 = s < 0 ? -14.0 : 16.0;
+    L.ramp(sx0, 0, -10.2, sx1, 3.2, -3.6, 'z-', 'wood', WOOD, { steps: true });
+    L.prop('lm_ramp_underside', s * 15.0, 0, -6.9, 0, { w: 2.0, l: 6.6, h: 3.2, mat: 'wood', c: DARK, elevated: false });
+    // Top Landing connecting cleanly onto North Stand Deck (z in [-12.4, -10.2], 2.2 m wide!)
+    L.box(s < 0 ? -16.0 : 11.8, 2.95, -12.4, s < 0 ? -11.8 : 16.0, 3.2, -10.2, 'wood', WOOD);
+    // Landing guardrails (North & outer side, leaving stair foot & deck entry wide open!)
+    L.box(s < 0 ? -16.0 : 11.8, 3.2, -12.4, s < 0 ? -11.8 : 16.0, 4.25, -12.22, 'wood', RED);
+    L.box(s < 0 ? -16.0 : 15.82, 3.2, -12.22, s < 0 ? -15.82 : 16.0, 4.25, -10.2, 'wood', RED);
+  }
+
+  // North Stand Upper Deck Safety Railings (around x = [-11.8, -5.4] & [5.4, 11.8], open at W/E stair landings z = [-12.4, -10.2]!)
+  for (const [x0, x1] of [[-11.8, -5.4], [5.4, 11.8]]) {
+    L.box(x0, 3.2, -12.4, x1, 4.25, -12.22, 'wood', CREAM);
+    L.box(x0, 3.2, -5.98, x1, 4.25, -5.8, 'wood', RED);
+  }
+  L.box(-11.8, 3.2, -10.2, -11.62, 4.25, -5.8, 'wood', CREAM);
+  L.box(11.62, 3.2, -10.2, 11.8, 4.25, -5.8, 'wood', CREAM);
+  L.bench(-8.6, 3.2, -7.2, 2);
+  L.bench(8.6, 3.2, -7.2, 2);
+
+  // COMMENTATOR BOX ON TOP OF NORTH STAND (x in [-5.4, 5.4], z in [-12.0, -7.2], y = 3.2..6.5)
+  L.box(-5.4, 3.2, -12.0, 5.4, 6.5, -11.65, 'wood', TEAL);                                // North wall
+  L.wallZ(-5.22, -11.65, -7.2, 3.2, 6.5, 0.35, [[-10.4, -8.4, 3.2, 5.7]], 'wood', TEAL);  // West door
+  L.wallZ(5.22, -11.65, -7.2, 3.2, 6.5, 0.35, [[-10.4, -8.4, 3.2, 5.7]], 'wood', TEAL);   // East door
+  L.box(-5.4, 3.2, -7.55, 5.4, 4.25, -7.2, 'wood', CREAM);                                // Panoramic South press parapet
+  L.box(-5.4, 5.95, -7.55, 5.4, 6.5, -7.2, 'wood', TEAL);                                 // Upper front fascia beam
+  for (const px of [-2.4, 2.4]) L.box(px - 0.14, 4.25, -7.52, px + 0.14, 5.95, -7.24, 'wood', CREAM);
+  // Commentator Box Interior: Twin Press Desks, Radios, Warm Pendants & Posters
+  L.thing('lm_furniture', -2.6, 3.2, -8.1, 2, [2.1, 0.95, 0.78], 'wood', { kind: 'desk', c: WOOD });
+  L.thing('lm_furniture', 2.6, 3.2, -8.1, 2, [2.1, 0.95, 0.78], 'wood', { kind: 'desk', c: WOOD });
+  L.prop('lm_poster', -2.4, 4.5, -11.62, 2, { w: 1.2, h: 1.3, c: RED, c2: YELLOW, v: 1 });
+  L.prop('lm_poster', 2.4, 4.5, -11.62, 2, { w: 1.2, h: 1.3, c: BLUE, c2: YELLOW, v: 0 });
+  L.prop('lm_lantern', -2.2, 6.42, -9.5, 0, { style: 'pendant', drop: 0.42 });
+  L.prop('lm_lantern', 2.2, 6.42, -9.5, 0, { style: 'pendant', drop: 0.42 });
+  // Double-Sided Pitched Commentator Roof (mat: 'wood' -> ZERO snow! + lm_roof_underside!)
+  L.ramp(-6.0, 6.45, -12.4, 6.0, 7.85, -9.6, 'z+', 'wood', RED, { side: ['wood', CREAM] });
+  L.ramp(-6.0, 6.45, -9.6, 6.0, 7.85, -6.8, 'z-', 'wood', RED, { side: ['wood', CREAM] });
+  L.prop('lm_roof_underside', 0, 6.4, -9.6, 0, { w: 11.6, l: 5.4, h: 1.36, ridge: 'x', c: DARK, gableC: CREAM, beamC: 0x54341c, trusses: 3 });
+
+  // GIANT ARENA SCOREBOARD ABOVE COMMENTATOR BOX (y = 7.85..9.95, iconic 60 m silhouette!)
+  L.box(-4.8, 7.75, -7.5, 4.8, 9.85, -7.15, 'metal', 0x2a323c);
+  L.box(-4.95, 9.85, -7.6, 4.95, 10.1, -7.05, 'wood', YELLOW);
+  L.prop('lm_paw_print', -4.2, 8.8, -7.12, 2, { s: 0.72, c: YELLOW });
+  L.prop('lm_paw_print', 4.2, 8.8, -7.12, 2, { s: 0.72, c: YELLOW });
+  L.sign(0, 8.85, -7.1, 2, 7.2, 1.05, 'PACKA CUP – REKORD: 14,2 s (BEZ KOČKY)', '#1f364d', '#ffe268');
+
+  // CENTRAL AGILITY OBSTACLE COURSE (walkable tunnel, climbable A-frame, seesaw, 2 hoops, weave poles!)
+  // 1. Walk-Through Striped Agility Tunnel (x in [-10.2, -4.2], centered at z = 2.4, inner bore z in [1.1, 3.7], height 2.68 m!)
+  L.prop('lm_agility_tunnel', -7.2, 0, 2.4, 0, { l: 6.0, c: YELLOW, c2: BLUE });
+  L.solid(-10.2, 0, 0.85, -4.2, 2.45, 1.22, 'cloth');
+  L.solid(-10.2, 0, 3.58, -4.2, 2.45, 3.95, 'cloth');
+  L.solid(-10.2, 2.55, 1.15, -4.2, 2.86, 3.65, 'cloth');
+  // 2. Climbable Agility A-Frame (x in [-3.4, 3.4], z in [1.6, 4.0], peak y = 1.65, slope 0.532!)
+  L.ramp(-3.4, 0, 1.6, -0.3, 1.65, 4.0, 'x+', 'wood', BLUE, { top: ['wood', YELLOW] });
+  L.ramp(0.3, 0, 1.6, 3.4, 1.65, 4.0, 'x-', 'wood', BLUE, { top: ['wood', YELLOW] });
+  L.box(-0.3, 0, 1.6, 0.3, 1.65, 4.0, 'wood', RED);
+  // 3. Agility Seesaw (x in [5.1, 9.7], z = 2.4, tactical low cover!)
+  L.thing('lm_seesaw', 7.4, 0, 2.4, 0, [4.6, 0.85, 0.72], 'wood', { l: 4.6 });
+  // 4. Two Jumping Hoops (frames solid at edges, open center!)
+  for (const hx of [-6.0, 6.0]) {
+    L.prop('lm_agility_hoop', hx, 0, 6.2, 0);
+    L.solid(hx - 1.42, 0, 5.75, hx - 1.18, 2.55, 6.65, 'wood');
+    L.solid(hx + 1.18, 0, 5.75, hx + 1.42, 2.55, 6.65, 'wood');
+  }
+  // 5. Row of 6 Weave Slalom Poles (x in [-2.2, 2.2], z = 6.8)
+  L.thing('lm_weave_poles', 0, 0, 6.8, 0, [4.6, 1.15, 0.52], 'metal', { n: 6 });
+
+  // SOUTH SPECTATOR STAND & DOG-TREATS BOOTH (x in [-11.4, 11.4], z in [9.8, 13.4])
+  for (const [x0, x1] of [[-11.4, -3.6], [3.6, 11.4]]) {
+    L.box(x0, 0, 10.0, x1, 0.55, 10.8, 'wood', BLUE);
+    L.box(x0, 0, 10.8, x1, 1.1, 11.6, 'wood', YELLOW);
+    L.box(x0, 0, 11.6, x1, 1.65, 12.4, 'wood', BLUE);
+    L.box(x0, 0, 12.4, x1, 2.55, 12.75, 'wood', CREAM);
+  }
+  // South Central Treats Kiosk (x in [-3.2, 3.2], z in [10.4, 13.2])
+  L.box(-3.2, 0, 12.6, 3.2, 3.0, 13.0, 'wood', TEAL);
+  L.thing('lm_furniture', 0, 0, 11.2, 0, [3.2, 1.05, 0.88], 'wood', { kind: 'bar', w: 3.2, c: WOOD });
+  L.prop('lm_pet_bowl', -2.4, 0, 10.7, 0);
+  L.prop('lm_pet_bowl', 2.4, 0, 10.7, 0);
+  L.prop('lm_awning', 0, 2.95, 12.6, 0, { w: 6.4, d: 2.1, drop: 0.45, c: RED, c2: CREAM });
+  L.prop('lm_lantern', 0, 2.75, 11.6, 0, { style: 'pendant', drop: 0.32 });
+  L.sign(0, 3.35, 12.56, 0, 5.4, 0.56, 'PAMLSEK BAR – GRANULE BEZ LEPKU', '#2f6d5e', '#ffe49e');
+
+  // Low Painted White Arena Boundary Rails, Hedges, Flowerbeds & Festive Pennant Garlands!
+  for (const sx of [-16.6, 16.6]) {
+    L.box(sx - 0.12, 0, -2.0, sx + 0.12, 0.92, 9.6, 'wood', CREAM);
+    L.thing('lm_flowerbed', sx > 0 ? sx - 0.9 : sx + 0.9, 0, 8.6, 0, [1.0, 0.55, 2.4], 'wood', { w: 1.0, d: 2.4 });
+  }
+  L.thing('lm_hedge', -13.6, 0, 11.6, 0, [3.2, 1.15, 0.9], 'moss', { w: 3.2 });
+  L.thing('lm_hedge', 13.6, 0, 11.6, 0, [3.2, 1.15, 0.9], 'moss', { w: 3.2 });
+  L.thing('lm_flowerbed', -6.8, 0, -13.1, 0, [3.2, 0.55, 0.9], 'wood', { w: 3.2, d: 0.9 });
+  L.thing('lm_flowerbed', 6.8, 0, -13.1, 0, [3.2, 0.55, 0.9], 'wood', { w: 3.2, d: 0.9 });
+  L.garland([-11.4, 4.4, -5.8], [-11.2, 2.8, 12.4], 0.9);
+  L.garland([11.4, 4.4, -5.8], [11.2, 2.8, 12.4], 0.9);
+
+  // Additional Czech joke signs (clear of pilasters & windows!)
+  L.sign(0, 2.8, -5.76, 2, 5.4, 0.56, 'AGILITY ARÉNA – VEVERKY ZAKÁZÁNY', '#b8382c', '#fff4d8');
+  L.sign(0, 2.8, -12.44, 0, 5.0, 0.54, 'KLUBOVNA PSOVODŮ – KÁVA A PIŠKOTY', '#2a588a', '#ffe49e');
+}
+
+// ---------------------------------------------------------------------------
+// 17. DOG PARK — Boutique Kennel Hotel (2 floors + Roof Run) (w: 28, d: 24, h: 11.5)
+// ---------------------------------------------------------------------------
+function buildKennel(k, x, z, q, y) {
+  const L = landmarkFrame(k, x, z, q, y);
+  const CREAM = 0xf4eddc, MINT = 0x5bb09a, CORAL = 0xd85a4a, WOOD = 0xc5894b, DARK = 0x6f4624, YELLOW = 0xf2c144;
+
+  // Ground Lobby & Corridor Floor (visual)
+  L.box(-10.6, 0.0, -7.6, 10.6, 0.03, 7.6, 'wood', 0xd6b07c, { noCol: true });
+  L.prop('lm_paw_print', 0, 0.035, 4.2, 0, { flat: true, s: 1.25, c: CORAL });
+
+  // GROUND FLOOR SHELL (x in [-11.0, 11.0], z in [-8.0, 8.0], y = 0..3.4, t = 0.4)
+  L.wallX(-11.0, 11.0, 7.8, 0, 3.4, 0.4, [[-1.6, 1.6, 0, 2.6]], 'plaster', CREAM);  // South main entrance 0
+  L.wallX(-11.0, 11.0, -7.8, 0, 3.4, 0.4, [[-1.4, 1.4, 0, 2.6]], 'plaster', CREAM); // North garden exit 1
+  L.wallZ(10.8, -7.6, 7.6, 0, 3.4, 0.4, [[-1.3, 1.3, 0, 2.6]], 'plaster', CREAM);   // East salon door 2
+  L.box(-11.0, 0, -7.6, -10.6, 3.4, 7.6, 'plaster', CREAM);                         // West wall
+
+  // Matching Exterior & Interior Ground Windows (all 4 facades, numerically clear of doors & partitions!)
+  for (const wx of [-7.2, -3.8, 3.8, 7.2]) {
+    L.prop('lm_window', wx, 1.1, 8.02, 2, { w: 1.7, h: 1.5, d: 0.16, lit: true, c: 0xf7f2e4 });
+    L.prop('lm_window', wx, 1.1, 7.58, 0, { w: 1.7, h: 1.5, d: 0.12, lit: true, c: 0xf7f2e4 });
+    L.prop('lm_window', wx, 1.1, -8.02, 0, { w: 1.7, h: 1.5, d: 0.16, lit: true, c: 0xf7f2e4 });
+    L.prop('lm_window', wx, 1.1, -7.58, 2, { w: 1.7, h: 1.5, d: 0.12, lit: true, c: 0xf7f2e4 });
+  }
+  for (const wz of [-5.0, 0, 5.0]) {
+    L.prop('lm_window', -11.02, 1.1, wz, 1, { w: 1.7, h: 1.5, d: 0.16, lit: true, c: 0xf7f2e4 });
+    L.prop('lm_window', -10.58, 1.1, wz, 3, { w: 1.7, h: 1.5, d: 0.12, lit: true, c: 0xf7f2e4 });
+  }
+  for (const wz of [-4.6, 4.6]) {
+    L.prop('lm_window', 11.02, 1.1, wz, 3, { w: 1.7, h: 1.5, d: 0.16, lit: true, c: 0xf7f2e4 });
+    L.prop('lm_window', 10.58, 1.1, wz, 1, { w: 1.7, h: 1.5, d: 0.12, lit: true, c: 0xf7f2e4 });
+  }
+  // Cheerful Striped Entrance Awnings & Decorative Wainscot Trim Band
+  L.prop('lm_awning', 0, 3.25, 8.0, 2, { w: 5.2, d: 1.5, c: CORAL, c2: CREAM });
+  L.prop('lm_awning', 11.0, 3.25, 0, 3, { w: 4.2, d: 1.25, c: MINT, c2: CREAM });
+  L.prop('lm_trim', 0, 3.28, 0, 0, { w: 22.3, h: 0.24, d: 16.3, c: MINT });
+
+  // GROUND FLOOR PARTITIONS: West 3 Named Kennel Suites + East Grooming Salon (central x in [-3.4, 3.6] wide open!)
+  L.wallZ(-3.6, -7.6, 7.6, 0, 3.15, 0.25, [[-5.8, -4.2, 0, 2.45], [-0.8, 0.8, 0, 2.45], [4.2, 5.8, 0, 2.45]], 'plaster', 0xf6f0e2);
+  L.box(-10.6, 0, -2.6, -3.72, 3.15, -2.38, 'plaster', 0xf6f0e2);
+  L.box(-10.6, 0, 2.38, -3.72, 3.15, 2.6, 'plaster', 0xf6f0e2);
+  L.wallZ(3.8, -3.4, 7.6, 0, 3.15, 0.25, [[-1.0, 1.0, 0, 2.45]], 'plaster', 0xf6f0e2);
+  L.box(3.8, 0, -3.62, 10.6, 3.15, -3.4, 'plaster', 0xf6f0e2); // separates Grooming Salon from NE Stairwell!
+
+  // Furnish 3 Named Ground Kennel Rooms (funny Czech room names over each doorway!)
+  for (const [rz, col, name] of [[-5.0, CORAL, 'APARTMÁN ŠTĚKOT'], [0, 0x3b7bc4, 'VIP BOUDA REX'], [5.0, MINT, 'KOMNATA GAUČ']]) {
+    L.thing('lm_dog_bed', -8.2, 0, rz, 3, [1.5, 0.45, 1.15], 'cloth', { c: col });
+    L.prop('lm_pet_bowl', -5.8, 0.03, rz + 1.35, 0);
+    L.prop('lm_lantern', -7.2, 3.15, rz, 0, { style: 'pendant', drop: 0.35 });
+    L.sign(-3.44, 2.74, rz, 3, 2.6, 0.38, name, '#4a3525', '#ffe8a3');
+  }
+  // Reception Lobby (clear of x in [-1.8, 1.8] central corridor!) & East Grooming Salon (clear of z in [-1.2, 1.2] East door!)
+  L.thing('lm_furniture', 2.6, 0, 4.6, 1, [2.4, 1.05, 0.88], 'wood', { kind: 'bar', w: 2.4, c: WOOD });
+  L.thing('lm_furniture', -2.6, 0, 4.8, 3, [2.1, 0.85, 0.85], 'cloth', { kind: 'sofa', c: CORAL });
+  L.prop('lm_notice_board', -3.44, 1.4, -2.5, 3, { w: 1.4, h: 1.0, c: DARK });
+  L.prop('lm_poster', 3.64, 1.35, 4.6, 1, { w: 1.1, h: 1.3, c: MINT, c2: YELLOW, v: 0 });
+  L.thing('lm_grooming_table', 7.2, 0, 4.4, 0, [1.4, 1.8, 0.88], 'metal', {});
+  L.thing('lm_grooming_table', 7.2, 0, -2.2, 2, [1.4, 1.8, 0.88], 'metal', {});
+  L.thing('lm_furniture', 9.9, 0, 4.6, 1, [2.6, 1.05, 0.85], 'wood', { kind: 'display', c: MINT });
+  L.bench(5.2, 0, 6.8, 0);
+  L.sign(3.64, 2.74, 0, 1, 3.4, 0.42, 'PSÍ SALON – STŘÍHÁME I JEŽKY', '#2f6d5e', '#ffe49e');
+  L.sign(3.64, 2.74, 4.6, 1, 3.4, 0.42, 'RECEPCE – ŠTĚKÁNÍ ZA PŘÍPLATEK', '#6b3228', '#fff4d8');
+  for (const [lx, lz] of [[0, 4.5], [0, -1.5], [0, -4.6], [7.2, 0.5], [7.2, 4.8]]) {
+    L.prop('lm_lantern', lx, 3.15, lz, 0, { style: 'pendant', drop: 0.35 });
+  }
+
+  // FLOOR 2 SLAB (y = 3.15..3.40) WITH FULL STAIR 1 HOLE [2.0, -7.6, 8.4, -5.2] (x = 8.4..10.6 solid landing!)
+  L.slab(-11.0, -8.0, 11.0, 8.0, 3.15, 3.4, [2.0, -7.6, 8.4, -5.2], 'wood', WOOD);
+  // Stair 1: Ground -> 2F (NE corner along X: x = 2.2 -> 8.4, z in [-7.4, -5.4], y = 0..3.4, slope 0.548)
+  L.ramp(2.2, 0, -7.4, 8.4, 3.4, -5.4, 'x+', 'wood', 0xb67a42, { steps: true });
+  L.prop('lm_ramp_underside', 5.3, 0, -6.4, 3, { w: 2.0, l: 6.2, h: 3.4, mat: 'wood', c: DARK, elevated: false });
+
+  // SECOND FLOOR SHELL (y = 3.4..6.8, colourful painted timber upper story + matching exterior/interior windows!)
+  L.box(-11.0, 3.4, 7.6, 11.0, 6.8, 8.0, 'wood', MINT);
+  L.box(-11.0, 3.4, -8.0, 11.0, 6.8, -7.6, 'wood', MINT);
+  L.box(-11.0, 3.4, -7.6, -10.6, 6.8, 7.6, 'wood', MINT);
+  L.box(10.6, 3.4, -7.6, 11.0, 6.8, 7.6, 'wood', MINT);
+  for (const wx of [-7.2, -2.4, 2.4, 7.2]) {
+    L.prop('lm_window', wx, 4.5, 8.02, 2, { w: 1.7, h: 1.5, d: 0.16, lit: true, c: CREAM });
+    L.prop('lm_window', wx, 4.5, 7.58, 0, { w: 1.7, h: 1.5, d: 0.12, lit: true, c: CREAM });
+    L.prop('lm_window', wx, 4.5, -8.02, 0, { w: 1.7, h: 1.5, d: 0.16, lit: true, c: CREAM });
+    L.prop('lm_window', wx, 4.5, -7.58, 2, { w: 1.7, h: 1.5, d: 0.12, lit: true, c: CREAM });
+  }
+  for (const wz of [-4.6, 0, 4.6]) {
+    L.prop('lm_window', -11.02, 4.5, wz, 1, { w: 1.7, h: 1.5, d: 0.16, lit: true, c: CREAM });
+    L.prop('lm_window', -10.58, 4.5, wz, 3, { w: 1.7, h: 1.5, d: 0.12, lit: true, c: CREAM });
+    L.prop('lm_window', 11.02, 4.5, wz, 3, { w: 1.7, h: 1.5, d: 0.16, lit: true, c: CREAM });
+    L.prop('lm_window', 10.58, 4.5, wz, 1, { w: 1.7, h: 1.5, d: 0.12, lit: true, c: CREAM });
+  }
+  // 2F Guardrail beside Stair 1 stairwell + Two West VIP Suites + Richly Furnished Dog Lounge, TV, Ball Pool & Bed Row!
+  L.box(2.0, 3.4, -5.2, 8.4, 4.45, -5.0, 'wood', DARK);
+  L.wallZ(-4.2, -7.6, 7.6, 3.4, 6.55, 0.25, [[-4.8, -2.8, 3.4, 5.9], [2.8, 4.8, 3.4, 5.9]], 'plaster', CREAM);
+  L.box(-10.6, 3.4, -0.12, -4.32, 6.55, 0.12, 'plaster', CREAM);
+  // Warm interior two-tone wainscoting + colourful area rugs on 2F floor (noCol: true)
+  L.prop('lm_stairwell_wall', -4.06, 3.4, 0, 3, { w: 5.5, h: 3.1, bandH: 1.15, lowC: 0x9cd2c2, hiC: CREAM, stripeC: YELLOW, lowMat: 'plain', hiMat: 'plain' });
+  L.prop('lm_stairwell_wall', 0, 3.4, 7.56, 0, { w: 3.0, h: 3.1, bandH: 1.15, lowC: 0x9cd2c2, hiC: CREAM, stripeC: YELLOW, lowMat: 'plain', hiMat: 'plain' });
+  L.box(-3.2, 3.4, 1.4, 2.2, 3.425, 6.8, 'cloth', 0xe27c68, { noCol: true }); // warm coral TV lounge rug
+  L.box(2.8, 3.4, -2.4, 6.6, 3.425, 1.4, 'cloth', 0x76c0ac, { noCol: true }); // mint play-zone rug
+  // West VIP Suites
+  L.thing('lm_dog_bed', -8.0, 3.4, -3.8, 3, [1.8, 0.45, 1.3], 'cloth', { w: 1.8, d: 1.3, c: YELLOW });
+  L.thing('lm_dog_bed', -8.0, 3.4, 3.8, 3, [1.8, 0.45, 1.3], 'cloth', { w: 1.8, d: 1.3, c: CORAL });
+  L.prop('lm_pet_bowl', -5.8, 3.42, -6.2, 2);
+  L.prop('lm_pet_bowl', -5.8, 3.42, 6.2, 0);
+  L.sign(-4.04, 6.1, -3.8, 3, 3.2, 0.4, 'PREZIDENTSKÁ BOUDA', '#5c3c24', '#ffd24a');
+  L.sign(-4.04, 6.1, 3.8, 3, 3.0, 0.4, 'APARTMÁN POHOVKA', '#2f6d5e', '#ffe49e');
+  // Dog Lounge with TV ("Veverka HD"), Sofas, Coffee Table & Toy Basket (all strictly x <= 6.8 -> >= 2.6 m clear of way[0]!)
+  L.thing('lm_dog_tv', -3.72, 3.4, 0, 3, [2.0, 1.65, 0.56], 'wood', {});
+  L.thing('lm_furniture', -0.4, 3.4, 0, 1, [2.1, 0.85, 0.85], 'cloth', { kind: 'sofa', c: 0x3b7bc4 });
+  L.thing('lm_furniture', -1.0, 3.4, 4.4, 0, [1.5, 0.82, 1.5], 'wood', { kind: 'cafe_table' });
+  L.thing('lm_furniture', -1.0, 3.4, 6.7, 0, [2.1, 0.85, 0.85], 'cloth', { kind: 'sofa', c: CORAL });
+  // Colourful Doggy Ball Pool (low cover, x in [3.65, 5.95], z in [-1.55, 0.75]!)
+  L.thing('lm_ball_pool', 4.8, 3.4, -0.4, 0, [2.3, 0.62, 2.3], 'cloth', { w: 2.3, d: 2.3 });
+  // Row of 3 Named Dog Beds along North 2F Wall (strictly west of Stair 1 stairwell x = 2.0!)
+  for (const [bx, col, bname] of [[-2.9, CORAL, 'ALÍK'], [-0.9, 0x3b7bc4, 'PUNŤA'], [1.0, YELLOW, 'BÁRA']]) {
+    L.thing('lm_dog_bed', bx, 3.4, -6.7, 2, [1.3, 0.42, 1.0], 'cloth', { w: 1.3, d: 1.0, c: col });
+    L.sign(bx, 4.22, -7.54, 2, 1.25, 0.3, bname, '#4a3525', '#ffe8a3');
+  }
+  // Treats & Bowls Bar on SE 2F Lounge + Two Dividing Cover Screens + Wall Pictures & Paw Art
+  L.thing('lm_furniture', 5.0, 3.4, 6.4, 0, [2.8, 1.05, 0.88], 'wood', { kind: 'bar', w: 2.8, c: WOOD });
+  L.prop('lm_pet_bowl', 3.1, 3.42, 6.6, 0);
+  L.prop('lm_pet_bowl', 6.8, 3.42, 6.6, 0);
+  L.sign(5.0, 6.18, 7.54, 0, 3.6, 0.4, 'GRANULE BAR – ŠVÉDSKÝ STŮL', '#2f6d5e', '#ffe49e');
+  L.thing('lm_room_screen', 1.4, 3.4, -3.2, 0, [2.2, 1.42, 0.32], 'wood', { w: 2.2, c: MINT });
+  L.thing('lm_room_screen', 2.4, 3.4, 2.8, 1, [2.2, 1.42, 0.32], 'wood', { w: 2.2, c: YELLOW });
+  L.prop('lm_poster', -4.02, 4.9, -1.6, 3, { w: 1.05, h: 1.25, c: CORAL, c2: YELLOW, v: 0 });
+  L.prop('lm_poster', -4.02, 4.9, 1.6, 3, { w: 1.05, h: 1.25, c: 0x3b7bc4, c2: CREAM, v: 1 });
+  L.prop('lm_poster', 0, 4.8, 7.52, 0, { w: 1.2, h: 1.3, c: MINT, c2: YELLOW, v: 0 });
+  L.prop('lm_paw_print', 0, 4.95, -7.54, 2, { s: 0.72, c: CORAL });
+  for (const [lx, lz] of [[-7.4, -3.8], [-7.4, 3.8], [-0.4, 2.0], [4.8, -0.4], [5.0, 4.6]]) {
+    L.prop('lm_lantern', lx, 6.55, lz, 0, { style: 'pendant', drop: 0.35 });
+  }
+
+  // ROOF SLAB (y = 6.55..6.80) WITH FULL STAIR 2 HOLE [8.2, -2.4, 10.6, 4.4] (z = 4.4..7.6 solid landing!)
+  L.slab(-11.0, -8.0, 11.0, 8.0, 6.55, 6.8, [8.2, -2.4, 10.6, 4.4], 'wood', WOOD);
+  // Stair 2: 2F -> Roof Dog-Run (East wall along Z: x in [8.4, 10.4], z = -2.2 -> 4.4, y = 3.4..6.8, slope 0.515)
+  L.ramp(8.4, 3.4, -2.2, 10.4, 6.8, 4.4, 'z+', 'wood', 0xb67a42, { steps: true });
+  L.prop('lm_ramp_underside', 9.4, 3.4, 1.1, 2, { w: 2.0, l: 6.6, h: 3.4, mat: 'wood', c: DARK, elevated: false });
+
+  // ACCESSIBLE ROOF DOG-RUN TERRACE (y = 6.8) + SHADED ROOF PERGOLA PAVILION!
+  L.box(-10.4, 6.8, -7.4, 7.8, 6.83, 7.4, 'moss', 0x5ca344, { noCol: true }); // green turf dog run
+  // Perimeter parapets + Stair 2 stairwell safety railing
+  L.box(-11.0, 6.8, -8.0, 11.0, 7.9, -7.65, 'wood', CREAM);
+  L.box(-11.0, 6.8, 7.65, 11.0, 7.9, 8.0, 'wood', CREAM);
+  L.box(-11.0, 6.8, -7.65, -10.65, 7.9, 7.65, 'wood', CREAM);
+  L.box(10.65, 6.8, -7.65, 11.0, 7.9, 7.65, 'wood', CREAM);
+  L.box(8.0, 6.8, -2.4, 8.2, 7.85, 4.4, 'wood', CORAL);
+  L.box(8.0, 6.8, -2.4, 10.65, 7.85, -2.2, 'wood', CORAL);
+  // Covered Roof Pergola (x in [-5.6, 3.6], z in [-5.0, 3.4], y = 6.8..11.2) — double-sided pitched wood roof!
+  for (const px of [-5.2, 3.2]) for (const pz of [-4.6, 3.0]) {
+    L.box(px - 0.18, 6.8, pz - 0.18, px + 0.18, 9.65, pz + 0.18, 'wood', DARK);
+  }
+  L.ramp(-5.8, 9.65, -5.2, -1.0, 11.15, 3.6, 'x+', 'wood', CORAL, { side: ['wood', CREAM] });
+  L.ramp(-1.0, 9.65, -5.2, 3.8, 11.15, 3.6, 'x-', 'wood', CORAL, { side: ['wood', CREAM] });
+  L.prop('lm_roof_underside', -1.0, 9.6, -0.8, 0, { w: 9.2, l: 8.6, h: 1.45, ridge: 'z', c: DARK, gableC: CREAM, beamC: 0x4b2f1c, trusses: 3 });
+  L.prop('lm_lantern', -1.0, 9.55, -0.8, 0, { style: 'pendant', drop: 0.45 });
+  // Roof Run furnishings (clear of central pergola walk & south landing z in [4.6, 7.2]!)
+  L.thing('lm_dog_bed', -3.4, 6.8, -2.8, 2, [1.5, 0.45, 1.15], 'cloth', { c: YELLOW });
+  L.prop('lm_pet_bowl', 1.4, 6.83, -2.8, 2);
+  L.bench(-8.6, 6.8, 0, 3);
+  L.thing('lm_flowerbed', -8.6, 6.8, -5.4, 0, [2.6, 0.55, 1.0], 'wood', { w: 2.6, d: 1.0 });
+  L.thing('lm_flowerbed', -8.6, 6.8, 5.4, 0, [2.6, 0.55, 1.0], 'wood', { w: 2.6, d: 1.0 });
+
+  // Friendly Yard Dress Outside (strictly >= 2.5 m clear of all 3 doors!)
+  L.thing('lm_flowerbed', -6.0, 0, 9.6, 0, [3.4, 0.55, 1.0], 'wood', { w: 3.4, d: 1.0 });
+  L.thing('lm_flowerbed', 6.0, 0, 9.6, 0, [3.4, 0.55, 1.0], 'wood', { w: 3.4, d: 1.0 });
+  L.thing('lm_hedge', -6.2, 0, -9.8, 0, [3.6, 1.1, 0.9], 'moss', { w: 3.6 });
+  L.thing('lm_hedge', 6.2, 0, -9.8, 0, [3.6, 1.1, 0.9], 'moss', { w: 3.6 });
+  L.bench(-9.8, 0, 9.8, 2);
+  L.bench(9.8, 0, 9.8, 2);
+  L.prop('lm_paw_print', -4.8, 5.1, 8.04, 2, { s: 0.9, c: YELLOW });
+  L.prop('lm_paw_print', 4.8, 5.1, 8.04, 2, { s: 0.9, c: YELLOW });
+
+  // Original Czech Kennel Hotel Signs (mounted cleanly on roof parapet fascia, zero overlap with 2F windows!)
+  L.sign(0, 7.35, 8.06, 2, 7.0, 0.72, 'PSÍ HOTEL U ZLATÉ MISKY – 5 TLAPEK', '#b83c32', '#fff4d8');
+  L.sign(0, 7.35, -8.06, 0, 6.0, 0.62, 'ZAHRADA – VÝBĚH BEZ VODÍTKA', '#2f6d5e', '#ffe49e');
+  L.sign(-1.0, 9.7, 3.66, 2, 5.8, 0.58, 'STŘEŠNÍ VÝBĚH – POZOR NA HOLUBY', '#4a3525', '#ffd24a');
+}
+
+// ---------------------------------------------------------------------------
+// 18. DOG PARK — Giant Bone Sculpture & Climbing Frame (w: 32, d: 24, h: 10.5)
+// ---------------------------------------------------------------------------
+function buildBonePark(k, x, z, q, y) {
+  const L = landmarkFrame(k, x, z, q, y);
+  const WOOD = 0xc98a4b, DARK = 0x734926, CREAM = 0xf8f4ea, RED = 0xd84c3e, BLUE = 0x3b7bc4, YELLOW = 0xf2c144, TEAL = 0x3e9e8c;
+
+  // Playground soft mulch & paving pad under the giant bone (visual)
+  L.box(-14.8, 0.0, -9.6, 14.8, 0.025, 9.6, 'stone', 0xd8cab0, { noCol: true });
+  L.box(-3.4, 0.0, -2.4, 3.4, 0.03, 2.4, 'wood', 0xb6824d, { noCol: true });
+  L.prop('lm_paw_print', 0, 0.035, 0, 0, { flat: true, s: 1.15, c: RED });
+
+  // HERO 19 m SCULPTED GIANT DOG BONE (shaft y = 2.75..4.35, 4 giant 2.96 m knuckles rising to y = 5.70 m!)
+  L.prop('lm_giant_bone', 0, 0, 0, 0, { c: CREAM });
+  // Fitted colliders following the bone spine & 4 giant proud round knuckles (walkable central lane z in [-0.92, 0.92]!)
+  L.solid(-8.2, 2.8, -0.92, 8.2, 4.3, 0.92, 'wood');
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    L.solid(sx > 0 ? 6.2 : -9.1, 2.85, sz > 0 ? 1.02 : -3.85, sx > 0 ? 9.1 : -6.2, 5.65, sz > 0 ? 3.85 : -1.02, 'stone');
+    // Outer A-frame trestle leg colliders strictly at x = +-6.0, z = +-2.55 (completely clear of compact ground hut!)
+    L.cyl(sx * 5.9, sz * 2.5, 0, 3.1, 0.28, 'wood');
+  }
+  // Narrow bone boardwalk side rope-rail colliders (z = +-0.92..+-1.08, y = 4.3..5.3, x in [-6.0, 6.0])
+  L.solid(-6.0, 4.3, -1.08, 6.0, 5.3, -0.92, 'wood');
+  L.solid(-6.0, 4.3, 0.92, 6.0, 5.3, 1.08, 'wood');
+
+  // COMPACT LOWER DOGGY BISTRO HUT TUCKED UNDER MIDDLE OF BONE (7.2 x 5.2 x 2.75 m — leaves 12 m of bone & all 4 knuckles exposed!)
+  L.wallX(-3.6, 3.6, -2.42, 0, 2.75, 0.35, [[-1.1, 1.1, 0, 2.35]], 'wood', TEAL);   // North entrance 0
+  L.wallX(-3.6, 3.6, 2.42, 0, 2.75, 0.35, [[-1.1, 1.1, 0, 2.35]], 'wood', TEAL);    // South entrance 1
+  L.wallZ(-3.42, -2.25, 2.25, 0, 2.75, 0.35, [[-1.1, 1.1, 0, 2.35]], 'wood', TEAL); // West entrance 2
+  L.box(3.25, 0, -2.25, 3.6, 2.75, 2.25, 'wood', TEAL);                             // East café back wall
+  // Flat painted timber Hut Ceiling (y = 2.60..2.75, bottom: true -> clean 2.60 m room height below bone belly!)
+  L.box(-3.65, 2.6, -2.62, 3.65, 2.75, 2.62, 'wood', WOOD);
+  // Matching exterior & interior café windows flanking North & South doors
+  for (const wx of [-2.25, 2.25]) {
+    L.prop('lm_window', wx, 0.95, -2.62, 0, { w: 1.1, h: 1.1, d: 0.14, lit: true, c: CREAM });
+    L.prop('lm_window', wx, 0.95, -2.22, 2, { w: 1.1, h: 1.1, d: 0.12, lit: true, c: CREAM });
+    L.prop('lm_window', wx, 0.95, 2.62, 2, { w: 1.1, h: 1.1, d: 0.14, lit: true, c: CREAM });
+    L.prop('lm_window', wx, 0.95, 2.22, 0, { w: 1.1, h: 1.1, d: 0.12, lit: true, c: CREAM });
+  }
+  // Compact Doggy Bistro Interior (clear of N/S x in [-1.2, 1.2] & W z in [-1.2, 1.2] aisles!)
+  L.thing('lm_furniture', 2.7, 0, 0, 1, [2.2, 1.0, 0.78], 'wood', { kind: 'bar', w: 2.2, c: WOOD });
+  L.bench(-2.1, 0, -1.7, 2);
+  L.bench(-2.1, 0, 1.7, 0);
+  L.prop('lm_pet_bowl', 1.7, 0.03, -1.8, 2);
+  L.prop('lm_pet_bowl', 1.7, 0.03, 1.8, 0);
+  L.prop('lm_notice_board', 3.22, 1.35, -1.4, 1, { w: 1.0, h: 0.85, c: DARK });
+  L.prop('lm_poster', 3.22, 1.2, 1.4, 1, { w: 0.85, h: 1.1, c: RED, c2: YELLOW, v: 0 });
+  L.prop('lm_lantern', -1.5, 2.6, 0, 0, { style: 'pendant', drop: 0.25 });
+  L.prop('lm_lantern', 1.4, 2.6, 0, 0, { style: 'pendant', drop: 0.25 });
+
+  // COMPACT LIGHTWEIGHT SUN-SHADE CANOPY OVER BONE CENTER (3.4 x 2.2 m — leaves 15.6 m of hero bone completely open!)
+  for (const px of [-1.6, 1.6]) for (const pz of [-1.02, 1.02]) {
+    L.box(px - 0.1, 4.3, pz - 0.1, px + 0.1, 6.9, pz + 0.1, 'wood', DARK);
+  }
+  L.ramp(-1.85, 6.9, -1.25, 1.85, 7.65, 0, 'z+', 'wood', RED, { side: ['wood', CREAM] });
+  L.ramp(-1.85, 6.9, 0, 1.85, 7.65, 1.25, 'z-', 'wood', RED, { side: ['wood', CREAM] });
+  L.prop('lm_roof_underside', 0, 6.86, 0, 0, { w: 3.6, l: 2.4, h: 0.72, ridge: 'x', c: DARK, gableC: CREAM, beamC: 0x4b2f1c, trusses: 2 });
+  L.prop('lm_lantern', 0, 6.82, 0, 0, { style: 'pendant', drop: 0.34 });
+
+  // WEST TWO-STAGE CLIMBING FRAME (RAMP + ROPE NET: y = 0 -> 2.15 -> 4.30, enters cleanly between twin West giant knuckles!)
+  L.rampCol(-15.2, 0, 2.8, -13.2, 2.15, 7.4, 'z-', 'wood');
+  L.prop('lm_climb_net', -14.2, 0, 5.1, 0, { w: 2.0, l: 4.6, h: 2.15 });
+  // Mid-Platform Deck (x in [-15.2, -13.0], z in [-1.2, 2.8], y = 1.95..2.15)
+  L.box(-15.2, 1.95, -1.2, -13.0, 2.15, 2.8, 'wood', WOOD);
+  for (const sx of [-15.0, -13.2]) for (const sz of [-1.0, 2.6]) {
+    L.box(sx - 0.14, 0, sz - 0.14, sx + 0.14, 1.95, sz + 0.14, 'wood', DARK);
+  }
+  L.box(-15.2, 2.15, -1.2, -15.0, 3.15, 2.8, 'wood', BLUE);  // West rail
+  L.box(-15.2, 2.15, -1.2, -13.0, 3.15, -1.0, 'wood', BLUE); // North rail
+  // Stage 2: Rope-Net Bridge Ramp onto West Bone Spine (x = -13.0 -> -8.2, z in [-0.9, 0.9], y = 2.15 -> 4.30, slope 0.448!)
+  L.rampCol(-13.0, 2.15, -0.9, -8.2, 4.3, 0.9, 'x+', 'wood');
+  L.prop('lm_climb_net', -10.6, 2.15, 0, 3, { w: 1.8, l: 4.8, h: 2.15 });
+
+  // EAST CURVED RED-AND-YELLOW PARK SLIDE (x = 8.2 -> 15.4, z in [-0.9, 0.9], y = 4.30 -> 0, slope 0.597!)
+  L.rampCol(8.2, 0, -0.9, 15.4, 4.3, 0.9, 'x-', 'metal');
+  L.prop('lm_park_slide', 11.8, 0, 0, 0, { l: 7.2, w: 1.8, h: 4.3 });
+
+  // Playful Park Cover & Dress Around the Playground (strictly clear of doors, Stage 1 foot & East slide exit!)
+  L.thing('lm_hedge', -8.8, 0, -8.4, 0, [4.2, 1.15, 0.9], 'moss', { w: 4.2 });
+  L.thing('lm_hedge', 8.8, 0, -8.4, 0, [4.2, 1.15, 0.9], 'moss', { w: 4.2 });
+  L.thing('lm_hedge', 8.8, 0, 8.4, 0, [4.2, 1.15, 0.9], 'moss', { w: 4.2 });
+  L.thing('lm_flowerbed', -4.2, 0, 7.6, 0, [3.0, 0.55, 1.0], 'wood', { w: 3.0, d: 1.0 });
+  L.thing('lm_flowerbed', 4.2, 0, 7.6, 0, [3.0, 0.55, 1.0], 'wood', { w: 3.0, d: 1.0 });
+  L.thing('lm_flowerbed', -4.2, 0, -7.6, 0, [3.0, 0.55, 1.0], 'wood', { w: 3.0, d: 1.0 });
+  L.thing('lm_flowerbed', 4.2, 0, -7.6, 0, [3.0, 0.55, 1.0], 'wood', { w: 3.0, d: 1.0 });
+  L.bench(-9.4, 0, -6.2, 0);
+  L.bench(9.4, 0, -6.2, 0);
+  L.bench(9.4, 0, 6.2, 2);
+  L.crate(-11.2, 0, -5.2, 0.9);
+  L.crate(11.4, 0, 5.2, 0.9);
+
+  // Original Czech Playground Bone Signs (mounted cleanly on canopy eaves & compact bistro fascia!)
+  L.sign(0, 7.18, 1.32, 2, 3.8, 0.48, 'OBŘÍ KOST – NEOKUSOVAT!', '#b8382c', '#fff4d8');
+  L.sign(0, 7.18, -1.32, 0, 3.8, 0.48, 'VÁHA KOSTI: 420 GRANULÍ', '#2a588a', '#ffe49e');
+  L.sign(0, 2.54, 2.66, 2, 4.0, 0.42, 'BISTRO POD KOSTÍ – VÝVAR Z CHRUPAVEK', '#2f6d5e', '#ffe49e');
+  L.sign(0, 2.54, -2.66, 0, 3.8, 0.42, 'STÍN PRO ČUMÁKY – VSTUP VOLNÝ', '#4a3525', '#ffe8a3');
+}
+
+// ---------------------------------------------------------------------------
+// 19. DOG PARK — Lakeside Pond Pavilion on Stilts (w: 32, d: 28, h: 11.5)
+// ---------------------------------------------------------------------------
+function buildPond(k, x, z, q, y) {
+  const L = landmarkFrame(k, x, z, q, y);
+  const WOOD = 0xb87e45, DARK = 0x6b4324, SAGE = 0x4ea08b, CREAM = 0xf4eddc, WATER = 0x3b96ac, RIPPLE = 0x52b0c6, RED = 0xd84c3e;
+
+  // FLAT SHALLOW POND WATER PLATE AT GROUND LEVEL (noCol: true — zero terrain digging, walkable/wadeable everywhere!)
+  L.box(-12.8, 0.0, -9.2, 12.8, 0.025, 9.2, 'plain', WATER, { noCol: true });
+  L.box(-9.6, 0.0, -11.2, 9.6, 0.025, 11.2, 'plain', WATER, { noCol: true });
+  L.box(-8.6, 0.025, -7.2, 8.6, 0.035, 7.2, 'plain', RIPPLE, { noCol: true });
+
+  // PAVILION TIMBER STILTS IN THE SHALLOW POND (y = 0..1.4, well spaced so players can wade through without getting stuck!)
+  for (const [px, pz] of [[-5.8, -5.8], [5.8, -5.8], [-5.8, 5.8], [5.8, 5.8], [-5.8, -2.4], [-5.8, 2.4], [5.8, -2.4], [5.8, 2.4], [-2.4, -5.8], [2.4, -5.8], [-2.4, 5.8], [2.4, 5.8]]) {
+    L.cyl(px, pz, 0, 1.2, 0.24, 'wood');
+    L.box(px - 0.22, 0, pz - 0.22, px + 0.22, 1.2, pz + 0.22, 'wood', DARK, { noCol: true });
+  }
+
+  // THREE WOODEN PIERS RISING FROM DRY SHORE TO PAVILION DECK (y = 0 -> 1.4, slope 0.368, flat pier heads outside doors!)
+  // 1. South Main Pier (x in [-1.8, 1.8], ramp z = 12.6 -> 8.8, flat pier head z = 6.2..8.8!)
+  L.ramp(-1.8, 0, 8.8, 1.8, 1.4, 12.6, 'z-', 'wood', WOOD);
+  L.prop('lm_ramp_underside', 0, 0, 10.7, 0, { w: 3.6, l: 3.8, h: 1.4, mat: 'wood', c: DARK, elevated: false });
+  L.box(-2.4, 1.15, 6.2, 2.4, 1.4, 8.8, 'wood', WOOD);
+  for (const sx of [-2.2, 2.2]) L.box(sx - 0.16, 0, 8.44, sx + 0.16, 2.25, 8.76, 'wood', DARK);
+  // 2. West Pier (z in [-1.8, 1.8], ramp x = -14.2 -> -10.4, flat pier head x = -10.4..-6.2!)
+  L.ramp(-14.2, 0, -1.8, -10.4, 1.4, 1.8, 'x+', 'wood', WOOD);
+  L.prop('lm_ramp_underside', -12.3, 0, 0, 3, { w: 3.6, l: 3.8, h: 1.4, mat: 'wood', c: DARK, elevated: false });
+  L.box(-10.4, 1.15, -2.4, -6.2, 1.4, 2.4, 'wood', WOOD);
+  for (const sz of [-2.2, 2.2]) L.box(-10.36, 0, sz - 0.16, -10.04, 2.25, sz + 0.16, 'wood', DARK);
+  // 3. East Fishing Pier (z in [-1.8, 1.8], ramp x = 10.4 -> 14.2, flat pier head x = 6.2..10.4!)
+  L.ramp(10.4, 0, -1.8, 14.2, 1.4, 1.8, 'x-', 'wood', WOOD);
+  L.prop('lm_ramp_underside', 12.3, 0, 0, 1, { w: 3.6, l: 3.8, h: 1.4, mat: 'wood', c: DARK, elevated: false });
+  L.box(6.2, 1.15, -2.4, 10.4, 1.4, 2.4, 'wood', WOOD);
+  for (const sz of [-2.2, 2.2]) L.box(10.04, 0, sz - 0.16, 10.36, 2.25, sz + 0.16, 'wood', DARK);
+
+  // MAIN PAVILION DECK & OCTAGONAL-CORNERED LOWER BOATHOUSE (x in [-6.4, 6.4], z in [-6.4, 6.4], y = 1.4..4.8)
+  L.box(-6.4, 1.15, -6.4, 6.4, 1.4, 6.4, 'wood', WOOD);
+  L.prop('lm_paw_print', 0, 1.41, 0, 0, { flat: true, s: 1.2, c: SAGE });
+  // Lower Pavilion Walls (t = 0.35, painted sage-wood with cream chamfer pilasters & 3 wide pier entrances!)
+  L.wallX(-6.4, 6.4, 6.22, 1.4, 4.8, 0.35, [[-1.5, 1.5, 1.4, 4.0]], 'wood', SAGE);  // South pier entrance 0
+  L.wallZ(-6.22, -6.05, 6.05, 1.4, 4.8, 0.35, [[-1.5, 1.5, 1.4, 4.0]], 'wood', SAGE); // West pier entrance 1
+  L.wallZ(6.22, -6.05, 6.05, 1.4, 4.8, 0.35, [[-1.5, 1.5, 1.4, 4.0]], 'wood', SAGE);  // East pier entrance 2
+  L.box(-6.4, 1.4, -6.4, 6.4, 4.8, -6.05, 'wood', SAGE);                              // North lake-view wall
+  // Octagonal Corner Timber Pilasters (gives a crisp rounded-pavilion silhouette!)
+  for (const sx of [-6.2, 6.2]) for (const sz of [-6.2, 6.2]) {
+    L.prop('lm_trim', sx, 1.4, sz, 0, { w: 0.72, h: 3.4, d: 0.72, c: CREAM, pillar: true });
+  }
+  // Matching Exterior & Interior Arched Lake Windows on all 4 Pavilion walls!
+  for (const wx of [-3.8, 3.8]) {
+    L.prop('lm_window', wx, 2.45, 6.42, 2, { w: 1.6, h: 1.5, d: 0.14, style: 'arch', lit: true, c: CREAM });
+    L.prop('lm_window', wx, 2.45, 6.02, 0, { w: 1.6, h: 1.5, d: 0.12, style: 'arch', lit: true, c: CREAM });
+  }
+  for (const wx of [-3.6, 0, 3.6]) {
+    L.prop('lm_window', wx, 2.45, -6.42, 0, { w: 1.6, h: 1.5, d: 0.14, style: 'arch', lit: true, c: CREAM });
+    L.prop('lm_window', wx, 2.45, -6.02, 2, { w: 1.6, h: 1.5, d: 0.12, style: 'arch', lit: true, c: CREAM });
+  }
+  for (const wz of [-3.8, 3.8]) {
+    L.prop('lm_window', -6.42, 2.45, wz, 1, { w: 1.5, h: 1.5, d: 0.14, style: 'arch', lit: true, c: CREAM });
+    L.prop('lm_window', -6.02, 2.45, wz, 3, { w: 1.5, h: 1.5, d: 0.12, style: 'arch', lit: true, c: CREAM });
+    L.prop('lm_window', 6.42, 2.45, wz, 3, { w: 1.5, h: 1.5, d: 0.14, style: 'arch', lit: true, c: CREAM });
+    L.prop('lm_window', 6.02, 2.45, wz, 1, { w: 1.5, h: 1.5, d: 0.12, style: 'arch', lit: true, c: CREAM });
+  }
+  // Boathouse Tea-Room Interior Furnishing (strictly clear of cross-aisles x in [-1.8, 1.8], z in [-1.8, 1.8] & North stair!)
+  L.box(-5.6, 1.4, 2.2, -2.2, 1.425, 5.6, 'cloth', 0x5ca692, { noCol: true }); // SW tea rug
+  L.box(2.2, 1.4, -5.4, 5.6, 1.425, -2.0, 'cloth', 0xd8a85c, { noCol: true }); // NE fishing lounge rug
+  L.thing('lm_furniture', 3.8, 1.4, 4.8, 0, [2.8, 1.05, 0.88], 'wood', { kind: 'bar', w: 2.8, c: WOOD });
+  L.thing('lm_furniture', 5.35, 1.4, 3.0, 1, [1.8, 1.05, 0.88], 'wood', { kind: 'bar', w: 1.8, c: SAGE });
+  L.thing('lm_duck_feeder', 2.2, 1.4, 5.45, 0, [0.76, 1.78, 0.6], 'metal', {});
+  L.thing('lm_furniture', -3.7, 1.4, 4.0, 0, [1.5, 0.82, 1.5], 'wood', { kind: 'cafe_table' });
+  L.thing('lm_furniture', 4.1, 1.4, -2.9, 0, [1.5, 0.82, 1.5], 'wood', { kind: 'cafe_table' });
+  L.thing('lm_fishing_rack', 5.65, 1.4, -4.6, 1, [1.35, 2.2, 0.45], 'wood', {});
+  L.thing('lm_fishing_rack', -5.65, 1.4, 4.3, 3, [1.35, 2.2, 0.45], 'wood', {});
+  L.thing('lm_room_screen', 2.9, 1.4, 2.25, 0, [1.8, 1.32, 0.3], 'wood', { w: 1.8, h: 1.32, c: SAGE });
+  L.thing('lm_room_screen', -2.9, 1.4, 2.25, 0, [1.8, 1.32, 0.3], 'wood', { w: 1.8, h: 1.32, c: 0xf2c144 });
+  L.thing('lm_flowerbed', -3.7, 1.4, 5.55, 0, [2.2, 0.52, 0.68], 'wood', { w: 2.2, d: 0.68 });
+  L.thing('lm_dog_bed', 4.0, 1.4, -5.2, 2, [1.4, 0.42, 1.0], 'cloth', { w: 1.4, d: 1.0, c: RED }); // cosy lounge cushion
+  L.prop('lm_pet_bowl', -2.3, 1.42, 5.45, 0);
+  // Nautical Life Rings on interior & exterior walls (strictly clear of arched windows at +-3.8!)
+  for (const [rx, rz, rq] of [[-2.15, 6.44, 2], [2.15, 6.44, 2], [-2.15, 5.98, 0], [2.15, -5.98, 2]]) {
+    L.prop('lm_life_ring', rx, 2.75, rz, rq);
+  }
+  L.prop('lm_notice_board', 4.6, 2.75, 5.98, 0, { w: 1.4, h: 0.95, c: DARK });
+  L.prop('lm_poster', -4.6, 2.65, 5.98, 0, { w: 1.0, h: 1.25, c: 0x3b7bc4, c2: 0xf2c144, v: 1 });
+  L.sign(3.8, 4.18, 5.96, 0, 3.4, 0.38, 'ČAJOVNA NA MOLE – ČAJ Z LEKNÍNU', '#2f6d5e', '#ffe49e');
+  L.sign(2.2, 3.65, 5.96, 0, 2.4, 0.32, 'AUTOMAT NA KACHNY – 5 Kč', '#5c3c24', '#ffd24a');
+  for (const [lx, lz] of [[0, 0], [-3.4, 3.4], [3.4, 3.4], [3.4, -3.4]]) {
+    L.prop('lm_lantern', lx, 4.55, lz, 0, { style: 'pendant', drop: 0.36 });
+  }
+
+  // UPPER LOOKOUT DECK SLAB (y = 4.55..4.80) WITH FULL NORTH STAIR HOLE [-4.4, -6.0, 2.4, -3.6]
+  L.slab(-6.4, -6.4, 6.4, 6.4, 4.55, 4.8, [-4.4, -6.0, 2.4, -3.6], 'wood', WOOD);
+  // Interior Stair up to Upper Lookout (North wall: x = -4.2 -> 2.4, z in [-5.8, -3.8], y = 1.4..4.8, slope 0.515!)
+  L.ramp(-4.2, 1.4, -5.8, 2.4, 4.8, -3.8, 'x+', 'wood', 0xc98a4b, { steps: true });
+  L.prop('lm_ramp_underside', -0.9, 1.4, -4.8, 3, { w: 2.0, l: 6.6, h: 3.4, mat: 'wood', c: DARK, elevated: false });
+
+  // UPPER PANORAMIC LOOKOUT GALLERY (y = 4.8..8.0) & DOUBLE-SIDED OCTAGONAL PAGODA ROOF (lm_oct_roof!)
+  L.box(-6.4, 4.8, -6.4, 6.4, 5.85, -6.18, 'wood', CREAM);
+  L.box(-6.4, 4.8, 6.18, 6.4, 5.85, 6.4, 'wood', CREAM);
+  L.box(-6.4, 4.8, -6.18, -6.18, 5.85, 6.18, 'wood', CREAM);
+  L.box(6.18, 4.8, -6.18, 6.4, 5.85, 6.18, 'wood', CREAM);
+  // Stairwell safety railing on Upper Deck (strictly y = 4.8..5.85 -> 3.4 m above ground at x = -4.4!)
+  L.box(-4.4, 4.8, -3.6, 2.4, 5.85, -3.4, 'wood', RED);
+  L.box(-4.4, 4.8, -6.18, -4.2, 5.85, -3.4, 'wood', RED);
+  // 8 Painted Pavilion Columns supporting the Octagonal Roof (y = 4.8..8.05)
+  for (const [cx, cz] of [[-5.8, -2.5], [-5.8, 2.5], [5.8, -2.5], [5.8, 2.5], [-2.5, -5.8], [2.5, -5.8], [-2.5, 5.8], [2.5, 5.8]]) {
+    L.box(cx - 0.16, 4.8, cz - 0.16, cx + 0.16, 8.05, cz + 0.16, 'wood', CREAM);
+  }
+  L.prop('lm_oct_roof', 0, 8.0, 0, 0, { r: 8.2, h: 3.4, c: 0x2f7d6e, under: 0x7d502d });
+  L.solid(-6.2, 8.0, -6.2, 6.2, 10.8, 6.2, 'wood');
+  // Rich Upper Lookout Furnishing (telescopes, tables, cushions, flower boxes, duck feeder & low cover screens — clear of way[0]!)
+  L.box(-4.8, 4.8, 1.8, 4.8, 4.825, 5.4, 'cloth', 0x5ca692, { noCol: true }); // lakeside lookout rug
+  L.thing('lm_pond_telescope', 0, 4.8, 5.35, 2, [0.55, 1.5, 0.65], 'metal', {});
+  L.thing('lm_pond_telescope', -5.35, 4.8, 0, 1, [0.55, 1.5, 0.65], 'metal', {});
+  L.thing('lm_furniture', -3.3, 4.8, 3.6, 0, [1.5, 0.82, 1.5], 'wood', { kind: 'cafe_table' });
+  L.thing('lm_furniture', 3.3, 4.8, 3.6, 0, [1.5, 0.82, 1.5], 'wood', { kind: 'cafe_table' });
+  L.thing('lm_duck_feeder', -5.35, 4.8, 4.4, 3, [0.76, 1.78, 0.6], 'metal', {});
+  L.bench(-5.2, 4.8, -1.8, 3);
+  L.bench(5.2, 4.8, -1.6, 1);
+  L.thing('lm_dog_bed', -3.2, 4.8, -1.8, 2, [1.4, 0.42, 1.0], 'cloth', { w: 1.4, d: 1.0, c: 0xf2c144 }); // floor cushion
+  L.thing('lm_dog_bed', -1.5, 4.8, 4.3, 0, [1.4, 0.42, 1.0], 'cloth', { w: 1.4, d: 1.0, c: RED });       // floor cushion
+  L.thing('lm_room_screen', -1.8, 4.8, 1.85, 0, [1.8, 1.32, 0.3], 'wood', { w: 1.8, h: 1.32, c: SAGE });
+  L.thing('lm_room_screen', 2.2, 4.8, 1.85, 0, [1.8, 1.32, 0.3], 'wood', { w: 1.8, h: 1.32, c: 0x3b7bc4 });
+  L.thing('lm_flowerbed', -3.3, 4.8, 5.65, 0, [2.2, 0.52, 0.65], 'wood', { w: 2.2, d: 0.65 });
+  L.thing('lm_flowerbed', 3.3, 4.8, 5.65, 0, [2.2, 0.52, 0.65], 'wood', { w: 2.2, d: 0.65 });
+  L.thing('lm_flowerbed', 5.6, 4.8, 2.4, 1, [2.2, 0.52, 0.65], 'wood', { w: 2.2, d: 0.65 });
+  L.thing('lm_flowerbed', -5.6, 4.8, 2.4, 1, [2.2, 0.52, 0.65], 'wood', { w: 2.2, d: 0.65 });
+  L.prop('lm_pet_bowl', 1.4, 4.82, 5.3, 0);
+  L.prop('lm_life_ring', -5.75, 6.2, 2.5, 3);
+  L.prop('lm_life_ring', 5.75, 6.2, 2.5, 1);
+  for (const [lx, lz] of [[0, 0], [-3.6, 3.6], [3.6, 3.6], [-3.6, -2.0], [3.6, -2.0]]) {
+    L.prop('lm_lantern', lx, 7.9, lz, 0, { style: 'pendant', drop: 0.55 });
+  }
+
+  // TWO COLOURFUL WOODEN ROWING BOATS ON THE SHALLOW POND (tactical cover!) + CATTAIL REEDS + SHORE DRESS!
+  L.thing('lm_park_boat', -8.8, 0.03, 6.6, 0, [3.2, 0.65, 1.3], 'wood', { c: 0x3b7bc4 });
+  L.thing('lm_park_boat', 9.2, 0.03, -6.4, 2, [3.2, 0.65, 1.3], 'wood', { c: RED });
+  for (const [rx, rz, rs] of [[-11.8, -8.2, 1.15], [-6.8, -10.2, 1.05], [4.8, -10.4, 1.1], [12.0, 7.6, 1.2], [5.8, 10.0, 1.05], [-5.6, 10.2, 1.1], [-12.2, 4.4, 1.0], [11.8, -3.8, 1.05]]) {
+    L.prop('lm_reeds', rx, 0.02, rz, 0, { s: rs });
+  }
+  for (const [fx, fz] of [[-13.4, -11.4], [13.4, -11.4], [-13.4, 11.4], [13.4, 11.4]]) {
+    L.thing('lm_flowerbed', fx, 0, fz, 0, [2.8, 0.55, 1.0], 'wood', { w: 2.8, d: 1.0 });
+  }
+  L.bench(-9.4, 0, 12.2, 0);
+  L.bench(9.4, 0, 12.2, 0);
+  L.garland([-2.2, 2.2, 8.6], [-5.8, 4.7, 5.8], 0.45);
+  L.garland([2.2, 2.2, 8.6], [5.8, 4.7, 5.8], 0.45);
+
+  // Original Czech Lakeside Pavilion Signs (Upper Lookout sign backed by solid fascia beam between front columns!)
+  L.box(-2.6, 7.32, 5.66, 2.6, 7.98, 5.94, 'wood', CREAM);
+  L.sign(0, 4.45, 6.46, 2, 5.8, 0.58, 'KACHNÍ MOLO – PEČIVO NEHÁZET (MÁME GRANULE)', '#2f6d5e', '#ffe49e');
+  L.sign(0, 7.65, 5.98, 2, 5.2, 0.54, 'VYHLÍDKA U RÁKOSÍ – KACHNY MAJÍ PŘEDNOST', '#4a3525', '#ffd24a');
+  L.sign(-6.46, 4.45, 0, 1, 4.8, 0.52, 'PŮJČOVNA LODĚK – PLOVACÍ VESTY PRO PSY', '#2a588a', '#fff4d8');
+  L.sign(6.46, 4.45, 0, 3, 4.6, 0.52, 'RYBÁŘSKÉ MOLO – ZÁKAZ APORTOVÁNÍ KAPRA', '#8c3528', '#ffe49e');
+}
+
+// ---------------------------------------------------------------------------
+// 20. DOG PARK — Veterinary Clinic with Surgery, X-Ray & Ambulance (w: 32, d: 24, h: 10.5)
+// ---------------------------------------------------------------------------
+function buildVet(k, x, z, q, y) {
+  const L = landmarkFrame(k, x, z, q, y);
+  const WHITE = 0xf4f2eb, TEAL = 0x3b9b89, DARK = 0x4b5862, WOOD = 0xc5894b, RED = 0xd84c3e, YELLOW = 0xf2c144;
+
+  // Clean Light Clinic Floor, Mint Corridor Runner & East Ambulance Parking Pad (visual only)
+  L.box(-9.6, 0.0, -7.2, 9.6, 0.03, 7.2, 'plain', 0xf0f4f2, { noCol: true });
+  L.box(-1.3, 0.03, -7.0, 1.3, 0.04, 7.0, 'plain', 0x9ed6c6, { noCol: true });
+  L.box(1.3, 0.03, -1.1, 9.4, 0.04, 1.1, 'plain', 0x9ed6c6, { noCol: true });
+  L.box(11.6, 0.0, 0.8, 15.6, 0.025, 8.2, 'concrete', 0x9aa4aa, { noCol: true });
+  L.prop('lm_paw_print', 0, 0.045, 4.8, 0, { flat: true, s: 1.15, c: TEAL });
+  L.prop('lm_paw_print', 0, 0.045, -4.6, 0, { flat: true, s: 1.0, c: TEAL });
+
+  // MAIN CLINIC SHELL (x in [-10.0, 10.0], z in [-7.6, 7.6], y = 0..4.0, t = 0.4)
+  L.wallX(-10.0, 10.0, 7.4, 0, 4.0, 0.4, [[-1.6, 1.6, 0, 2.6]], 'plaster', WHITE);  // South waiting-room entrance 0
+  L.wallX(-10.0, 10.0, -7.4, 0, 4.0, 0.4, [[-1.5, 1.5, 0, 2.6]], 'plaster', WHITE); // North rear entrance 1
+  L.wallZ(9.8, -7.2, 7.2, 0, 4.0, 0.4, [[-1.4, 1.4, 0, 2.6]], 'plaster', WHITE);    // East emergency ambulance entrance 2
+  L.box(-10.0, 0, -7.2, -9.6, 4.0, 7.2, 'plaster', WHITE);                          // West wall (behind exterior stair)
+  // Roof Recovery Terrace Slab (y = 3.75..4.00, clean clinic ceiling underside!)
+  L.box(-10.2, 3.75, -7.8, 10.2, 4.0, 7.8, 'plain', 0xebeae2);
+  L.prop('lm_trim', 0, 3.82, 0, 0, { w: 20.6, h: 0.28, d: 15.8, c: TEAL });
+
+  // Matching Exterior & Interior Large Clinic Windows + Striped Entrance Awnings
+  for (const wx of [-6.4, -3.4, 3.4, 6.4]) {
+    L.prop('lm_window', wx, 1.15, 7.62, 2, { w: 1.75, h: 1.6, d: 0.16, lit: true, c: TEAL });
+    L.prop('lm_window', wx, 1.15, 7.16, 0, { w: 1.75, h: 1.6, d: 0.12, lit: true, c: TEAL });
+    L.prop('lm_window', wx, 1.15, -7.62, 0, { w: 1.75, h: 1.6, d: 0.16, lit: true, c: TEAL });
+    L.prop('lm_window', wx, 1.15, -7.16, 2, { w: 1.75, h: 1.6, d: 0.12, lit: true, c: TEAL });
+  }
+  for (const wz of [-4.4, 4.4]) {
+    L.prop('lm_window', 10.02, 1.15, wz, 3, { w: 1.75, h: 1.6, d: 0.16, lit: true, c: TEAL });
+    L.prop('lm_window', 9.56, 1.15, wz, 1, { w: 1.75, h: 1.6, d: 0.12, lit: true, c: TEAL });
+  }
+  L.prop('lm_window', -10.02, 1.15, 4.4, 1, { w: 1.75, h: 1.6, d: 0.16, lit: true, c: TEAL });
+  L.prop('lm_window', -9.56, 1.15, 4.4, 3, { w: 1.75, h: 1.6, d: 0.12, lit: true, c: TEAL });
+  L.prop('lm_awning', 0, 3.45, 7.6, 2, { w: 5.0, d: 1.45, c: TEAL, c2: WHITE });
+  L.prop('lm_awning', 10.0, 3.45, 0, 3, { w: 4.2, d: 1.3, c: RED, c2: WHITE });
+
+  // INTERIOR CLINIC PARTITIONS (clean 'plain' clinic white, Pharmacy West wall at x=3.6 creating Reception Alcove by +Z door!)
+  L.wallZ(-2.2, -7.2, 7.2, 0, 3.75, 0.24, [[-4.6, -2.6, 0, 2.55], [2.6, 5.8, 0, 2.6]], 'plain', 0xf6f8f7);
+  L.box(-9.6, 0, 0.2, -2.32, 3.75, 0.44, 'plain', 0xf6f8f7);
+  L.wallX(3.6, 9.6, 1.9, 0, 3.75, 0.24, [[4.0, 6.0, 0, 2.55]], 'plain', 0xf6f8f7);
+  L.wallX(2.2, 9.6, -1.9, 0, 3.75, 0.24, [[3.8, 5.8, 0, 2.55]], 'plain', 0xf6f8f7);
+  L.box(3.48, 0, 2.02, 3.72, 3.75, 7.2, 'plain', 0xf6f8f7); // Pharmacy West wall (leaves x in [1.8, 3.48] Reception Alcove!)
+  L.box(2.08, 0, -7.2, 2.32, 3.75, -2.02, 'plain', 0xf6f8f7);
+
+  // CLEAN TWO-COLOUR CLINIC WALL LINING (spotless white + mint wainscot + teal stripe on EVERY wall > 3 m, zero blotchy walls!)
+  const wOpt = { h: 3.7, bandH: 1.18, lowC: 0x90d2c0, hiC: 0xf7f9f8, stripeC: TEAL, lowMat: 'plain', hiMat: 'plain' };
+  // Corridor West wall (solid center z in [-2.6, 2.6] + ends) & Corridor East walls
+  L.prop('lm_stairwell_wall', -2.06, 0.03, 0, 3, { ...wOpt, w: 5.1 });
+  L.prop('lm_stairwell_wall', -2.34, 0.03, 0, 1, { ...wOpt, w: 5.1 });
+  L.prop('lm_stairwell_wall', 3.46, 0.03, 4.6, 1, { ...wOpt, w: 5.1 });  // Reception backdrop
+  L.prop('lm_stairwell_wall', 3.74, 0.03, 4.6, 3, { ...wOpt, w: 5.1 });  // Pharmacy West wall
+  L.prop('lm_stairwell_wall', 2.06, 0.03, -4.6, 1, { ...wOpt, w: 5.1 }); // North corridor East wall
+  L.prop('lm_stairwell_wall', 2.34, 0.03, -4.6, 3, { ...wOpt, w: 5.1 }); // Ward West wall
+  // Interior room divider walls & outer inner walls (clean white/mint behind every room!)
+  L.prop('lm_stairwell_wall', -5.95, 0.03, 0.46, 2, { ...wOpt, w: 7.2 });  // Waiting Room North wall
+  L.prop('lm_stairwell_wall', -5.95, 0.03, 0.18, 0, { ...wOpt, w: 7.2 });  // Surgery South wall
+  L.prop('lm_stairwell_wall', -9.6, 0.03, -3.5, 3, { ...wOpt, w: 7.3 });   // Surgery West wall
+  L.prop('lm_stairwell_wall', -9.6, 0.03, 3.8, 3, { ...wOpt, w: 6.7 });    // Waiting Room West wall (behind window!)
+  L.prop('lm_stairwell_wall', 7.8, 0.03, 1.76, 0, { ...wOpt, w: 3.5 });    // East corridor South wall
+  L.prop('lm_stairwell_wall', 7.8, 0.03, 2.04, 2, { ...wOpt, w: 3.5 });    // Pharmacy North wall
+  L.prop('lm_stairwell_wall', 7.7, 0.03, -1.76, 2, { ...wOpt, w: 3.7 });   // East corridor North wall
+  L.prop('lm_stairwell_wall', 7.7, 0.03, -2.04, 0, { ...wOpt, w: 3.7 });   // Ward South wall
+  L.prop('lm_stairwell_wall', -5.95, 0.03, 7.2, 0, { ...wOpt, w: 7.2 });   // Waiting Room South inner wall (behind windows)
+  L.prop('lm_stairwell_wall', -5.95, 0.03, -7.2, 2, { ...wOpt, w: 7.2 });  // Surgery North inner wall
+  L.prop('lm_stairwell_wall', 6.0, 0.03, -7.2, 2, { ...wOpt, w: 7.2 });    // Ward North inner wall
+  L.prop('lm_stairwell_wall', 6.6, 0.03, 7.2, 0, { ...wOpt, w: 5.9 });     // Pharmacy South inner wall
+  L.prop('lm_stairwell_wall', 9.6, 0.03, 4.5, 1, { ...wOpt, w: 5.0 });     // Pharmacy East inner wall
+  L.prop('lm_stairwell_wall', 9.6, 0.03, -4.5, 1, { ...wOpt, w: 5.0 });    // Ward East inner wall
+
+  // CORRIDOR FURNISHINGS: Reception Desk by +Z Door, Dog Weighing Scales, Paw Prints, Posters & Corridor-Side Joke Signs!
+  L.thing('lm_furniture', 2.85, 0, 5.0, 1, [2.2, 1.05, 0.82], 'wood', { kind: 'bar', w: 2.2, c: TEAL });
+  L.sign(3.42, 2.95, 5.0, 1, 3.6, 0.42, 'RECEPCE – OČKOVACÍ PRŮKAZY SEM', '#2f6d5e', '#ffe49e');
+  L.thing('lm_vet_scale', -1.55, 0, 0.2, 3, [0.95, 1.38, 0.72], 'metal', {});
+  L.prop('lm_poster', -2.02, 1.45, -1.2, 3, { w: 1.05, h: 1.35, c: 0x3b7bc4, c2: YELLOW, v: 0 }); // Dog breeds chart
+  L.prop('lm_poster', 2.02, 1.45, -4.6, 1, { w: 1.05, h: 1.35, c: RED, c2: WHITE, v: 1 });        // Vaccination chart
+  L.prop('lm_paw_print', -2.02, 2.15, 1.4, 3, { s: 0.62, c: TEAL });
+  L.prop('lm_paw_print', 2.02, 2.15, -3.2, 1, { s: 0.62, c: TEAL });
+  L.prop('lm_paw_print', 7.8, 2.15, 1.72, 0, { s: 0.62, c: RED });
+  L.prop('lm_poster', 7.8, 1.4, -1.72, 2, { w: 1.1, h: 1.3, c: TEAL, c2: YELLOW, v: 0 });
+  // Corridor-Side Funny Czech Room Door Signs above ALL 4 Clinic Room Doorways!
+  L.sign(-2.04, 2.96, 4.2, 3, 3.6, 0.42, 'ČEKÁRNA – KOČKY VLEVO, PSI NEVIDÍ', '#2f6d5e', '#fff4d8');
+  L.sign(-2.04, 2.96, -3.6, 3, 3.4, 0.42, 'SÁL – ZÁKAZ OLIZOVÁNÍ SKALPELU', '#b8382c', '#fff4d8');
+  L.sign(5.0, 2.96, 1.74, 0, 3.4, 0.42, 'LÉKÁRNA – PIŠKOTY NA PŘEDPIS', '#2a588a', '#ffe49e');
+  L.sign(4.8, 2.96, -1.74, 2, 3.4, 0.42, 'STACIONÁŘ – KLID A HLADĚNÍ', '#4a3525', '#ffd24a');
+
+  // 1. WAITING ROOM (SW: x in [-9.6, -2.2], z in [0.44, 7.2]) — Benches + Cone-Collared Dog Figure + Cat-Brushing Poster!
+  L.bench(-8.8, 0, 4.2, 3);
+  L.thing('lm_vet_dog', -8.05, 0, 3.85, 3, [0.5, 0.9, 0.65], 'plain', { c: 0xc88846 }); // cute dog in cone collar!
+  L.bench(-5.8, 0, 6.4, 0);
+  L.thing('lm_furniture', -5.8, 0, 3.6, 0, [1.5, 0.82, 1.5], 'wood', { kind: 'cafe_table' });
+  L.prop('lm_pet_bowl', -8.6, 0.03, 1.4, 2);
+  L.prop('lm_notice_board', -7.2, 1.5, 0.5, 2, { w: 1.55, h: 1.05, c: TEAL });
+  L.prop('lm_poster', -4.2, 1.4, 0.5, 2, { w: 1.1, h: 1.35, c: RED, c2: YELLOW, v: 0 });
+  L.sign(-5.6, 3.05, 0.5, 2, 4.8, 0.44, 'JAK VYČESAT KOČKU (BEZ ZTRÁTY PRSTŮ)', '#6b3228', '#ffe8a3');
+
+  // 2. OPERATING SURGERY (NW: x in [-9.6, -2.2], z in [-7.2, 0.2]) — Surgery Table, X-Ray Wall, Sink & Privacy Curtain!
+  L.thing('lm_surgery_table', -5.8, 0, -3.6, 0, [1.85, 1.05, 0.92], 'metal', { ceilH: 3.75 });
+  L.prop('lm_xray_wall', -9.52, 1.45, -3.6, 3, { w: 2.3, h: 1.25 }); // mounted cleanly on solid West Surgery wall!
+  L.thing('lm_vet_sink', -5.8, 0, -0.18, 0, [1.3, 1.0, 0.66], 'metal', {});
+  L.prop('lm_vet_curtain', -3.6, 0, -1.5, 0, { w: 2.0, ceilH: 3.75 }); // soft ceiling privacy curtain (clear of door!)
+  L.thing('lm_furniture', -8.8, 0, -1.3, 3, [2.76, 1.05, 0.88], 'metal', { kind: 'display', c: TEAL });
+  L.thing('lm_furniture', -3.4, 0, -6.5, 2, [2.0, 0.95, 0.78], 'wood', { kind: 'desk', c: 0xd8e0e4 });
+  L.sign(-5.8, 3.08, 0.14, 0, 4.8, 0.44, 'OPERAČNÍ SÁL – ZÁKAZ OLIZOVÁNÍ PŘÍSTROJŮ', '#b8382c', '#fff4d8');
+
+  // 3. PHARMACY (SE: x in [3.72, 9.6], z in [2.02, 7.2]) — Tall Pharmacy Bottle Shelves & Counter!
+  L.thing('lm_furniture', 6.8, 0, 3.8, 0, [2.8, 1.05, 0.88], 'wood', { kind: 'bar', w: 2.8, c: TEAL });
+  L.thing('lm_pharmacy_shelf', 9.15, 0, 5.2, 1, [2.0, 1.95, 0.48], 'wood', { w: 2.0 });
+  L.thing('lm_pharmacy_shelf', 4.1, 0, 4.8, 3, [2.0, 1.95, 0.48], 'wood', { w: 2.0 });
+  L.prop('lm_poster', 7.8, 1.45, 2.08, 2, { w: 1.05, h: 1.3, c: TEAL, c2: YELLOW, v: 1 });
+  L.sign(6.8, 3.08, 2.08, 2, 4.2, 0.44, 'LÉKÁRNA – VITAMÍNY S PŘÍCHUTÍ BAČKORY', '#2f6d5e', '#ffe49e');
+
+  // 4. RECOVERY & EXAM WARD (NE: x in [2.32, 9.6], z in [-7.2, -2.02]) — Stacked Stainless Cages, Sink, Curtain & Beds!
+  L.thing('lm_vet_ward_cages', 2.8, 0, -4.8, 3, [2.1, 1.85, 0.82], 'metal', { w: 2.1 });
+  L.thing('lm_vet_ward_cages', 7.8, 0, -2.52, 0, [2.1, 1.85, 0.82], 'metal', { w: 2.1 });
+  L.thing('lm_vet_sink', 9.15, 0, -5.8, 1, [1.3, 1.0, 0.66], 'metal', {});
+  L.prop('lm_vet_curtain', 5.4, 0, -4.6, 1, { w: 2.0, ceilH: 3.75 });
+  L.thing('lm_grooming_table', 6.4, 0, -5.7, 2, [1.4, 1.8, 0.88], 'metal', {});
+  L.thing('lm_dog_bed', 4.4, 0, -6.2, 2, [1.4, 0.45, 1.05], 'cloth', { w: 1.4, d: 1.05, c: YELLOW });
+  L.prop('lm_pet_bowl', 4.4, 0.03, -4.8, 3);
+  L.prop('lm_poster', 7.6, 1.45, -2.08, 0, { w: 1.05, h: 1.3, c: 0x3b7bc4, c2: YELLOW, v: 1 });
+  // Crisp Clinic Ceiling Strip Lights across all 4 rooms & corridors
+  for (const [lx, lz] of [[0, 4.2], [0, 0], [0, -4.2], [5.8, 0], [-5.8, 4.0], [6.6, 4.8], [5.8, -4.8]]) {
+    L.prop('lm_lantern', lx, 3.74, lz, 0, { style: 'strip', len: 1.7 });
+  }
+
+  // WEST EXTERIOR STAIR UP TO ROOF RECOVERY TERRACE (x in [-13.6, -11.4], z = 6.2 -> -1.4, y = 0..4.0, slope 0.526!)
+  L.ramp(-13.6, 0, -1.4, -11.4, 4.0, 6.2, 'z-', 'wood', WOOD, { steps: true });
+  L.prop('lm_ramp_underside', -12.5, 0, 2.4, 0, { w: 2.2, l: 7.6, h: 4.0, mat: 'wood', c: DARK, elevated: false });
+  // Top Landing connecting straight onto Roof Terrace (x in [-13.6, -10.0], z in [-4.0, -1.4], y = 3.75..4.00, 2.6 m wide!)
+  L.box(-13.6, 3.75, -4.0, -10.0, 4.0, -1.4, 'wood', WOOD);
+  L.box(-13.6, 4.0, -4.0, -10.0, 5.05, -3.82, 'wood', TEAL); // North rail
+  L.box(-13.6, 4.0, -3.82, -13.42, 5.05, -1.4, 'wood', TEAL); // West rail
+
+  // ROOF RECOVERY TERRACE (y = 4.0, x in [-10.0, 10.0], z in [-7.6, 7.6]) + GAZEBO + GIANT GLOWING VET CROSS!
+  L.box(-9.4, 4.0, -7.0, 9.4, 4.03, 7.0, 'moss', 0x62a84a, { noCol: true });
+  // Perimeter Terrace Parapets (open at West stair arrival z in [-3.8, -1.4]!)
+  L.box(-10.0, 4.0, -7.6, 10.0, 5.05, -7.35, 'plaster', WHITE);
+  L.box(-10.0, 4.0, 7.35, 10.0, 5.05, 7.6, 'plaster', WHITE);
+  L.box(9.75, 4.0, -7.35, 10.0, 5.05, 7.35, 'plaster', WHITE);
+  L.box(-10.0, 4.0, -7.35, -9.75, 5.05, -3.85, 'plaster', WHITE);
+  L.box(-10.0, 4.0, -1.35, -9.75, 5.05, 7.35, 'plaster', WHITE);
+  // Shaded Rooftop Solarium Gazebo (x in [-4.4, 4.4], z in [-3.8, 3.8], y = 4.0..8.2) — double-sided wood roof!
+  for (const px of [-4.1, 4.1]) for (const pz of [-3.5, 3.5]) {
+    L.box(px - 0.16, 4.0, pz - 0.16, px + 0.16, 7.05, pz + 0.16, 'wood', WHITE);
+  }
+  L.ramp(-4.6, 7.05, -4.0, 4.6, 8.25, 0, 'z+', 'wood', TEAL, { side: ['wood', WHITE] });
+  L.ramp(-4.6, 7.05, 0, 4.6, 8.25, 4.0, 'z-', 'wood', TEAL, { side: ['wood', WHITE] });
+  L.prop('lm_roof_underside', 0, 7.0, 0, 0, { w: 8.8, l: 7.8, h: 1.18, ridge: 'x', c: 0x6b4324, gableC: WHITE, beamC: 0x4b2f1c, trusses: 3 });
+  L.prop('lm_lantern', -2.0, 6.95, 0, 0, { style: 'pendant', drop: 0.42 });
+  L.prop('lm_lantern', 2.0, 6.95, 0, 0, { style: 'pendant', drop: 0.42 });
+  // GIANT ROOFTOP GLOWING EMERALD VET CROSS BEACON (y = 8.22..10.4, readable from 60 m!)
+  L.prop('lm_vet_cross', 0, 8.22, 0, 0, { s: 0.85 });
+  // Terrace Lounge Furnishings (clear of West entry path [-7.0, -2.6] -> [0, 0]!)
+  L.bench(7.4, 4.0, 0, 1);
+  L.thing('lm_dog_bed', 2.2, 4.0, -2.2, 0, [1.5, 0.45, 1.15], 'cloth', { c: YELLOW });
+  L.prop('lm_pet_bowl', 2.2, 4.03, 2.2, 0);
+  L.thing('lm_flowerbed', -6.4, 4.0, 5.4, 0, [3.0, 0.55, 1.0], 'wood', { w: 3.0, d: 1.0 });
+  L.thing('lm_flowerbed', 6.4, 4.0, 5.4, 0, [3.0, 0.55, 1.0], 'wood', { w: 3.0, d: 1.0 });
+  L.thing('lm_flowerbed', 6.4, 4.0, -5.4, 0, [3.0, 0.55, 1.0], 'wood', { w: 3.0, d: 1.0 });
+
+  // PARKED SNOW-FREE PET AMBULANCE OUTSIDE ON EAST FORECOURT (tactical cover, strictly clear of East door!)
+  L.thing('lm_ambulance', 13.8, 0, 4.4, 0, [2.3, 2.45, 5.5], 'metal', {});
+
+  // Friendly Exterior Park Dress (strictly >= 2.5 m clear of all 3 doors & West stair foot!)
+  L.thing('lm_flowerbed', -6.2, 0, 9.6, 0, [3.4, 0.55, 1.0], 'wood', { w: 3.4, d: 1.0 });
+  L.thing('lm_flowerbed', 6.2, 0, 9.6, 0, [3.4, 0.55, 1.0], 'wood', { w: 3.4, d: 1.0 });
+  L.thing('lm_hedge', -6.2, 0, -9.6, 0, [3.6, 1.1, 0.9], 'moss', { w: 3.6 });
+  L.thing('lm_hedge', 6.2, 0, -9.6, 0, [3.6, 1.1, 0.9], 'moss', { w: 3.6 });
+  L.bench(-9.6, 0, 9.8, 2);
+  L.bench(9.6, 0, 9.8, 2);
+  L.prop('lm_paw_print', -4.8, 3.25, 7.64, 2, { s: 0.72, c: TEAL });
+  L.prop('lm_paw_print', 4.8, 3.25, 7.64, 2, { s: 0.72, c: TEAL });
+
+  // Original Czech Veterinary Clinic Signs
+  L.sign(0, 4.6, 7.66, 2, 7.4, 0.72, 'VETERINA PACKA & ČUMÁK – OČKUJEME BEZ ÚPLATKU', '#2f6d5e', '#fff4d8');
+  L.sign(10.06, 4.55, 0, 3, 5.4, 0.58, 'POHOTOVOST 24/7 – SVAČINU NECHTE V AUTĚ', '#b8382c', '#fff4d8');
+  L.sign(0, 4.55, -7.66, 0, 5.4, 0.56, 'ZADNÍ PŘÍJEM – KOČKY V PŘEPRAVCE', '#2a588a', '#ffe49e');
+  L.sign(0, 7.35, 4.06, 2, 5.6, 0.56, 'STŘEŠNÍ REKONVALESCENCE – SLUNĚNÍ NA PŘEDPIS', '#4a3525', '#ffd24a');
 }
 
 // ---------------------------------------------------------------------------
@@ -2631,5 +3407,170 @@ export const LANDMARKS = {
       { where: 'way', wi: 0, pi: 7, reason: 'Open-air idol crown terrace panoramic summit (open sky)' },
     ],
     build: buildIdol,
+  },
+
+  // --- Batch 4: Dog Park ---
+  agility: {
+    name: 'Agility aréna Packa Cup',
+    w: 36, d: 28, h: 10.5,
+    maps: ['dogpark'],
+    entrances: [
+      { x: 0, z: -12.2, y: 0, dx: 0, dz: 1 },
+      { x: -11.4, z: -8.5, y: 0, dx: 1, dz: 0 },
+      { x: 11.4, z: -8.5, y: 0, dx: -1, dz: 0 },
+      { x: 0, z: -6.2, y: 0, dx: 0, dz: -1 },
+    ],
+    ways: [
+      [
+        [-12.0, 0, 2.4],
+        [-7.2, 0, 2.4],
+        [-3.8, 0, 2.8],
+        [0, 1.65, 2.8],
+        [4.0, 0, 2.8],
+        [4.0, 0, -1.4],
+        [15.0, 0, -1.4],
+        [15.0, 3.2, -11.3],
+        [9.0, 3.2, -11.3],
+        [6.2, 3.2, -9.4],
+        [0, 3.2, -9.4],
+      ],
+      [
+        [-15.0, 0, -1.4],
+        [-15.0, 3.2, -11.3],
+        [-9.0, 3.2, -11.3],
+        [-6.2, 3.2, -9.4],
+        [0, 3.2, -9.4],
+      ],
+    ],
+    skyExceptions: [
+      { where: 'way', wi: 0, pi: 0, reason: 'Open-air agility lawn approaching west mouth of tunnel (open sky)' },
+      { where: 'way', wi: 0, pi: 2, reason: 'Open-air agility arena between tunnel and A-frame (open sky)' },
+      { where: 'way', wi: 0, pi: 3, reason: 'Open-air summit of climbable agility A-frame (open sky)' },
+      { where: 'way', wi: 0, pi: 4, reason: 'Open-air agility arena east of A-frame (open sky)' },
+      { where: 'way', wi: 0, pi: 5, reason: 'Open-air agility lawn north aisle (open sky)' },
+      { where: 'way', wi: 0, pi: 6, reason: 'Open-air foot of east grandstand stair (open sky)' },
+      { where: 'way', wi: 0, pi: 7, reason: 'Open-air east grandstand stair top landing (open sky)' },
+      { where: 'way', wi: 0, pi: 8, reason: 'Open-air east promenade of north grandstand deck (open sky)' },
+      { where: 'way', wi: 0, pi: 9, reason: 'Open-air deck just outside east commentator box eaves (open sky)' },
+      { where: 'way', wi: 1, pi: 0, reason: 'Open-air foot of west grandstand stair (open sky)' },
+      { where: 'way', wi: 1, pi: 1, reason: 'Open-air west grandstand stair top landing (open sky)' },
+      { where: 'way', wi: 1, pi: 2, reason: 'Open-air west promenade of north grandstand deck (open sky)' },
+      { where: 'way', wi: 1, pi: 3, reason: 'Open-air deck just outside west commentator box eaves (open sky)' },
+    ],
+    build: buildAgility,
+  },
+
+  kennel: {
+    name: 'Psí hotel U Zlaté misky',
+    w: 28, d: 24, h: 11.5,
+    maps: ['dogpark'],
+    entrances: [
+      { x: 0, z: 7.8, y: 0, dx: 0, dz: -1 },
+      { x: 0, z: -7.8, y: 0, dx: 0, dz: 1 },
+      { x: 10.8, z: 0, y: 0, dx: -1, dz: 0 },
+    ],
+    ways: [
+      [
+        [0, 0, 10.0],
+        [0, 0, 5.0],
+        [0, 0, -6.4],
+        [9.4, 3.4, -6.4],
+        [9.4, 3.4, -3.2],
+        [9.4, 6.8, 6.0],
+        [-1.0, 6.8, 6.0],
+        [-1.0, 6.8, -0.8],
+      ],
+    ],
+    skyExceptions: [
+      { where: 'way', wi: 0, pi: 0, reason: 'Outside approach south of kennel hotel entrance awning (open sky)' },
+      { where: 'way', wi: 0, pi: 5, reason: 'Open-air roof dog-run stair arrival deck (open sky)' },
+      { where: 'way', wi: 0, pi: 6, reason: 'Open-air roof dog-run south turf walkway (open sky)' },
+    ],
+    build: buildKennel,
+  },
+
+  bonepark: {
+    name: 'Obří kost – psí prolézačka',
+    w: 32, d: 24, h: 10.5,
+    maps: ['dogpark'],
+    entrances: [
+      { x: 0, z: -2.42, y: 0, dx: 0, dz: 1 },
+      { x: 0, z: 2.42, y: 0, dx: 0, dz: -1 },
+      { x: -3.42, z: 0, y: 0, dx: 1, dz: 0 },
+    ],
+    ways: [
+      [
+        [-14.2, 0, 9.0],
+        [-14.2, 2.15, 0.2],
+        [-7.4, 4.3, 0],
+        [0, 4.3, 0],
+      ],
+      [
+        [15.6, 0, 0],
+        [7.4, 4.3, 0],
+        [0, 4.3, 0],
+      ],
+    ],
+    skyExceptions: [
+      { where: 'way', wi: 0, pi: 0, reason: 'Open-air playground path at foot of west climb net (open sky)' },
+      { where: 'way', wi: 0, pi: 1, reason: 'Open-air west timber mid-platform deck (open sky)' },
+      { where: 'way', wi: 0, pi: 2, reason: 'Open-air west knuckle boardwalk on top of giant bone (open sky)' },
+      { where: 'way', wi: 1, pi: 0, reason: 'Open-air playground landing at foot of east slide (open sky)' },
+      { where: 'way', wi: 1, pi: 1, reason: 'Open-air east knuckle boardwalk on top of giant bone (open sky)' },
+    ],
+    build: buildBonePark,
+  },
+
+  pond: {
+    name: 'Rybniční pavilon U Kachního mola',
+    w: 32, d: 28, h: 11.5,
+    maps: ['dogpark'],
+    entrances: [
+      { x: 0, z: 6.22, y: 1.4, dx: 0, dz: -1 },
+      { x: -6.22, z: 0, y: 1.4, dx: 1, dz: 0 },
+      { x: 6.22, z: 0, y: 1.4, dx: -1, dz: 0 },
+    ],
+    ways: [
+      [
+        [0, 0, 13.4],
+        [0, 1.4, 7.6],
+        [0, 1.4, 0],
+        [-4.8, 1.4, 0],
+        [-4.8, 1.4, -4.8],
+        [3.6, 4.8, -4.8],
+        [3.6, 4.8, 0],
+        [0.2, 4.8, 0.2],
+      ],
+    ],
+    skyExceptions: [
+      { where: 'way', wi: 0, pi: 0, reason: 'Open-air south pond shore approaching wooden pier (open sky)' },
+      { where: 'way', wi: 0, pi: 1, reason: 'Open-air wooden south pier landing outside pavilion door (open sky)' },
+    ],
+    build: buildPond,
+  },
+
+  vet: {
+    name: 'Veterinární klinika Packa & Čumák',
+    w: 32, d: 24, h: 10.5,
+    maps: ['dogpark'],
+    entrances: [
+      { x: 0, z: 7.4, y: 0, dx: 0, dz: -1 },
+      { x: 0, z: -7.4, y: 0, dx: 0, dz: 1 },
+      { x: 9.8, z: 0, y: 0, dx: -1, dz: 0 },
+    ],
+    ways: [
+      [
+        [-12.5, 0, 8.0],
+        [-12.5, 4.0, -2.6],
+        [-7.0, 4.0, -2.6],
+        [0, 4.0, 0],
+      ],
+    ],
+    skyExceptions: [
+      { where: 'way', wi: 0, pi: 0, reason: 'Open-air clinic path at foot of west exterior stair (open sky)' },
+      { where: 'way', wi: 0, pi: 1, reason: 'Open-air west exterior stair top landing (open sky)' },
+      { where: 'way', wi: 0, pi: 2, reason: 'Open-air roof recovery terrace west lawn (open sky)' },
+    ],
+    build: buildVet,
   },
 };

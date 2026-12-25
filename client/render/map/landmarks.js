@@ -250,9 +250,11 @@ export const LANDMARK_PROPS = {
       return;
     }
     if (p.style === 'pendant') {
-      const drop = p.drop ?? 0.45;
+      const drop = p.drop ?? 0.45, yShade = -drop - 0.072;
       m.cyl('plain', 0, -drop, 0, 0.025, drop, IRON, 5);
       m.cyl('plain', 0, -drop - 0.07, 0, 0.22, 0.1, DARK, 8, 0.06);
+      // Downward-facing inner shade reflector cap (ny < 0) so pendant lamps never expose a single-sided back-face from below!
+      quad(m, 'plain', [-0.22, yShade, -0.22], [0.22, yShade, -0.22], [0.22, yShade, 0.22], [-0.22, yShade, 0.22], 0xf5e2b0);
       m.ball('glow', 0, -drop - 0.17, 0, 0.18, WARM, 0.9, 6);
       return;
     }
@@ -1462,10 +1464,10 @@ export const LANDMARK_PROPS = {
   /** Carved ancient Mesoamerican stone fire bowl with glowing embers & flame tongues. */
   lm_fire_bowl(m, p) {
     const s = p.s ?? 1.0;
-    m.cyl('stone', 0, 0, 0, 0.46 * s, 0.28 * s, 0x7d7a6c, 8, 0.36 * s);
-    m.cyl('stone', 0, 0.28 * s, 0, 0.24 * s, 0.42 * s, 0x8f8a78, 8, 0.52 * s);
-    m.cyl('stone', 0, 0.7 * s, 0, 0.54 * s, 0.22 * s, 0x6b685c, 8, 0.58 * s);
-    m.ball('glow', 0, 0.94 * s, 0, 0.34 * s, 0xff7824, 0.72, 6);
+    m.cyl('stone', 0, 0, 0, 0.46 * s, 0.28 * s, 0x7d7a6c, 6, 0.36 * s);
+    m.cyl('stone', 0, 0.28 * s, 0, 0.24 * s, 0.42 * s, 0x8f8a78, 6, 0.52 * s);
+    m.cyl('stone', 0, 0.7 * s, 0, 0.54 * s, 0.22 * s, 0x6b685c, 6, 0.58 * s);
+    m.ball('glow', 0, 0.94 * s, 0, 0.34 * s, 0xff7824, 0.72, 5);
     m.cyl('glow', 0, 0.98 * s, 0, 0.22 * s, 0.48 * s, 0xffd24a, 5, 0.02);
   },
 
@@ -1477,20 +1479,20 @@ export const LANDMARK_PROPS = {
     m.cyl('glow', 0, 0.56, -0.37, 0.07, 0.22, 0xffe066, 4, 0.01);
   },
 
-  /** Ancient carved Mesoamerican glyph stone relief wall panel (front faces -Z). */
+  /** Ancient carved Mesoamerican glyph stone relief wall panel (front faces -Z; lean front-face reliefs). */
   lm_glyph_wall(m, p) {
     const w = p.w ?? 4.2, h = p.h ?? 2.4, c = p.c ?? 0x8f8872;
-    m.box('stone', 0, 0, -0.06, w, h, 0.12, shade(c, 0.82));
-    m.box('stone', 0, 0.12, -0.11, w - 0.26, h - 0.24, 0.06, c);
-    // Stepped glyph blocks & golden duck-sun relief emblem
+    m.box('stone', 0, 0, -0.05, w, h, 0.1, shade(c, 0.82));
+    face(m, 'stone', 0, 0.12, -0.11, w - 0.26, h - 0.24, c);
+    // Crisp stepped glyph squares & golden duck-sun relief emblem (front quads save ~130 tris/panel!)
     const cols = Math.max(3, Math.round(w / 0.85));
     for (let i = 0; i < cols; i++) {
       const x = -w * 0.36 + (i * w * 0.72) / (cols - 1);
-      m.box('stone', x, 0.28, -0.15, 0.42, 0.42, 0.06, shade(c, 1.12));
-      m.box('stone', x, h - 0.72, -0.15, 0.42, 0.42, 0.06, shade(c, 1.12));
+      face(m, 'stone', x, 0.28, -0.125, 0.42, 0.42, shade(c, 1.14));
+      face(m, 'stone', x, h - 0.72, -0.125, 0.42, 0.42, shade(c, 1.14));
     }
-    m.cyl('plain', 0, h * 0.5, -0.13, 0.38, 0.06, GOLD, 8);
-    m.box('moss', -w * 0.32, h - 0.32, -0.14, 0.85, 0.24, 0.08, 0x4a7534);
+    m.cyl('plain', 0, h * 0.5, -0.12, 0.38, 0.05, GOLD, 6);
+    m.box('moss', -w * 0.32, h - 0.32, -0.12, 0.85, 0.24, 0.06, 0x4a7534);
   },
 
   /** Ceremonial Mesoamerican stepped stone altar with golden duck-god idol & jade bowls. */
@@ -1968,18 +1970,23 @@ export const LANDMARK_PROPS = {
     const stone = p.c ?? 0x8b8676, dark = shade(stone, 0.72), hi = shade(stone, 1.08), moss = 0x4b7834;
     // 1. Front sculpted cheeks, jaw & temples (y = 0..11.2, framing open mouth x in [-2.2, 2.2], y = 0..3.4)
     for (const s of [-1, 1]) {
-      // Rounded corner jaw & temple stone pilasters wrapping seamlessly around +-X/+Z corners (zero slits!)
-      m.tube('stone', [s * 7.25, 0, 7.25], [s * 7.1, 4.6, 7.35], 1.45, 1.55, 6, stone);
-      m.tube('stone', [s * 7.1, 4.6, 7.35], [s * 6.85, 11.2, 7.05], 1.55, 1.25, 6, shade(stone, 0.96));
+      // Overlapping lower & upper corner jaw/temple stone columns + rounded joint boss (zero slit at y = 4.8 m!)
+      m.tube('stone', [s * 7.25, 0, 7.25], [s * 7.1, 5.2, 7.35], 1.5, 1.62, 6, stone);
+      m.tube('stone', [s * 7.1, 4.1, 7.35], [s * 6.75, 11.2, 7.0], 1.62, 1.28, 6, shade(stone, 0.96));
+      m.ball('stone', s * 7.1, 4.75, 7.35, 1.62, stone, 0.92, 7);
       // Sculpted jaw line & rounded cheek bulges framing mouth & face
       m.tube('stone', [s * 2.9, 0.5, 7.85], [s * 6.8, 1.35, 7.55], 0.82, 0.95, 6, shade(stone, 0.92));
       m.ball('stone', s * 4.7, 5.9, 8.05, 1.95, hi, 0.72, 7);
       // Curved side temple & rounded cheek-to-ear stone relief (strictly |x| >= 7.25 -> never inside cave!)
-      m.tube('stone', [s * 7.45, 0.3, 4.2], [s * 7.35, 10.9, 3.8], 1.15, 0.95, 6, shade(stone, 0.94));
-      m.tube('stone', [s * 7.45, 0.3, -0.4], [s * 7.35, 10.9, -0.4], 1.25, 1.0, 6, stone);
-      m.tube('stone', [s * 7.35, 0.3, -7.45], [s * 7.05, 10.9, -7.25], 1.35, 1.05, 6, shade(stone, 0.9));
+      m.tube('stone', [s * 7.5, 0.3, 4.2], [s * 7.2, 8.6, 3.8], 1.2, 1.05, 6, shade(stone, 0.94));
+      m.tube('stone', [s * 7.5, 0.3, -0.4], [s * 7.2, 8.6, -0.4], 1.28, 1.1, 6, stone);
+      m.tube('stone', [s * 7.35, 0.3, -7.45], [s * 7.0, 8.6, -7.25], 1.35, 1.15, 6, shade(stone, 0.9));
+      // Sloped upper-third skull taper along +-X sides (y = 8.0..12.2, curving inward toward the crown!)
+      m.tube('stone', [s * 7.25, 7.8, 4.0], [s * 6.45, 12.15, 3.4], 1.08, 0.72, 6, shade(stone, 0.98));
+      m.tube('stone', [s * 7.25, 7.8, -0.4], [s * 6.45, 12.15, -0.4], 1.15, 0.78, 6, hi);
+      m.tube('stone', [s * 7.05, 7.8, -7.25], [s * 6.3, 12.15, -6.55], 1.18, 0.76, 6, shade(stone, 0.92));
       // Stacked carved horizontal temple & jaw bands along +-X sides (skipping West fissure z in [-5.2, -3.0] below y = 3.2!)
-      for (const [by, bw, out] of [[0.6, 0.85, 0.55], [3.6, 0.78, 0.62], [7.2, 0.72, 0.52], [10.4, 0.68, 0.45]]) {
+      for (const [by, bw, out] of [[0.6, 0.85, 0.55], [3.6, 0.78, 0.62], [7.2, 0.72, 0.52]]) {
         if (s < 0 && by < 3.2) {
           m.box('stone', s * (7.25 + out * 0.5), by, 1.9, out, bw, 9.8, hi);
           m.box('stone', s * (7.25 + out * 0.5), by, -6.5, out, bw, 2.2, hi);
@@ -2004,30 +2011,41 @@ export const LANDMARK_PROPS = {
       m.tube('stone', [s * 0.95, 3.55, 7.95], [s * 0.9, 2.85, 8.02], 0.28, 0.07, 5, 0xd8d0ba);
       // Moss cushions on temples & crown shoulders
       m.ball('moss', s * 5.0, 10.8, 6.6, 1.4, moss, 0.5, 6);
-      m.ball('moss', s * 7.6, 7.6, -2.6, 1.25, moss, 0.55, 6);
+      m.ball('moss', s * 7.4, 7.6, -2.6, 1.25, moss, 0.55, 6);
     }
     // 2. Bold tapered stone nose bridge, flared nostrils & upper lip
     m.tube('stone', [0, 9.5, 8.15], [0, 5.4, 9.2], 0.85, 1.28, 6, hi);
     for (const s of [-1, 1]) m.ball('stone', s * 0.95, 5.55, 8.88, 0.7, stone, 0.75, 6);
     m.tube('stone', [-3.6, 4.0, 8.15], [3.6, 4.0, 8.15], 0.65, 0.65, 6, shade(stone, 0.96));
-    // 3. Sculpted Back-of-Head (-Z): rounded cranial bulge, stacked carved bands & cascading braided hair/feather relief!
-    for (const [by, bw, out] of [[3.6, 0.8, 0.65], [7.2, 0.78, 0.72], [10.3, 0.72, 0.55]]) {
+    // 3. Sculpted Back-of-Head (-Z): rounded lower hair braids + INWARD-SLOPED upper skull cap so it reads as a head from behind!
+    for (const [by, bw, out] of [[3.6, 0.8, 0.65], [7.2, 0.78, 0.72]]) {
       m.box('stone', 0, by, -7.85 - out * 0.45, 13.6, bw, out, shade(stone, 0.94));
     }
     for (let i = -3; i <= 3; i++) {
       const bx = i * 1.9, yBot = Math.abs(i) <= 1 ? 3.55 : 0.35; // leaves North back exit x in [-1.6, 1.6], y = 0..3.0 open!
-      m.tube('stone', [bx, yBot, -8.35], [bx * 0.92, 11.2, -8.05], 0.72, 0.52, 6, i % 2 ? hi : shade(stone, 0.9));
-      m.box('plain', bx, 5.6 + (i % 2) * 0.6, -8.72, 0.68, 0.32, 0.14, GOLD); // carved hair-clasp relief
+      // Lower vertical locks (yBot -> 8.2), then curving INWARD strictly outside z = -7.80 so zero dark cave wall pokes through!
+      m.tube('stone', [bx, yBot, -8.55], [bx * 0.96, 8.2, -9.0], 0.74, 0.7, 6, i % 2 ? hi : shade(stone, 0.9));
+      m.tube('stone', [bx * 0.96, 7.9, -9.0], [bx * 0.80, 12.25, -7.96], 0.7, 0.46, 6, i % 2 ? shade(stone, 0.96) : hi);
+      m.box('plain', bx, 5.6 + (i % 2) * 0.6, -8.98, 0.68, 0.32, 0.14, GOLD); // carved hair-clasp relief
     }
-    // Back-of-head mossy crown boulder ridge
-    m.ball('moss', 0, 10.9, -7.9, 1.65, moss, 0.48, 6);
+    // Sloped faceted stone skull-cap bevel ring strictly outside the z=-7.80 / x=+-7.20 parapet (normals face outward & upward!)
+    quad(m, 'stone', [7.4, 7.8, -9.15], [-7.4, 7.8, -9.15], [-6.1, 12.3, -7.88], [6.1, 12.3, -7.88], shade(stone, 0.92));
+    quad(m, 'stone', [8.05, 7.8, 6.8], [8.05, 7.8, -7.4], [7.26, 12.3, -6.8], [7.26, 12.3, 6.4], shade(stone, 0.95));
+    quad(m, 'stone', [-8.05, 7.8, -7.4], [-8.05, 7.8, 6.8], [-7.26, 12.3, 6.4], [-7.26, 12.3, -6.8], shade(stone, 0.95));
+    // Rounded mossy cranial ridge & rear mossy cushions covering the upper back slope seamlessly
+    m.ball('moss', 0, 11.3, -8.25, 1.95, moss, 0.55, 6);
+    for (const s of [-1, 1]) m.ball('moss', s * 3.8, 10.6, -8.25, 1.45, moss, 0.55, 6);
     m.ball('moss', 0, 10.9, 7.6, 1.55, moss, 0.45, 6);
-    // 4. Ornate feathered Mesoamerican stone headdress crown crest (y = 11.4..17.2) wrapping front & sides!
-    m.tube('stone', [-6.8, 11.4, 6.4], [6.8, 11.4, 6.4], 0.74, 0.74, 6, hi);
+    // 4. Ornate feathered Mesoamerican stone headdress crown crest (y = 11.4..17.2) wrapping front & rear crown!
+    m.tube('stone', [-6.6, 11.4, 6.4], [6.6, 11.4, 6.4], 0.74, 0.74, 6, hi);
     for (let i = -3; i <= 3; i++) {
       const hPlume = 4.8 - Math.abs(i) * 0.65;
       m.tube('stone', [i * 1.7, 11.6, 6.3], [i * 2.0, 11.6 + hPlume, 6.7], 0.58, 0.24, 5, i % 2 ? hi : moss);
       if (Math.abs(i) <= 1) m.ball('glow', i * 1.7, 11.9, 6.95, 0.28, GOLD, 1, 6);
+    }
+    for (let i = -2; i <= 2; i++) {
+      const hBack = 2.6 - Math.abs(i) * 0.4;
+      m.tube('stone', [i * 1.8, 12.1, -6.95], [i * 1.5, 12.1 + hBack, -6.6], 0.48, 0.2, 5, i % 2 ? moss : hi);
     }
   },
 
@@ -2039,5 +2057,632 @@ export const LANDMARK_PROPS = {
       const a = (i / 5) * PI * 2 + 0.3, lean = i ? 0.35 : 0.05, ch = (i ? 0.75 + (i % 3) * 0.25 : 1.35) * s;
       m.tube('glow', [0, 0.15 * s, 0], [Math.cos(a) * lean * ch, ch, Math.sin(a) * lean * ch], 0.15 * s, 0.02, 5, c);
     }
+  },
+
+  // =========================================================================
+  // BATCH 4 — DOG PARK PROPS (friendly, colourful, zero snow, double-sided)
+  // =========================================================================
+
+  /** Colourful wooden-bordered park flowerbed with lush leaves & blooms. */
+  lm_flowerbed(m, p) {
+    const w = p.w ?? 2.8, d = p.d ?? 1.0, c = p.c ?? 0xb87a42;
+    m.box('wood', 0, 0, 0, w, 0.28, d, c);
+    m.box('moss', 0, 0.24, 0, w - 0.18, 0.08, d - 0.18, 0x4c6e34);
+    const cols = [0xf2c144, 0xe85a6b, 0xf7f2e4, 0x8b6be8, 0xff8c42];
+    const n = Math.max(3, Math.round(w * 1.9));
+    for (let i = 0; i < n; i++) {
+      const fx = -w / 2 + 0.35 + (i * (w - 0.7)) / Math.max(1, n - 1);
+      const fz = ((i % 2) ? 0.18 : -0.18) * Math.min(1, d);
+      m.box('moss', fx, 0.3, fz, 0.32, 0.16, 0.32, i % 2 ? 0x4f913c : 0x64a846);
+      m.box('plain', fx, 0.45, fz, 0.18, 0.14, 0.18, cols[i % cols.length]);
+    }
+  },
+
+  /** Trimmed rounded dog-park ornamental hedge (two fresh greens, zero snow). */
+  lm_hedge(m, p) {
+    const w = p.w ?? 3.4, h = p.h ?? 1.15, d = p.d ?? 0.9;
+    m.box('moss', 0, 0, 0, w, h * 0.82, d, 0x488736);
+    m.box('moss', 0, h * 0.78, 0, w - 0.16, h * 0.22, d - 0.16, 0x5ea144);
+    const n = Math.max(2, Math.round(w / 1.15));
+    for (let i = 0; i < n; i++) {
+      const hx = -w / 2 + (i + 0.5) * (w / n);
+      m.ball('moss', hx, h * 0.78, 0, d * 0.48, i % 2 ? 0x64aa48 : 0x4f913c, 0.65, 5);
+    }
+  },
+
+  /** Cheerful striped double-sided sun awning projecting toward local -Z (origin at wall mount height). */
+  lm_awning(m, p) {
+    const w = p.w ?? 3.6, d = p.d ?? 1.35, drop = p.drop ?? 0.42;
+    const c1 = p.c ?? 0xd84c3e, c2 = p.c2 ?? 0xf7f2e4;
+    const stripes = Math.max(4, Math.round(w / 0.52)), sw = w / stripes;
+    for (let i = 0; i < stripes; i++) {
+      const x0 = -w / 2 + i * sw, x1 = x0 + sw, col = i % 2 ? c2 : c1;
+      // Top slope (+Y) and bottom underside (-Y) so double-sided when standing under awning!
+      quad(m, 'cloth', [x0, 0, 0], [x1, 0, 0], [x1, -drop, -d], [x0, -drop, -d], col);
+      quad(m, 'cloth', [x0, -drop - 0.03, -d], [x1, -drop - 0.03, -d], [x1, -0.03, 0], [x0, -0.03, 0], shade(col, 0.82));
+      m.box('cloth', (x0 + x1) / 2, -drop - 0.22, -d, sw - 0.01, 0.22, 0.05, col, { bottom: true });
+    }
+    // Painted steel support arms bolted back to wall (nothing floats)
+    for (const s of [-1, 1]) {
+      const ax = s * (w / 2 - 0.12);
+      m.tube('metal', [ax, -drop - 0.02, -d + 0.06], [ax, -drop - 0.35, 0], 0.035, 0.035, 4, IRON);
+    }
+  },
+
+  /** Colourful dog paw-print emblem (wall plaque facing -Z, or flat floor medallion if flat: true). */
+  lm_paw_print(m, p) {
+    const s = p.s ?? 1.0, c = p.c ?? 0xd84c3e;
+    if (p.flat) {
+      m.cyl('plain', 0, 0, 0.12 * s, 0.34 * s, 0.025, c, 7);
+      for (const [tx, tz] of [[-0.36, -0.18], [-0.13, -0.38], [0.13, -0.38], [0.36, -0.18]]) {
+        m.cyl('plain', tx * s, 0, tz * s, 0.13 * s, 0.025, c, 6);
+      }
+      return;
+    }
+    m.box('plain', 0, -0.16 * s, -0.02, 0.52 * s, 0.44 * s, 0.04, c);
+    for (const [tx, ty] of [[-0.32, 0.18], [-0.11, 0.34], [0.11, 0.34], [0.32, 0.18]]) {
+      m.box('plain', tx * s, ty * s, -0.02, 0.17 * s, 0.2 * s, 0.04, c);
+    }
+  },
+
+  /**
+   * Walk-through striped agility canvas tunnel along local X (origin at ground center).
+   * Double-sided arch (outer +Y/outward, inner -Y/inward) with headroom 2.68 m inside!
+   */
+  lm_agility_tunnel(m, p) {
+    const len = p.l ?? 6.0, bands = 6, seg = 8, ro = 1.48, ri = 1.32, cy = 1.36;
+    const c1 = p.c ?? 0xf2c144, c2 = p.c2 ?? 0x3b7bc4, strap = 0xd84c3e;
+    const a0 = -0.10 * PI, a1 = 1.10 * PI;
+    const pt = (r, a) => [Math.max(0.02, cy + r * Math.sin(a)), r * Math.cos(a)];
+    const dx = len / bands;
+    for (let b = 0; b < bands; b++) {
+      const xA = -len / 2 + b * dx, xB = xA + dx, col = b % 2 ? c2 : c1, inner = shade(col, 0.84);
+      for (let i = 0; i < seg; i++) {
+        const aa = a0 + (i / seg) * (a1 - a0), ab = a0 + ((i + 1) / seg) * (a1 - a0);
+        const [yAo, zAo] = pt(ro, aa), [yBo, zBo] = pt(ro, ab);
+        const [yAi, zAi] = pt(ri, aa), [yBi, zBi] = pt(ri, ab);
+        // Outer shell (faces OUTWARD / +Y at top)
+        quad(m, 'cloth', [xA, yAo, zAo], [xB, yAo, zAo], [xB, yBo, zBo], [xA, yBo, zBo], col);
+        // Inner ceiling & wall (faces INWARD / -Y at top -> passes upward ceiling raycast!)
+        quad(m, 'cloth', [xA, yAi, zAi], [xA, yBi, zBi], [xB, yBi, zBi], [xB, yAi, zAi], inner);
+      }
+    }
+    // Crisp ring end-caps at both tunnel mouths + weighted anchor sandbags outside tunnel
+    for (const sx of [-1, 1]) {
+      const x = sx * (len / 2);
+      for (let i = 0; i < seg; i++) {
+        const aa = a0 + (i / seg) * (a1 - a0), ab = a0 + ((i + 1) / seg) * (a1 - a0);
+        const [yAo, zAo] = pt(ro, aa), [yBo, zBo] = pt(ro, ab);
+        const [yAi, zAi] = pt(ri, aa), [yBi, zBi] = pt(ri, ab);
+        if (sx < 0) quad(m, 'cloth', [x, yAo, zAo], [x, yBo, zBo], [x, yBi, zBi], [x, yAi, zAi], strap);
+        else quad(m, 'cloth', [x, yAi, zAi], [x, yBi, zBi], [x, yBo, zBo], [x, yAo, zAo], strap);
+      }
+    }
+    for (const bx of [-len * 0.3, len * 0.3]) for (const sz of [-1, 1]) {
+      m.box('cloth', bx, 0, sz * 1.56, 0.72, 0.34, 0.36, strap);
+    }
+  },
+
+  /** Colourful agility seesaw (teeter-totter) along local X on painted steel A-frame fulcrum. */
+  lm_seesaw(m, p) {
+    const len = p.l ?? 4.6, w = 0.62, tilt = 0.56;
+    // Red painted steel fulcrum stand
+    m.box('metal', 0, 0, 0, 0.9, 0.1, 0.96, 0xd84c3e);
+    for (const sz of [-0.36, 0.36]) {
+      m.tube('metal', [-0.36, 0.08, sz], [0, 0.68, sz], 0.055, 0.055, 5, 0xd84c3e);
+      m.tube('metal', [0.36, 0.08, sz], [0, 0.68, sz], 0.055, 0.055, 5, 0xd84c3e);
+    }
+    m.tube('metal', [0, 0.68, -0.44], [0, 0.68, 0.44], 0.06, 0.06, 6, IRON);
+    // Tilted plank (blue center + sunny yellow contact zones at both ends, double-sided top & bottom)
+    const segs = [[-0.5, -0.26, 0xf2c144], [-0.26, 0.26, 0x3b7bc4], [0.26, 0.5, 0xf2c144]];
+    const yAt = (t) => 0.74 + t * 2 * tilt, hw = w / 2, th = 0.08;
+    for (const [t0, t1, col] of segs) {
+      const x0 = t0 * len, x1 = t1 * len, y0 = yAt(t0), y1 = yAt(t1);
+      quad(m, 'wood', [x0, y0, hw], [x1, y1, hw], [x1, y1, -hw], [x0, y0, -hw], col);
+      quad(m, 'wood', [x0, y0 - th, -hw], [x1, y1 - th, -hw], [x1, y1 - th, hw], [x0, y0 - th, hw], shade(col, 0.75));
+      quad(m, 'wood', [x0, y0 - th, hw], [x1, y1 - th, hw], [x1, y1, hw], [x0, y0, hw], shade(col, 0.88));
+      quad(m, 'wood', [x1, y1 - th, -hw], [x0, y0 - th, -hw], [x0, y0, -hw], [x1, y1, -hw], shade(col, 0.88));
+    }
+  },
+
+  /** Agility jumping tyre hoop in painted wooden frame (walkable opening facing -Z/+Z). */
+  lm_agility_hoop(m, p) {
+    const w = 2.6, h = 2.55, hw = w / 2;
+    for (const s of [-1, 1]) {
+      m.box('wood', s * hw, 0, 0, 0.18, h, 0.18, 0xf5f2ea);
+      m.box('wood', s * hw, 0, 0, 0.22, 0.16, 1.0, 0x3b7bc4); // wide stabilizing foot
+    }
+    m.box('wood', 0, h, 0, w + 0.3, 0.18, 0.22, 0xd84c3e, { bottom: true });
+    // Striped octagonal suspended jumping ring
+    const r = 0.76, cy = 1.38, n = 8;
+    for (let i = 0; i < n; i++) {
+      const a0 = (i / n) * PI * 2, a1 = ((i + 1) / n) * PI * 2;
+      m.tube('cloth', [Math.cos(a0) * r, cy + Math.sin(a0) * r, 0], [Math.cos(a1) * r, cy + Math.sin(a1) * r, 0], 0.11, 0.11, 5, i % 2 ? 0xf7f2e4 : 0xd84c3e);
+    }
+    // Support chains holding the hoop to the timber frame
+    for (const [ax, ay, bx, by] of [[-hw, cy, -r, cy], [hw, cy, r, cy], [0, h, 0, cy + r]]) {
+      m.tube('metal', [ax, ay, 0], [bx, by, 0], 0.025, 0.025, 4, IRON);
+    }
+  },
+
+  /** Row of 6 alternating red/white agility weave slalom poles along local X. */
+  lm_weave_poles(m, p) {
+    const n = p.n ?? 6, sp = 0.86, len = (n - 1) * sp;
+    m.box('metal', 0, 0, 0, len + 0.5, 0.06, 0.18, 0x454c56);
+    for (let i = 0; i < n; i++) {
+      const px = -len / 2 + i * sp;
+      m.box('metal', px, 0, 0, 0.14, 0.07, 0.52, 0x626c76);
+      m.cyl('plain', px, 0.06, 0, 0.04, 1.18, i % 2 ? 0xf5f2ea : 0xd84c3e, 5);
+      m.cyl('plain', px, 0.65, 0, 0.044, 0.18, i % 2 ? 0xd84c3e : 0xf2c144, 5);
+    }
+  },
+
+  /** Cosy cushioned dog hotel bed with bolster walls and a miniature chew bone toy. */
+  lm_dog_bed(m, p) {
+    const w = p.w ?? 1.5, d = p.d ?? 1.15, c = p.c ?? 0xd84c3e, pad = p.pad ?? 0xf3e7cc;
+    m.box('cloth', 0, 0, 0, w, 0.18, d, pad);
+    m.box('cloth', 0, 0.16, d / 2 - 0.11, w, 0.24, 0.22, c);
+    m.box('cloth', -w / 2 + 0.11, 0.16, 0, 0.22, 0.24, d, c);
+    m.box('cloth', w / 2 - 0.11, 0.16, 0, 0.22, 0.24, d, c);
+    m.box('cloth', -w * 0.28, 0.16, -d / 2 + 0.11, w * 0.44, 0.18, 0.2, c);
+    // Tiny chew bone resting on the pillow
+    m.box('plain', 0.15, 0.18, -0.05, 0.34, 0.08, 0.1, 0xf7f1e1);
+    for (const s of [-1, 1]) m.ball('plain', 0.15 + s * 0.18, 0.22, -0.05, 0.07, 0xf7f1e1, 1, 5);
+  },
+
+  /** Raised timber twin dog food & water bowl stand on paw mat. */
+  lm_pet_bowl(m, p) {
+    const c = p.c ?? 0xb87a42;
+    m.box('cloth', 0, 0, 0, 1.15, 0.025, 0.65, 0x4ea894);
+    m.box('wood', 0, 0.025, 0, 0.88, 0.24, 0.44, c);
+    m.cyl('metal', -0.22, 0.24, 0, 0.16, 0.1, 0xd84c3e, 7);
+    m.cyl('plain', -0.22, 0.31, 0, 0.13, 0.04, 0x704828, 6); // kibble
+    m.cyl('metal', 0.22, 0.24, 0, 0.16, 0.1, 0x3b7bc4, 7);
+    m.cyl('plain', 0.22, 0.31, 0, 0.13, 0.03, 0x6ec6de, 6); // fresh water
+  },
+
+  /** Hydraulic veterinary/salon dog grooming table with overhead leash arm & tools. */
+  lm_grooming_table(m, p) {
+    m.box('metal', 0, 0, 0, 1.0, 0.08, 0.72, 0x626c76);
+    m.cyl('metal', 0, 0.08, 0, 0.11, 0.76, 0xc8d0d8, 6);
+    m.box('metal', 0, 0.84, 0, 1.38, 0.08, 0.84, 0xe8edf0, { bottom: true });
+    m.box('cloth', 0, 0.92, 0, 1.3, 0.04, 0.76, 0x3e9e8c); // non-slip grooming mat
+    // Chrome overhead grooming arm & loop
+    m.cyl('metal', -0.62, 0.92, 0, 0.03, 0.92, 0xd4dce4, 5);
+    m.box('metal', -0.22, 1.8, 0, 0.86, 0.04, 0.04, 0xd4dce4);
+    m.cyl('cloth', 0.15, 1.42, 0, 0.02, 0.38, 0xd84c3e, 4);
+    // Side caddy with colourful dog shampoo bottles
+    m.box('wood', 0.54, 0.96, -0.28, 0.22, 0.22, 0.16, 0xf2c144);
+    m.cyl('plain', 0.42, 0.96, -0.26, 0.05, 0.24, 0xe85a6b, 5);
+  },
+
+  /**
+   * 19 m HERO sculpted Giant Dog Bone resting prominently at y = 2.75..5.70 m!
+   * Thick gleaming ivory hourglass shaft (1.60 m tall, cleanly visible above & beyond the compact hut below),
+   * four massive 2.96 m-diameter round knuckles towering proudly 1.4 m ABOVE the narrow boardwalk at both ends,
+   * and smooth downward-facing underside (ny < 0) — unmistakable dog-bone silhouette from 60 m!
+   */
+  lm_giant_bone(m, p) {
+    const bone = p.c ?? 0xf8f4ea, hi = mix(bone, 0xffffff, 0.35), sh = shade(bone, 0.88);
+    const wood = 0xa86e3b, dark = 0x6b4324;
+    // 1. Thick sculpted 6-station gleaming ivory bone shaft (x in [-7.2, 7.2], y = 2.75..4.35, 1.60 m thick!)
+    // CCW profile in (z, y) so every quad faces cleanly OUTWARD (+Y top, -Y bottom, +-Z sides!)
+    const xs = [-7.2, -5.2, -2.2, 2.2, 5.2, 7.2];
+    const ws = [1.34, 1.12, 0.92, 0.92, 1.12, 1.34];
+    const prof = [
+      [1.12, 4.30], [-1.12, 4.30], [-1.52, 3.92], [-1.54, 3.32],
+      [-1.02, 2.76], [1.02, 2.76], [1.54, 3.32], [1.52, 3.92],
+    ];
+    for (let k = 0; k < xs.length - 1; k++) {
+      const xA = xs[k], xB = xs[k + 1], wA = ws[k], wB = ws[k + 1];
+      for (let j = 0; j < prof.length; j++) {
+        const j1 = (j + 1) % prof.length;
+        const [z0, y0] = prof[j], [z1, y1] = prof[j1];
+        const col = j === 0 ? hi : (j === 4 ? sh : bone);
+        quad(m, 'plain',
+          [xA, y0, z0 * wA], [xB, y0, z0 * wB],
+          [xB, y1, z1 * wB], [xA, y1, z1 * wA], col);
+      }
+    }
+    // 2. FOUR MASSIVE 2.96 m-DIAMETER ROUND BONE KNUCKLES towering proudly ABOVE & BEYOND both ends!
+    for (const sx of [-1, 1]) {
+      // Ivory bridge saddle between the twin giant knuckles (walkable central lane z in [-0.92, 0.92], bottom: true!)
+      m.box('plain', sx * 7.6, 2.86, 0, 2.2, 1.44, 2.6, bone, { bottom: true });
+      for (const sz of [-1, 1]) {
+        // Thick tapered neck flaring seamlessly from shaft into each huge round knuckle (strictly below y = 4.30 boardwalk!)
+        m.tube('plain', [sx * 5.6, 3.42, sz * 1.25], [sx * 7.55, 4.18, sz * 2.38], 0.88, 1.24, 7, bone);
+        // Giant proud spherical bone knuckle (r = 1.48 m -> 2.96 m diameter, rises to y = 5.70 m = 1.4 m above deck!)
+        m.ball('plain', sx * 7.65, 4.25, sz * 2.42, 1.48, hi, 0.96, 8);
+        m.ball('plain', sx * 8.25, 4.05, sz * 2.15, 1.16, bone, 0.92, 7);
+      }
+    }
+    // 3. Narrow sleek timber boardwalk slats down the bone spine (1.56 m wide — leaves curved white bone shoulders exposed!)
+    m.box('wood', 0, 4.30, 0, 16.4, 0.05, 1.56, 0xc88a4b);
+    for (let px = -5.6; px <= 5.61; px += 2.8) {
+      for (const sz of [-1, 1]) m.box('wood', px, 4.32, sz * 0.92, 0.1, 0.96, 0.1, dark);
+      if (px < 5.5) for (const sz of [-1, 1]) {
+        m.tube('cloth', [px, 5.18, sz * 0.92], [px + 2.8, 5.18, sz * 0.92], 0.04, 0.04, 4, 0xd84c3e);
+        m.tube('cloth', [px, 4.78, sz * 0.92], [px + 2.8, 4.78, sz * 0.92], 0.03, 0.03, 4, 0xf2c144);
+      }
+    }
+    // 4. Stout angled painted-wood A-frame trestles supporting both outer ends (strictly outside compact ground hut!)
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        m.tube('wood', [sx * 6.0, 0, sz * 2.65], [sx * 5.6, 3.1, sz * 1.15], 0.22, 0.18, 6, wood);
+      }
+      m.tube('wood', [sx * 5.8, 1.65, -2.1], [sx * 5.8, 1.65, 2.1], 0.11, 0.11, 5, dark);
+    }
+    // Playful red collar strap & golden bone tag centered on both exposed shaft sides!
+    for (const sz of [-1, 1]) {
+      m.box('cloth', 0, 2.74, sz * 1.44, 0.72, 1.56, 0.12, 0xd84c3e);
+      m.box('plain', 0, 3.16, sz * 1.52, 0.56, 0.56, 0.06, GOLD);
+    }
+  },
+
+  /** Angled timber climbing ramp with crossed hemp rope net & double-sided underside (rises toward local -Z). */
+  lm_climb_net(m, p) {
+    const w = p.w ?? 2.2, l = p.l ?? 4.6, h = p.h ?? 2.1, hw = w / 2, hl = l / 2;
+    const wood = 0xa86e3b, rope = 0xd6b576, rail = 0xd84c3e;
+    // Solid sloped timber backing plank (top +Y and bottom -Y so walkable and double-sided!)
+    quad(m, 'wood', [-hw, 0, hl], [hw, 0, hl], [hw, h, -hl], [-hw, h, -hl], wood);
+    quad(m, 'wood', [-hw, h - 0.18, -hl], [hw, h - 0.18, -hl], [hw, -0.18, hl], [-hw, -0.18, hl], shade(wood, 0.72));
+    // Side timber stringers & colourful handrails
+    for (const s of [-1, 1]) {
+      m.tube('wood', [s * hw, 0, hl], [s * hw, h, -hl], 0.1, 0.1, 5, shade(wood, 0.8));
+      m.tube('wood', [s * hw, 0.95, hl], [s * hw, h + 0.95, -hl], 0.065, 0.065, 5, rail);
+      for (const t of [0.15, 0.5, 0.85]) {
+        const z = hl - t * l, y = t * h;
+        m.box('wood', s * hw, y, z, 0.1, 0.96, 0.1, shade(wood, 0.75));
+      }
+    }
+    // Crossed hemp climbing net rungs on top surface
+    const rungs = 7;
+    for (let i = 1; i < rungs; i++) {
+      const t = i / rungs, z = hl - t * l, y = t * h + 0.04;
+      m.tube('cloth', [-hw + 0.12, y, z], [hw - 0.12, y, z], 0.045, 0.045, 4, rope);
+    }
+    for (const rx of [-hw * 0.48, 0, hw * 0.48]) {
+      m.tube('cloth', [rx, 0.05, hl - 0.15], [rx, h + 0.05, -hl + 0.15], 0.04, 0.04, 4, rope);
+    }
+  },
+
+  /** Cheerful curved red-and-yellow dog-park chute slide descending toward local +X (double-sided underside!). */
+  lm_park_slide(m, p) {
+    const len = p.l ?? 7.4, w = p.w ?? 2.2, h = p.h ?? 4.2, hw = w / 2, seg = 6;
+    const chute = 0xf2c144, rail = 0xd84c3e, post = 0x3b7bc4;
+    // Slight smooth curve flattening out nicely near ground exit
+    const yAt = (t) => h * Math.pow(1 - t, 1.18);
+    for (let i = 0; i < seg; i++) {
+      const t0 = i / seg, t1 = (i + 1) / seg;
+      const x0 = -len / 2 + t0 * len, x1 = -len / 2 + t1 * len;
+      const y0 = yAt(t0), y1 = yAt(t1);
+      // Top chute (+Y) and bottom underside (-Y -> passes upward raycasts!)
+      quad(m, 'metal', [x0, y0, hw], [x1, y1, hw], [x1, y1, -hw], [x0, y0, -hw], chute);
+      quad(m, 'metal', [x0, y0 - 0.18, -hw], [x1, y1 - 0.18, -hw], [x1, y1 - 0.18, hw], [x0, y0 - 0.18, hw], shade(rail, 0.82));
+      for (const s of [-1, 1]) {
+        const z = s * (hw + 0.06);
+        m.tube('metal', [x0, y0 + 0.28, z], [x1, y1 + 0.28, z], 0.12, 0.12, 5, rail);
+        m.tube('metal', [x0, y0 + 0.02, z], [x1, y1 + 0.02, z], 0.1, 0.1, 5, shade(rail, 0.88));
+      }
+    }
+    // Support legs under upper & mid slide + cheerful entry arch bar at top
+    for (const frac of [0.22, 0.56]) {
+      const sx = -len / 2 + frac * len, sy = yAt(frac) - 0.12;
+      for (const sz of [-hw * 0.8, hw * 0.8]) m.cyl('metal', sx, 0, sz, 0.09, sy, post, 6);
+      m.box('metal', sx, sy - 0.18, 0, 0.16, 0.16, w * 0.85, post, { bottom: true });
+    }
+    for (const sz of [-hw, hw]) m.cyl('metal', -len / 2, h, sz, 0.06, 1.25, post, 5);
+    m.tube('metal', [-len / 2, h + 1.2, -hw], [-len / 2, h + 1.2, hw], 0.065, 0.065, 5, rail);
+  },
+
+  /**
+   * Double-sided octagonal wooden pagoda pavilion roof with exposed rafters & finial spire.
+   * Origin at eaves center (y = 0 at eaves, y = h at peak). Every underside face points DOWN (ny < 0)!
+   */
+  lm_oct_roof(m, p) {
+    const r = p.r ?? 8.2, h = p.h ?? 3.4, c = p.c ?? 0x2f7d6e, under = p.under ?? 0x7d502d, beam = 0x54341c;
+    const peak = [0, h, 0], inPeak = [0, h - 0.24, 0];
+    const outer = [], inner = [];
+    for (let i = 0; i < 8; i++) {
+      const a = (i + 0.5) * (PI / 4);
+      outer.push([Math.cos(a) * r, 0, Math.sin(a) * r]);
+      inner.push([Math.cos(a) * (r - 0.28), -0.06, Math.sin(a) * (r - 0.28)]);
+    }
+    for (let i = 0; i < 8; i++) {
+      const j = (i + 1) % 8;
+      // Outer shingled slope (+Y)
+      m.poly('wood', [outer[i], peak, outer[j]], null, lin(i % 2 ? c : shade(c, 0.92)));
+      // Inner timber plank ceiling (-Y -> visible from below, passes upward raycast!)
+      m.poly('wood', [inner[i], inner[j], inPeak], null, lin(i % 2 ? under : shade(under, 0.9)));
+      // Fascia eaves beam & exposed diagonal hip rafter
+      m.tube('wood', outer[i], outer[j], 0.11, 0.11, 4, 0xf2eadc);
+      m.tube('wood', inner[i], inPeak, 0.09, 0.07, 4, beam);
+    }
+    // Octagonal cupola cap + warm golden pagoda finial lantern
+    m.cyl('wood', 0, h - 0.12, 0, 0.85, 0.32, 0xf2eadc, 8, 0.55);
+    m.cyl('metal', 0, h + 0.18, 0, 0.08, 0.95, GOLD, 6, 0.03);
+    m.ball('glow', 0, h + 1.15, 0, 0.22, WARM, 1.1, 6);
+  },
+
+  /** Pond shoreline cattail reed clump with floating green lily pads & pink water-lily bloom. */
+  lm_reeds(m, p) {
+    const s = p.s ?? 1.0;
+    for (let i = 0; i < 7; i++) {
+      const a = (i / 7) * PI * 2 + 0.2, rad = (0.14 + (i % 3) * 0.16) * s;
+      const rx = Math.cos(a) * rad, rz = Math.sin(a) * rad, rh = (1.1 + (i % 3) * 0.32) * s;
+      m.tube('moss', [rx, 0, rz], [rx * 1.4, rh, rz * 1.4], 0.032 * s, 0.018 * s, 4, i % 2 ? 0x4f913c : 0x62a846);
+      if (i % 2 === 0) m.cyl('wood', rx * 1.32, rh * 0.72, rz * 1.32, 0.055 * s, 0.26 * s, 0x5c3720, 5);
+    }
+    // Floating lily pads & blossom
+    m.cyl('moss', 0.65 * s, 0.02, 0.35 * s, 0.34 * s, 0.025, 0x489140, 7);
+    m.cyl('moss', -0.58 * s, 0.02, 0.42 * s, 0.28 * s, 0.025, 0x5aa34c, 7);
+    m.ball('plain', 0.65 * s, 0.09, 0.35 * s, 0.1 * s, 0xf28ba8, 0.7, 5);
+  },
+
+  /** Snow-free cheerful wooden park rowing boat with benches & crossed oars (length along local X). */
+  lm_park_boat(m, p) {
+    const c = p.c ?? 0x3b7bc4, trim = 0xf5f0e2, wood = 0xb57b42;
+    // Tapered boat hull (bow & stern points + flat bottom + gunwales)
+    m.box('wood', 0, 0.02, 0, 2.4, 0.12, 1.18, wood);
+    for (const sz of [-0.58, 0.58]) {
+      m.box('wood', 0, 0.08, sz, 2.35, 0.46, 0.09, c);
+      m.box('wood', 0, 0.52, sz, 2.45, 0.07, 0.13, trim);
+    }
+    for (const sx of [-1, 1]) {
+      m.tube('wood', [sx * 1.15, 0.26, -0.55], [sx * 1.72, 0.36, 0], 0.22, 0.12, 5, c);
+      m.tube('wood', [sx * 1.15, 0.26, 0.55], [sx * 1.72, 0.36, 0], 0.22, 0.12, 5, c);
+      m.box('wood', sx * 1.2, 0.44, 0, 0.42, 0.08, 0.85, wood);
+    }
+    // Two timber rowing thwarts & pair of resting wooden oars
+    for (const bx of [-0.48, 0.48]) m.box('wood', bx, 0.36, 0, 0.32, 0.06, 1.12, wood, { bottom: true });
+    m.tube('wood', [-1.05, 0.48, -0.32], [0.95, 0.52, 0.32], 0.035, 0.035, 4, 0xd4a464);
+    m.box('wood', 1.05, 0.46, 0.34, 0.44, 0.04, 0.14, 0xd84c3e);
+    m.tube('wood', [-1.05, 0.48, 0.32], [0.95, 0.52, -0.32], 0.035, 0.035, 4, 0xd4a464);
+    m.box('wood', 1.05, 0.46, -0.34, 0.44, 0.04, 0.14, 0xd84c3e);
+  },
+
+  /** Snow-free white-and-teal Veterinary Pet Ambulance van (front faces local -Z, length 5.6 m). */
+  lm_ambulance(m, p) {
+    const white = 0xf4f4ee, teal = 0x2f9482, red = 0xd83f35, dark = 0x2b3036;
+    // Lower chassis & 4 chunky tyres
+    m.box('metal', 0, 0.28, 0.1, 2.18, 0.34, 5.2, dark);
+    for (const sx of [-1.04, 1.04]) for (const sz of [-1.62, 1.58]) {
+      m.tube('plain', [sx - 0.14, 0.42, sz], [sx + 0.14, 0.42, sz], 0.42, 0.42, 8, 0x24262b);
+      m.tube('metal', [sx - 0.16, 0.42, sz], [sx + 0.16, 0.42, sz], 0.2, 0.2, 6, 0xc8d0d8);
+    }
+    // Rear medical box body (z in [-0.7, 2.7], y = 0.55..2.38)
+    m.box('metal', 0, 0.55, 1.0, 2.24, 1.82, 3.4, white);
+    m.box('plain', 0, 1.08, 1.0, 2.28, 0.36, 3.44, teal); // crisp teal stripe
+    // Bold emerald/red vet cross emblems on both sides & rear door
+    for (const sx of [-1.14, 1.14]) {
+      m.box('plain', sx, 1.42, 1.0, 0.04, 0.66, 0.22, red);
+      m.box('plain', sx, 1.64, 1.0, 0.04, 0.22, 0.66, red);
+      m.box('plain', sx, 1.56, 2.05, 0.04, 0.46, 0.68, GLASS); // side clinic window
+    }
+    // Rear double doors, bumper & glowing red brake lights
+    m.box('metal', 0, 0.58, 2.71, 1.85, 1.55, 0.05, 0xe8ece8);
+    m.box('plain', 0, 1.55, 2.74, 0.06, 0.55, 0.03, dark);
+    for (const sx of [-0.78, 0.78]) m.box('glow', sx, 0.72, 2.72, 0.3, 0.22, 0.06, 0xff3b30);
+    // Rounded front cab (z in [-2.65, -0.68]) with angled windshield & glowing headlights
+    m.box('metal', 0, 0.55, -1.66, 2.12, 0.92, 1.98, white);
+    m.box('metal', 0, 1.46, -1.32, 2.04, 0.76, 1.32, white);
+    m.box('plain', 0, 1.52, -2.0, 1.84, 0.62, 0.14, GLASS); // windshield
+    m.box('plain', 0, 0.82, -2.66, 1.32, 0.36, 0.06, dark); // front grille
+    for (const sx of [-0.78, 0.78]) m.box('glow', sx, 0.88, -2.66, 0.32, 0.22, 0.06, 0xfff0b8);
+    // Glowing red-and-blue emergency roof lightbar!
+    m.box('metal', 0, 2.22, -1.35, 1.32, 0.1, 0.34, dark);
+    m.box('glow', -0.4, 2.32, -1.35, 0.44, 0.18, 0.28, 0x2c8dff);
+    m.box('glow', 0.4, 2.32, -1.35, 0.44, 0.18, 0.28, 0xff3b30);
+    m.box('glow', 0, 2.32, -1.35, 0.28, 0.16, 0.26, 0xffffff);
+  },
+
+  /** Stainless-steel vet operating table + IV stand + ceiling-mounted glowing surgical lamp. */
+  lm_surgery_table(m, p) {
+    const ceilH = p.ceilH ?? 3.75;
+    m.box('metal', 0, 0, 0, 0.95, 0.1, 0.72, 0x76828e);
+    m.cyl('metal', 0, 0.1, 0, 0.14, 0.78, 0xc8d2dc, 7);
+    m.box('metal', 0, 0.88, 0, 1.85, 0.1, 0.92, 0xdde4ec, { bottom: true });
+    m.box('cloth', 0, 0.98, 0, 1.42, 0.04, 0.72, 0x3ba88f); // sterile teal drape
+    // IV drip stand beside table
+    m.cyl('metal', -1.08, 0, -0.25, 0.03, 1.92, 0xc8d2dc, 5);
+    m.box('metal', -1.08, 0, -0.25, 0.42, 0.06, 0.42, 0x76828e);
+    m.box('plain', -0.95, 1.62, -0.25, 0.14, 0.24, 0.08, 0xd8f0ff); // IV bag
+    // Ceiling-mounted articulated surgical lamp (physically attached to ceiling y = ceilH!)
+    m.cyl('metal', 0, ceilH - 1.15, 0, 0.055, 1.15, 0xbec8d2, 6);
+    m.cyl('metal', 0, ceilH - 1.24, 0, 0.46, 0.14, 0xeef2f5, 8, 0.3);
+    m.cyl('glow', 0, ceilH - 1.28, 0, 0.36, 0.05, 0xe8fcff, 8);
+  },
+
+  /** Glowing blue veterinary X-ray lightbox wall panel showing a dog skeleton with a swallowed ball! */
+  lm_xray_wall(m, p) {
+    const w = p.w ?? 2.2, h = p.h ?? 1.2;
+    m.box('metal', 0, 0, 0, w + 0.16, h + 0.16, 0.12, 0xd8e0e6);
+    m.box('glow', 0, 0.08, -0.05, w, h, 0.05, 0x62b8e8);
+    // Stylised glowing dog skeleton silhouette (spine, 4 ribs, skull, tail, legs)
+    m.box('glow', 0, 0.68, -0.085, 1.05, 0.08, 0.02, 0xf2fbff); // spine
+    for (const rx of [-0.32, -0.14, 0.04, 0.22]) m.box('glow', rx, 0.44, -0.085, 0.06, 0.36, 0.02, 0xe8f6ff);
+    m.box('glow', -0.66, 0.78, -0.085, 0.32, 0.24, 0.02, 0xf2fbff); // skull
+    m.box('glow', -0.82, 0.74, -0.085, 0.18, 0.14, 0.02, 0xf2fbff); // snout
+    m.box('glow', 0.66, 0.82, -0.085, 0.26, 0.07, 0.02, 0xf2fbff); // happy wagging tail
+    for (const lx of [-0.36, 0.38]) m.box('glow', lx, 0.18, -0.085, 0.08, 0.42, 0.02, 0xe8f6ff);
+    // Comedic bright yellow rubber ball lodged inside the dog's tummy!
+    m.ball('glow', 0.02, 0.48, -0.09, 0.13, 0xffd23f, 1.0, 6);
+  },
+
+  /** Tall rooftop glowing emerald veterinary cross & paw beacon (readable from 60 m!). */
+  lm_vet_cross(m, p) {
+    const s = p.s ?? 1.0;
+    for (const sx of [-0.55 * s, 0.55 * s]) m.cyl('metal', sx, 0, 0, 0.08 * s, 1.3 * s, IRON, 6);
+    m.box('metal', 0, 0.45 * s, 0, 1.25 * s, 0.12 * s, 0.14 * s, IRON);
+    // Glowing green medical cross frame + glowing faces
+    m.box('metal', 0, 0.72 * s, 0, 0.74 * s, 2.2 * s, 0.24 * s, 0xf2f4f0);
+    m.box('metal', 0, 1.45 * s, 0, 2.2 * s, 0.74 * s, 0.24 * s, 0xf2f4f0);
+    m.box('glow', 0, 0.82 * s, 0, 0.56 * s, 2.0 * s, 0.3 * s, 0x2fd68a);
+    m.box('glow', 0, 1.54 * s, 0, 2.0 * s, 0.56 * s, 0.3 * s, 0x2fd68a);
+    // Central white paw dot on both front & back
+    for (const sz of [-0.16 * s, 0.16 * s]) m.box('plain', 0, 1.68 * s, sz, 0.32 * s, 0.28 * s, 0.04, 0xffffff);
+  },
+
+  /** Seated stylised dog figure wearing a white veterinary Elizabethan cone collar (faces -Z). */
+  lm_vet_dog(m, p) {
+    const fur = p.c ?? 0xc88846, ear = shade(fur, 0.72), nose = 0x262422;
+    // Seated torso, hind haunches & front paws
+    m.box('plain', 0, 0.18, 0.08, 0.38, 0.42, 0.52, fur);
+    for (const sx of [-0.12, 0.12]) {
+      m.cyl('plain', sx, 0, -0.1, 0.06, 0.34, fur, 5);
+      m.box('plain', sx, 0, -0.14, 0.12, 0.08, 0.16, mix(fur, 0xffffff, 0.25));
+    }
+    m.tube('plain', [0, 0.24, 0.32], [0.1, 0.46, 0.54], 0.055, 0.03, 4, fur); // wagging tail
+    // Cute head, floppy ears, snout & black nose
+    m.box('plain', 0, 0.58, -0.1, 0.32, 0.3, 0.32, fur);
+    m.box('plain', 0, 0.62, -0.3, 0.18, 0.14, 0.18, mix(fur, 0xffffff, 0.2));
+    m.box('plain', 0, 0.7, -0.39, 0.08, 0.06, 0.05, nose);
+    for (const sx of [-0.17, 0.17]) m.box('plain', sx, 0.58, -0.06, 0.08, 0.24, 0.14, ear);
+    // Iconic flared white plastic veterinary "cone of shame" collar around the neck!
+    m.tube('plain', [0, 0.56, -0.04], [0, 0.74, -0.36], 0.16, 0.34, 8, 0xf2f7fa);
+    m.tube('cloth', [0, 0.54, -0.02], [0, 0.58, -0.08], 0.17, 0.17, 6, 0xd84c3e); // red collar band
+  },
+
+  /** Veterinary walk-on digital dog weighing scales (front faces -Z). */
+  lm_vet_scale(m) {
+    m.box('metal', 0, 0, 0, 0.95, 0.09, 0.72, 0xc8d2dc);
+    m.box('plain', 0, 0.09, 0, 0.85, 0.02, 0.62, 0x3b444c); // rubber anti-slip mat
+    m.cyl('metal', 0, 0.09, 0.32, 0.04, 1.15, 0xb8c4d0, 6);
+    m.box('metal', 0, 1.18, 0.28, 0.42, 0.24, 0.12, 0xf0f4f5);
+    m.box('glow', 0, 1.23, 0.21, 0.32, 0.14, 0.03, 0x62f0a8); // glowing digital kg display
+  },
+
+  /** Two-tier stainless-steel veterinary recovery ward kennel cages (front faces -Z). */
+  lm_vet_ward_cages(m, p) {
+    const w = p.w ?? 2.1, h = 1.85, d = 0.82;
+    m.box('metal', 0, 0, 0, w, h, d, 0xcfd7de);
+    // Recessed cosy interiors (2 tiers x 2 bays) with pastel blankets & vertical cage bars
+    for (let r = 0; r < 2; r++) {
+      const y0 = 0.08 + r * 0.9;
+      for (const sx of [-w * 0.24, w * 0.24]) {
+        m.box('plain', sx, y0, -d / 2 + 0.04, w * 0.44, 0.78, 0.08, 0x455059);
+        m.box('cloth', sx, y0 + 0.02, -d / 2 + 0.01, w * 0.36, 0.1, 0.14, (r + (sx > 0 ? 1 : 0)) % 2 ? 0xf2c144 : 0x5bb09a);
+        for (let b = -2; b <= 2; b++) m.box('metal', sx + b * 0.17, y0, -d / 2 - 0.02, 0.025, 0.78, 0.025, 0xe8edf0);
+        m.box('plain', sx + 0.24, y0 + 0.44, -d / 2 - 0.04, 0.18, 0.22, 0.02, 0xf7f2e4); // patient clipboard card
+      }
+    }
+  },
+
+  /** Stainless-steel clinic washbasin sink, chrome faucet & overhead cabinet (front faces -Z). */
+  lm_vet_sink(m) {
+    m.box('metal', 0, 0, 0, 1.25, 0.88, 0.62, 0xf2f5f4);
+    m.box('metal', 0, 0.88, 0, 1.3, 0.06, 0.66, 0xc8d2dc);
+    m.box('plain', 0, 0.92, -0.02, 0.72, 0.04, 0.42, 0x7b8b98); // recessed sink basin
+    m.cyl('metal', 0, 0.94, 0.22, 0.025, 0.28, 0xd8e0e6, 5);
+    m.box('metal', 0, 1.2, 0.12, 0.04, 0.04, 0.22, 0xd8e0e6); // gooseneck spout
+    m.box('plain', 0.44, 0.94, 0.18, 0.1, 0.18, 0.1, 0x3b9b89); // soap pump
+    // Wall cabinet & towel box above sink
+    m.box('metal', 0, 1.55, 0.16, 1.15, 0.72, 0.28, 0xf4f7f6, { bottom: true });
+    m.box('plain', 0, 1.62, 0.01, 0.56, 0.54, 0.03, 0x9ec8d8); // mirror panel
+  },
+
+  /** Ceiling-hung pale-mint hospital privacy curtain (hangs from y = ceilH down to y = 0.35). */
+  lm_vet_curtain(m, p) {
+    const w = p.w ?? 2.1, h = p.ceilH ?? 3.75;
+    m.box('metal', 0, h - 0.06, 0, w + 0.1, 0.05, 0.06, 0xc8d2dc, { bottom: true });
+    const folds = 5, fw = w / folds;
+    for (let i = 0; i < folds; i++) {
+      const fx = -w / 2 + (i + 0.5) * fw;
+      m.box('cloth', fx, 0.35, (i % 2 ? 0.05 : -0.05), fw * 0.96, h - 0.42, 0.06, i % 2 ? 0x9cd8c8 : 0x86c8b6, { bottom: true });
+    }
+  },
+
+  /** Tall white veterinary pharmacy shelf packed with colourful medicine bottles & boxes (front faces -Z). */
+  lm_pharmacy_shelf(m, p) {
+    const w = p.w ?? 2.0, h = 1.95, d = 0.46;
+    m.box('wood', 0, 0, 0, w, h, d, 0xf2f5f4);
+    m.box('plain', 0, h - 0.18, -d / 2 - 0.02, w, 0.18, 0.04, 0x3b9b89); // teal header
+    const cols = [0xd84c3e, 0xf2c144, 0x3b7bc4, 0x4ea894, 0xe87c3e, 0xf7f2e4];
+    for (let r = 0; r < 4; r++) {
+      const sy = 0.24 + r * 0.38;
+      m.box('metal', 0, sy, -0.04, w - 0.14, 0.04, d - 0.06, 0xd8e0e4);
+      for (let i = 0; i < 6; i++) {
+        const bx = -w * 0.4 + i * (w * 0.16);
+        m.cyl('plain', bx, sy + 0.04, -0.06, 0.055, 0.18 + ((i + r) % 2) * 0.06, cols[(i + r) % cols.length], 5);
+      }
+    }
+  },
+
+  /** Dog-hotel lounge wooden TV media cabinet with glowing "Squirrel HD" screen & dog toy basket (front faces -Z). */
+  lm_dog_tv(m) {
+    m.box('wood', 0, 0, 0, 2.0, 0.62, 0.56, 0x8c5930);
+    m.box('wood', 0, 0.62, 0, 2.08, 0.06, 0.62, 0xb87a42);
+    m.box('metal', 0, 0.72, 0.04, 1.56, 0.96, 0.1, 0x262a30);
+    m.box('glow', 0, 0.78, -0.02, 1.42, 0.82, 0.03, 0x6cd88a); // glowing green park screen
+    m.ball('glow', 0.24, 1.18, -0.04, 0.11, 0xffe04a, 1, 5);   // bouncing tennis ball on TV!
+    m.box('wood', 1.32, 0, 0, 0.52, 0.36, 0.44, 0xc88a4b);     // dog toy basket
+    m.ball('plain', 1.24, 0.42, -0.06, 0.1, 0xd84c3e, 1, 5);
+    m.ball('plain', 1.42, 0.4, 0.06, 0.09, 0xf2c144, 1, 5);
+  },
+
+  /** Colourful padded doggy ball pool filled with multi-coloured play balls (low cover). */
+  lm_ball_pool(m, p) {
+    const w = p.w ?? 2.3, d = p.d ?? 2.3, h = 0.56, t = 0.22;
+    m.box('cloth', 0, 0, 0, w, 0.08, d, 0x4ea894);
+    m.box('cloth', 0, 0.08, -d / 2 + t / 2, w, h, t, 0x3b7bc4);
+    m.box('cloth', 0, 0.08, d / 2 - t / 2, w, h, t, 0x3b7bc4);
+    m.box('cloth', -w / 2 + t / 2, 0.08, 0, t, h, d - t * 2, 0xf2c144);
+    m.box('cloth', w / 2 - t / 2, 0.08, 0, t, h, d - t * 2, 0xf2c144);
+    const cols = [0xd84c3e, 0xf2c144, 0x4ec8e8, 0x62b846, 0xf07aa8, 0xff8c42];
+    let idx = 0;
+    for (let ix = -1; ix <= 1; ix++) for (let iz = -1; iz <= 1; iz++) {
+      m.ball('plain', ix * 0.56, 0.26 + ((idx % 2) * 0.12), iz * 0.56, 0.22, cols[idx++ % cols.length], 0.9, 5);
+      m.ball('plain', ix * 0.34 + 0.18, 0.42, iz * 0.34 - 0.14, 0.18, cols[idx++ % cols.length], 0.9, 5);
+    }
+  },
+
+  /** Chest-high slatted painted-wood & fabric room divider screen for tactical cover. */
+  lm_room_screen(m, p) {
+    const w = p.w ?? 2.2, h = p.h ?? 1.42, c = p.c ?? 0x4ea894;
+    m.box('wood', 0, 0, 0, w, 0.12, 0.32, 0x7c4e28);
+    for (const sx of [-w / 2 + 0.08, 0, w / 2 - 0.08]) m.box('wood', sx, 0.12, 0, 0.1, h - 0.12, 0.12, 0x9b6434);
+    m.box('wood', 0, h - 0.08, 0, w, 0.08, 0.12, 0x9b6434);
+    m.box('cloth', 0, 0.22, 0, w - 0.24, h - 0.36, 0.06, c);
+    for (let i = -2; i <= 2; i++) m.box('wood', i * (w * 0.18), 0.22, 0, 0.06, h - 0.36, 0.09, 0xf4eddc);
+  },
+
+  /** Red-and-white striped nautical lifebuoy ring hung on a wall bracket (front faces -Z). */
+  lm_life_ring(m) {
+    const r = 0.42, n = 8;
+    for (let i = 0; i < n; i++) {
+      const a0 = (i / n) * PI * 2, a1 = ((i + 1) / n) * PI * 2;
+      m.tube('cloth', [Math.cos(a0) * r, Math.sin(a0) * r, -0.08], [Math.cos(a1) * r, Math.sin(a1) * r, -0.08], 0.1, 0.1, 5, i % 2 ? 0xf7f2e4 : 0xd84c3e);
+    }
+  },
+
+  /** Lakeside wooden fishing rod rack with 3 bamboo rods, landing net & red tackle box (front faces -Z). */
+  lm_fishing_rack(m) {
+    m.box('wood', 0, 0, 0, 1.35, 0.14, 0.42, 0x7c4e28);
+    m.box('wood', 0, 0.85, 0.12, 1.35, 0.1, 0.18, 0x7c4e28);
+    for (const rx of [-0.42, 0, 0.42]) {
+      m.tube('wood', [rx, 0.14, 0.04], [rx + 0.08, 2.25, -0.06], 0.025, 0.012, 4, 0xc89a54);
+      m.cyl('metal', rx, 0.62, -0.04, 0.06, 0.08, 0x454c56, 5); // reel
+    }
+    m.box('metal', -0.45, 0.14, -0.14, 0.42, 0.24, 0.24, 0xd84c3e); // tackle box
+  },
+
+  /** Playful coin-operated yellow-and-teal duck feeding dispenser machine (front faces -Z). */
+  lm_duck_feeder(m) {
+    m.box('metal', 0, 0, 0, 0.72, 1.02, 0.56, 0x2f8c7a);
+    m.box('metal', 0, 1.02, 0, 0.78, 0.08, 0.62, 0xf2c144);
+    // Transparent-look glass kibble hopper filled with golden duck pellets
+    m.box('plain', 0, 1.1, 0, 0.56, 0.58, 0.44, 0xa8d4e4);
+    m.box('plain', 0, 1.12, 0, 0.48, 0.36, 0.36, 0xe8b43c); // golden duck feed
+    m.box('metal', 0, 1.68, 0, 0.66, 0.14, 0.54, 0xd84c3e);
+    m.cyl('metal', 0, 0.76, -0.32, 0.08, 0.08, 0xd4dce4, 6); // coin turn-crank
+    m.box('metal', 0, 0.38, -0.3, 0.32, 0.22, 0.12, 0x2b3036); // feed chute tray
+  },
+
+  /** Classic park brass coin-operated lakeside spotting telescope on painted iron pedestal (aimed toward -Z). */
+  lm_pond_telescope(m) {
+    m.cyl('metal', 0, 0, 0, 0.24, 0.1, IRON, 7);
+    m.cyl('metal', 0, 0.1, 0, 0.065, 1.22, 0x2f6d5e, 6);
+    m.tube('metal', [0, 1.38, 0.24], [0, 1.44, -0.42], 0.075, 0.11, 7, GOLD);
+    m.cyl('metal', 0, 1.28, 0.06, 0.08, 0.12, IRON, 6); // swivel yoke
   },
 };
