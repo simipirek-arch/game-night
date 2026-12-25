@@ -299,6 +299,7 @@ class ViewModel {
     this.left = def.foreHand || def.hold === 'pistol' || throwing || (reload > 0.08 && reload < 0.9) ? fistL : cradleL;
     setShown(fistL, this.left === fistL);
     setShown(cradleL, this.left === cradleL);
+    this.arms.mesh.geometry.setDrawRange(...armsModel().ranges[this.left === fistL ? 'fistL' : 'cradleL']);
     setShown(remote, def.left === 'remote');
     this.left.rotation.set(0, 0, 0);
     if (throwing) {
