@@ -1,66 +1,203 @@
-// Draws a map from shared/maps: merged static props, instanced foliage, painted terrain, water, sky, sun with shadows.
+// Draws a map from shared/maps: merged static props, instanced foliage, painted terrain, water,
+// procedural sky + PMREM environment map, balanced lighting + texel-snapped sun shadows, height fog, lamp halos.
 import * as THREE from 'three';
+import { getActiveGL, getActiveRenderer } from '../game/renderer.js';
 import { Mesher } from './map/mesh.js';
 import { canvas, createMaterials, signAtlas, texture } from './map/textures.js';
 import { buildProps } from './map/props.js';
 import { createFoliage } from './map/foliage.js';
 import { createGround, createWater } from './map/ground.js';
-import { createAir, createSky, createSun } from './map/sky.js';
+import { createAir, createLampHalos, createSky, createSun, generateSkyEnv } from './map/sky.js';
+import { createHeightFog, patchHeightFog } from './map/fog.js';
 
 const NO_SHADOW = new Set(['sign', 'glow']);
 
-export function createMapView(map, scene, { quality = 'high' } = {}) {
+export function createMapView(map, scene, { quality = 'high', renderer = null, gl = null } = {}) {
   const env = map.env, city = map.id === 'city', root = new THREE.Group(), parts = [], updates = [];
   root.name = `map:${map.id}`;
   const own = (part, ...objects) => { parts.push(part); objects.forEach((o) => root.add(o)); return part; };
-  const previous = { fog: scene.fog, background: scene.background };
-  scene.fog = new THREE.Fog(env.fog[0], env.fog[1], env.fog[2]);
-  scene.background = new THREE.Color(env.fog[0]);
 
-  const sky = own(createSky(env)); root.add(sky.mesh);
-  const sun = own(createSun(env)); root.add(sun.light, sun.light.target);
-  root.add(new THREE.HemisphereLight(env.hemi[0], env.hemi[1], env.hemi[2]));
-  const ground = own(createGround(map, { size: quality === 'high' ? 4096 : 2048, aniso: quality === 'low' ? 2 : 8 })); root.add(ground.mesh);
+  const activeRenderer = renderer ?? getActiveRenderer();
+  const activeGL = gl ?? activeRenderer?.gl ?? getActiveGL();
+  const resolveQuality = (q) => (q === 'auto' ? (activeRenderer?.quality ?? 'high') : q);
+  let requestedQuality = quality;
+  let resolvedQuality = resolveQuality(quality);
+
+  const previous = {
+    fog: scene.fog,
+    background: scene.background,
+    environment: scene.environment,
+    environmentIntensity: scene.environmentIntensity,
+    sunDir: scene.userData.sunDir,
+    sunColor: scene.userData.sunColor,
+    fogEvent: scene.userData.fogEvent,
+  };
+
+  // Atmospheric height fog with Mie sun scattering + 'fog' weather event support
+  const heightFog = own(createHeightFog(map, scene));
+
+  // Procedural sky + PMREM environment map set as scene.environment
+  const sky = own(createSky(env, heightFog.uniforms));
+  root.add(sky.mesh);
+
+  const envRT = generateSkyEnv(activeGL, env);
+  const envTexture = envRT ? envRT.texture : null;
+  if (envRT) {
+    own({ dispose() { envRT.dispose(); } });
+    scene.environment = envTexture;
+    scene.environmentIntensity = city ? 0.52 : 0.62;
+  }
+
+  // Precompile post-processing shaders during map loading so gameplay has zero first-frame hitch
+  activeRenderer?.precompile?.();
+
+  // Balanced sun + hemisphere + subtle cool sky fill light (harmonised with PMREM IBL & ACES tone mapping)
+  const sun = own(createSun(env));
+  root.add(sun.light, sun.light.target);
+
+  const hemiSky = city ? 0xb4ccf0 : env.hemi[0];
+  const hemiGround = city ? 0x7e889e : 0x6f7348;
+  const hemi = new THREE.HemisphereLight(hemiSky, hemiGround, env.hemi[2] * 0.28);
+  root.add(hemi);
+
+  const fill = new THREE.DirectionalLight(hemiSky, city ? 0.26 : 0.22);
+  fill.position.copy(sun.dir).multiplyScalar(-80);
+  fill.position.y = Math.max(25, Math.abs(fill.position.y));
+  root.add(fill);
+  own({ dispose() { hemi.dispose(); fill.dispose(); } });
+
+  // Share sun direction and colour with post-processing (god rays, final pass)
+  scene.userData.sunDir = sun.dir.clone();
+  scene.userData.sunColor = new THREE.Color(env.sunColor);
+
+  const ground = own(createGround(map, {
+    size: resolvedQuality === 'low' ? 2048 : 4096,
+    aniso: resolvedQuality === 'low' ? 2 : 8,
+    fogUniforms: heightFog.uniforms,
+  }));
+  root.add(ground.mesh);
+
   if (city) {
     // Snowfields beyond the fence, under the surrounding town
-    const g = new THREE.RingGeometry(map.half * 1.0, 420, 4, 1, Math.PI / 4).rotateX(-Math.PI / 2), mat = new THREE.MeshLambertMaterial({ color: 0xdfe6f0 }), mesh = new THREE.Mesh(g, mat);
-    mesh.position.y = -0.06; own({ dispose() { g.dispose(); mat.dispose(); } }, mesh);
+    const g = new THREE.RingGeometry(map.half * 1.0, 420, 4, 1, Math.PI / 4).rotateX(-Math.PI / 2);
+    const mat = patchHeightFog(new THREE.MeshLambertMaterial({ color: 0xdfe6f0 }), heightFog.uniforms, 'skirt-hf');
+    const mesh = new THREE.Mesh(g, mat);
+    mesh.position.y = -0.06;
+    own({ dispose() { g.dispose(); mat.dispose(); } }, mesh);
   }
 
   // Static props, one mesh per material
-  const { mats, textures } = createMaterials(quality === 'low' ? 2 : 8), signs = signAtlas(map.props.filter((p) => p.type === 'sign'));
-  mats.sign = new THREE.MeshLambertMaterial({ map: signs.texture, emissive: 0xffffff, emissiveMap: signs.texture, emissiveIntensity: 0.4, vertexColors: true });
+  const { mats, textures } = createMaterials(resolvedQuality === 'low' ? 2 : 8);
+  const signs = signAtlas(map.props.filter((p) => p.type === 'sign'));
+  mats.sign = new THREE.MeshLambertMaterial({
+    map: signs.texture,
+    emissive: 0xffffff,
+    emissiveMap: signs.texture,
+    emissiveIntensity: 0.55,
+    vertexColors: true,
+  });
   mats.glow = new THREE.MeshBasicMaterial({ vertexColors: true });
   const twinkle = { value: 0 };
   mats.glow.onBeforeCompile = (s) => {
     s.uniforms.uT = twinkle;
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform float uT; varying float vTw;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvec3 cell = floor(position * 1.2); vTw = .9 + .1 * sin(uT * 2.2 + dot(cell, vec3(3.1, 7.7, 5.3)));');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTw;').replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vTw;');
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nuniform float uT; varying float vTw;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec3 cell = floor(position * 1.2); vTw = 1.32 + 0.16 * sin(uT * 2.2 + dot(cell, vec3(3.1, 7.7, 5.3)));');
+    s.fragmentShader = s.fragmentShader
+      .replace('#include <common>', '#include <common>\nvarying float vTw;')
+      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vTw;');
   };
+  mats.glow.customProgramCacheKey = () => 'map-glow';
+
+  for (const [name, mat] of Object.entries(mats)) {
+    patchHeightFog(mat, heightFog.uniforms, `mat-${name}-hf`);
+  }
+
   const mesher = new Mesher(), geometries = [];
   buildProps(mesher, map, { city, signs: signs.rects });
   for (const name of mesher.buckets.keys()) {
     const g = mesher.geometry(name), mesh = new THREE.Mesh(g, mats[name]);
-    mesh.name = name; mesh.castShadow = !NO_SHADOW.has(name); mesh.receiveShadow = !NO_SHADOW.has(name); mesh.frustumCulled = false;
-    geometries.push(g); root.add(mesh);
+    mesh.name = name;
+    mesh.castShadow = !NO_SHADOW.has(name);
+    mesh.receiveShadow = !NO_SHADOW.has(name);
+    mesh.frustumCulled = false;
+    geometries.push(g);
+    root.add(mesh);
   }
   mesher.buckets.clear();
-  own({ dispose() { geometries.forEach((g) => g.dispose()); Object.values(mats).forEach((m) => m.dispose()); textures.forEach((t) => t.dispose()); signs.texture.dispose(); } });
+  own({
+    dispose() {
+      geometries.forEach((g) => g.dispose());
+      Object.values(mats).forEach((m) => m.dispose());
+      textures.forEach((t) => t.dispose());
+      signs.texture.dispose();
+    },
+  });
 
-  const foliage = own(createFoliage(map)); root.add(foliage.group);
-  if (map.waterLevel !== null) { const water = own(createWater(map, env)); root.add(water.group); updates.push(water); }
-  const air = own(createAir(map.id)); root.add(air.mesh);
-  const zone = own(createSellZone(map)); root.add(zone.group);
-  updates.push(sky, foliage, air, zone);
+  const foliage = own(createFoliage(map, heightFog.uniforms));
+  root.add(foliage.group);
+
+  if (map.waterLevel !== null) {
+    const water = own(createWater(map, env, heightFog.uniforms));
+    root.add(water.group);
+    updates.push(water);
+  }
+
+  const halos = own(createLampHalos(map, heightFog.uniforms));
+  root.add(halos.group);
+
+  const air = own(createAir(map.id));
+  root.add(air.mesh);
+
+  const zone = own(createSellZone(map));
+  root.add(zone.group);
+
+  updates.push(sky, foliage, halos, air, zone);
 
   root.traverse((o) => { if (o.isMesh || o.isPoints) { o.updateMatrixWorld(); o.matrixAutoUpdate = false; } });
   zone.sprite.matrixAutoUpdate = true;
   scene.add(root);
 
+  function applyQuality(q) {
+    resolvedQuality = q;
+    sun.setQuality(q);
+    foliage.setQuality(q);
+    air.mesh.visible = q !== 'low';
+  }
+
+  // Keep mapView synced when renderer resolves/adjusts 'auto' quality
+  const unsubQuality = activeRenderer?.addQualityListener?.((q) => {
+    if (requestedQuality === 'auto') applyQuality(q);
+  });
+
   const view = {
-    update(dt, camera, time) { twinkle.value = time; for (const u of updates) u.update(time); sun.update(camera); },
-    setQuality(q) { sun.setQuality(q); foliage.setQuality(q); air.mesh.visible = q !== 'low'; },
-    dispose() { scene.remove(root); parts.forEach((p) => p.dispose()); scene.fog = previous.fog; scene.background = previous.background; },
+    env: envTexture,
+    get event() { return heightFog.event; },
+    setEvent(ev) {
+      heightFog.setEvent(ev === 'fog' ? 'fog' : null);
+    },
+    update(dt, camera, time) {
+      twinkle.value = time;
+      heightFog.update(dt);
+      for (const u of updates) u.update(time);
+      sun.update(camera);
+    },
+    setQuality(q) {
+      requestedQuality = q;
+      applyQuality(resolveQuality(q));
+    },
+    dispose() {
+      unsubQuality?.();
+      scene.remove(root);
+      parts.forEach((p) => p.dispose());
+      scene.fog = previous.fog;
+      scene.background = previous.background;
+      scene.environment = previous.environment;
+      scene.environmentIntensity = previous.environmentIntensity;
+      scene.userData.sunDir = previous.sunDir;
+      scene.userData.sunColor = previous.sunColor;
+      scene.userData.fogEvent = previous.fogEvent;
+    },
   };
   view.setQuality(quality);
   return view;

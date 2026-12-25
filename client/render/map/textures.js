@@ -91,12 +91,15 @@ const DRAW = {
 function windowPane(g, e, x, y, w, h, lit, r, frame = '#f4f1ea') {
   g.fillStyle = frame; g.fillRect(x - 5, y - 5, w + 10, h + 10);
   const q = g.createLinearGradient(x, y, x + w, y + h);
-  if (lit) { q.addColorStop(0, '#ffe2a0'); q.addColorStop(1, '#f0a850'); } else { q.addColorStop(0, '#9fbfd8'); q.addColorStop(0.5, '#54708c'); q.addColorStop(1, '#33475d'); }
+  if (lit) { q.addColorStop(0, '#fff0c4'); q.addColorStop(0.55, '#ffd07a'); q.addColorStop(1, '#e89542'); } else { q.addColorStop(0, '#9fbfd8'); q.addColorStop(0.5, '#54708c'); q.addColorStop(1, '#2b3d52'); }
   g.fillStyle = q; g.fillRect(x, y, w, h);
   if (lit) {
-    const c = ['#ffc468', '#ffb050', '#ffd890'][Math.floor(r() * 3)];
-    e.fillStyle = c; e.fillRect(x, y, w, h);
-    if (r() < 0.6) { g.fillStyle = 'rgba(160,80,50,.45)'; g.fillRect(x, y, w * 0.2, h); g.fillRect(x + w * 0.8, y, w * 0.2, h); e.fillStyle = 'rgba(80,20,0,.6)'; e.fillRect(x, y, w * 0.2, h); e.fillRect(x + w * 0.8, y, w * 0.2, h); }
+    const topC = ['#ffe6a8', '#ffd485', '#ffebba', '#ffc670'][Math.floor(r() * 4)];
+    const botC = ['#f09b3e', '#d97f30', '#eba94d', '#cf6e28'][Math.floor(r() * 4)];
+    const eg = e.createLinearGradient(x, y, x, y + h);
+    eg.addColorStop(0, topC); eg.addColorStop(1, botC);
+    e.fillStyle = eg; e.fillRect(x, y, w, h);
+    if (r() < 0.6) { g.fillStyle = 'rgba(150,70,40,.45)'; g.fillRect(x, y, w * 0.2, h); g.fillRect(x + w * 0.8, y, w * 0.2, h); e.fillStyle = 'rgba(65,18,0,.62)'; e.fillRect(x, y, w * 0.2, h); e.fillRect(x + w * 0.8, y, w * 0.2, h); }
   }
   g.fillStyle = e.fillStyle = frame; g.fillRect(x + w / 2 - 2, y, 4, h); g.fillRect(x, y + h * 0.35, w, 4);
   e.fillStyle = '#000'; e.fillRect(x + w / 2 - 2, y, 4, h); e.fillRect(x, y + h * 0.35, w, 4);
@@ -107,11 +110,11 @@ const FACADE = {
   house(g, e, S, r) {
     DRAW.plaster(g, S, r); const c = S / 4;
     for (let f = 0; f < 4; f++) for (let b = 0; b < 4; b++) {
-      const x = b * c, y = S - (f + 1) * c, lit = r() < 0.42;
+      const x = b * c, y = S - (f + 1) * c, lit = r() < 0.56;
       if (f === 0) {
         g.fillStyle = grey(200, 0.35); for (let j = 0; j < 5; j++) g.fillRect(x, y + c * 0.12 + j * c * 0.18, c, 2);
         if (b === 1) { g.fillStyle = '#5a3a22'; g.fillRect(x + c * 0.3, y + c * 0.22, c * 0.4, c * 0.78); g.fillStyle = '#7b5230'; g.fillRect(x + c * 0.34, y + c * 0.42, c * 0.14, c * 0.5); g.fillRect(x + c * 0.52, y + c * 0.42, c * 0.14, c * 0.5); g.fillStyle = e.fillStyle = '#ffd890'; g.fillRect(x + c * 0.34, y + c * 0.26, c * 0.32, c * 0.11); e.fillRect(x + c * 0.34, y + c * 0.26, c * 0.32, c * 0.11); }
-        else windowPane(g, e, x + c * 0.14, y + c * 0.24, c * 0.72, c * 0.5, r() < 0.7, r, '#4a3524');
+        else windowPane(g, e, x + c * 0.14, y + c * 0.24, c * 0.72, c * 0.5, r() < 0.78, r, '#4a3524');
       } else {
         g.fillStyle = grey(255, 0.8); g.fillRect(x + c * 0.2, y + c * 0.14, c * 0.6, c * 0.07); g.fillRect(x + c * 0.2, y + c * 0.78, c * 0.6, c * 0.06); g.fillStyle = grey(40, 0.22); g.fillRect(x + c * 0.2, y + c * 0.84, c * 0.6, c * 0.03);
         windowPane(g, e, x + c * 0.28, y + c * 0.25, c * 0.44, c * 0.5, lit, r);
@@ -124,7 +127,7 @@ const FACADE = {
       const x = b * c, y = S - (f + 1) * c;
       if (b % 2) { g.fillStyle = grey(110, 0.35); g.fillRect(x, y, c, c); g.fillStyle = grey(255, 0.5); g.fillRect(x + 6, y + c * 0.62, c - 12, c * 0.3); }
       g.fillStyle = grey(70, 0.4); g.fillRect(x, y, 2, c); g.fillRect(x, y, c, 2.5);
-      windowPane(g, e, x + c * 0.16, y + c * 0.18, c * 0.68, c * 0.42, r() < 0.34, r);
+      windowPane(g, e, x + c * 0.16, y + c * 0.18, c * 0.68, c * 0.42, r() < 0.48, r);
       if (b % 2) { g.fillStyle = grey(235); g.fillRect(x + 4, y + c * 0.64, c - 8, c * 0.26); g.fillStyle = grey(60, 0.3); for (let i = 0; i < 8; i++) g.fillRect(x + 8 + i * (c - 16) / 8, y + c * 0.66, 2, c * 0.22); }
     }
   },
@@ -152,7 +155,8 @@ export function createMaterials(maxAniso) {
     const S = name === 'church' ? 512 : 768, [c, g] = canvas(S), [d, e] = canvas(S);
     e.fillStyle = '#000'; e.fillRect(0, 0, S, S);
     FACADE[name](g, e, S, rng(seed++ * 31));
-    mats[name] = new THREE.MeshLambertMaterial({ map: keep(texture(c)), emissiveMap: keep(texture(d)), emissive: 0xffffff, emissiveIntensity: 0.55, vertexColors: true });
+    const emissiveIntensity = name === 'church' ? 0.95 : 1.35;
+    mats[name] = new THREE.MeshLambertMaterial({ map: keep(texture(c)), emissiveMap: keep(texture(d)), emissive: 0xffe2b8, emissiveIntensity, vertexColors: true });
   }
   return { mats, textures };
 }

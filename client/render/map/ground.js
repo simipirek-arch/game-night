@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { rng } from '../../../shared/rng.js';
 import { canvas, css, texture, noiseTexture } from './textures.js';
+import { patchHeightFog } from './fog.js';
 
 const COLORS = {
   city: { snow: 0xe6ecf5, asphalt: 0x62656d, stone: 0xb0aca6, sand: 0xcbb894, dirt: 0x8f7a63 },
@@ -58,18 +59,26 @@ function paintGround(map, N) {
     blur(0);
   } else blotches();
 
-  // Contact shadows around everything standing on the ground
+  // Multi-radius baked contact AO blobs around colliders and foliage/props standing on the ground
   const M = 1024, [ac, a] = canvas(M), m = M / S, Y = (v) => (v + map.half) * m; a.fillStyle = '#000';
   for (const c of map.colliders) {
     const box = c.t !== 'cyl', x = box ? (c.min[0] + c.max[0]) / 2 : c.x, z = box ? (c.min[2] + c.max[2]) / 2 : c.z, y = map.heightAt(x, z);
     if ((box ? c.min[1] : c.y0) > y + 0.3 || (box ? c.max[1] : c.y1) < y + 0.3) continue;
     if (box) a.fillRect(Y(c.min[0]) - 1.5, Y(c.min[2]) - 1.5, (c.max[0] - c.min[0]) * m + 3, (c.max[2] - c.min[2]) * m + 3); else { a.beginPath(); a.arc(Y(x), Y(z), c.r * m + 2, 0, 7); a.fill(); }
   }
-  g.globalAlpha = 0.42; blur(0.55); g.drawImage(ac, 0, 0, N, N); blur(0); g.globalAlpha = 1;
+  for (const p of map.props) {
+    if (p.type === 'tree' || p.type === 'bush') {
+      const rad = p.type === 'tree' ? (p.kind === 'kapok' ? 3.2 : 1.7) * (p.s || 1) : 0.75 * (p.s || 1);
+      a.beginPath(); a.arc(Y(p.x), Y(p.z), rad * m, 0, 7); a.fill();
+    }
+  }
+  g.globalAlpha = 0.24; blur(1.4); g.drawImage(ac, 0, 0, N, N);
+  g.globalAlpha = 0.36; blur(0.45); g.drawImage(ac, 0, 0, N, N);
+  blur(0); g.globalAlpha = 1;
   return cv;
 }
 
-export function createGround(map, { size, aniso }) {
+export function createGround(map, { size, aniso, fogUniforms = null }) {
   const n = map.half * 2, v = n + 1, pos = new Float32Array(v * v * 3), uv = new Float32Array(v * v * 2), idx = new Uint32Array(n * n * 6);
   for (let j = 0, p = 0, q = 0; j < v; j++) for (let i = 0; i < v; i++) { const x = i - map.half, z = j - map.half; pos[p++] = x; pos[p++] = map.heightAt(x, z); pos[p++] = z; uv[q++] = i / n; uv[q++] = 1 - j / n; }
   for (let j = 0, p = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * v + i, b = a + 1, c = a + v, d = c + 1; idx.set([a, c, b, b, c, d], p); p += 6; }
@@ -83,6 +92,8 @@ export function createGround(map, { size, aniso }) {
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec2 vG; uniform sampler2D uNoise;')
       .replace('#include <map_fragment>', '#include <map_fragment>\nfloat dn = texture2D(uNoise, vG * 0.45).r * 0.6 + texture2D(uNoise, vG.yx * 0.071).r * 0.4;\ndiffuseColor.rgb *= 0.62 + dn * 0.76;');
   };
+  mat.customProgramCacheKey = () => 'ground';
+  if (fogUniforms) patchHeightFog(mat, fogUniforms, 'ground-hf');
   const mesh = new THREE.Mesh(geo, mat); mesh.receiveShadow = true;
   return { mesh, dispose() { geo.dispose(); mat.dispose(); tex.dispose(); noise.dispose(); } };
 }
@@ -92,21 +103,30 @@ const WATER_NOISE = `
   float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
   float wave(vec2 p){ return vn(p) * .6 + vn(p * 2.3 + 7.) * .3 + vn(p * 5.1) * .1; }`;
 
-export function createWater(map, env) {
+export function createWater(map, env, fogUniforms = null) {
   const n = 256, data = new Uint8Array(n * n), S = map.half * 2;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) data[j * n + i] = Math.max(0, Math.min(255, (map.waterLevel - map.heightAt(((i + 0.5) / n) * S - map.half, ((j + 0.5) / n) * S - map.half)) * 127 + 64));
   const depth = new THREE.DataTexture(data, n, n, THREE.RedFormat); depth.magFilter = depth.minFilter = THREE.LinearFilter; depth.needsUpdate = true;
   const color = (c) => new THREE.Color(c);
   const uniforms = {
     uTime: { value: 0 }, uDepth: { value: depth }, uHalf: { value: map.half }, uFall: { value: 0 }, uSun: { value: new THREE.Vector3(...env.sun).normalize() }, uSunC: { value: color(env.sunColor) },
-    uSky: { value: color(env.sky[1]).lerp(color(env.sky[0]), 0.45) }, uFog: { value: color(env.fog[0]) }, uFogR: { value: new THREE.Vector2(env.fog[1], env.fog[2]) },
+    uSky: { value: color(env.sky[1]).lerp(color(env.sky[0]), 0.45) },
+    uFogColor: fogUniforms ? fogUniforms.uFogColor : { value: color(env.fog[0]) },
+    uFogSunColor: fogUniforms ? fogUniforms.uFogSunColor : { value: color(env.sunColor) },
+    uFogNear: fogUniforms ? fogUniforms.uFogNear : { value: env.fog[1] },
+    uFogFar: fogUniforms ? fogUniforms.uFogFar : { value: env.fog[2] },
+    uFogBaseY: fogUniforms ? fogUniforms.uFogBaseY : { value: -0.8 },
+    uFogFalloff: fogUniforms ? fogUniforms.uFogFalloff : { value: 0.075 },
+    uFogHeightStr: fogUniforms ? fogUniforms.uFogHeightStr : { value: 0.5 },
+    uFogSunStr: fogUniforms ? fogUniforms.uFogSunStr : { value: 0.45 },
+    uFogEvent: fogUniforms ? fogUniforms.uFogEvent : { value: 0 },
   };
   const make = (fall) => new THREE.ShaderMaterial({
     transparent: true, side: fall ? THREE.DoubleSide : THREE.FrontSide, uniforms: { ...uniforms, uFall: { value: fall } },
     vertexShader: 'varying vec3 vW; varying vec2 vUv; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }',
-    fragmentShader: `uniform float uTime, uHalf, uFall; uniform sampler2D uDepth; uniform vec3 uSun, uSunC, uSky, uFog; uniform vec2 uFogR; varying vec3 vW; varying vec2 vUv; ${WATER_NOISE}
+    fragmentShader: `uniform float uTime, uHalf, uFall, uFogNear, uFogFar, uFogBaseY, uFogFalloff, uFogHeightStr, uFogSunStr, uFogEvent; uniform sampler2D uDepth; uniform vec3 uSun, uSunC, uSky, uFogColor, uFogSunColor; varying vec3 vW; varying vec2 vUv; ${WATER_NOISE}
       void main(){
-        vec3 V = cameraPosition - vW; float dist = length(V); V /= dist; vec3 col; float a;
+        vec3 V = cameraPosition - vW; float dist = length(V); V /= max(dist, 0.0001); vec3 col; float a;
         if (uFall > .5) {
           float s = wave(vec2(vW.x * 2.2, vW.y * .55 + uTime * 3.2)); col = mix(vec3(.16,.42,.4), vec3(.85,.95,.93), smoothstep(.35,.7,s)); a = .92;
         } else {
@@ -115,11 +135,19 @@ export function createWater(map, env) {
           float d = (texture2D(uDepth, vW.xz / (2. * uHalf) + .5).r * 255. - 64.) / 127.;
           float fr = .04 + .8 * pow(1. - max(dot(N, V), 0.), 4.);
           col = mix(vec3(.12,.36,.27), vec3(.02,.13,.13), smoothstep(.1, 1.1, d)); col = mix(col, uSky, clamp(fr, 0., .75));
-          col += uSunC * pow(max(dot(reflect(-V, N), uSun), 0.), 160.) * 1.3;
+          col += uSunC * pow(max(dot(reflect(-V, N), uSun), 0.), 160.) * 1.6;
           float foam = smoothstep(.66, .84, wave(p * vec2(3.4, 1.5)) * (.9 + .25 * vn(p * .35)) + (1. - smoothstep(0., .22, d)) * .34); col = mix(col, vec3(.86,.93,.86), foam * .55);
           a = mix(.5, .88, smoothstep(0., .6, d)) + foam * .2;
         }
-        col = mix(col, uFog, smoothstep(uFogR.x, uFogR.y, dist)); gl_FragColor = vec4(col, a);
+        float hfLinear = smoothstep(uFogNear * 0.65, uFogFar, dist);
+        float hfLow = exp(-max(0.0, vW.y - uFogBaseY) * uFogFalloff);
+        float hfMist = (1.0 - exp(-dist * (0.0085 + uFogEvent * 0.032) * hfLow)) * uFogHeightStr;
+        float hfFactor = clamp(max(hfLinear, hfMist), 0.0, 0.96);
+        float hfSun = max(dot(-V, uSun), 0.0);
+        vec3 hfCol = mix(uFogColor, uFogSunColor * 1.15, (pow(hfSun, 6.0) * 0.72 + pow(hfSun, 24.0) * 0.28) * uFogSunStr);
+        col = mix(col, hfCol, hfFactor);
+        gl_FragColor = vec4(col, a);
+        #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   });

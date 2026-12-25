@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { rng } from '../../../shared/rng.js';
 import { Mesher, lin, mix, shade } from './mesh.js';
 import { CELL, leafAtlas } from './textures.js';
+import { patchHeightFog } from './fog.js';
 
 const SOLID = [CELL.solid, CELL.solid, CELL.solid, CELL.solid];
 const WHITE = 0xf3f7ff;
@@ -115,7 +116,7 @@ function rockGeometry(seed, top) {
   return m.geometry('rock');
 }
 
-export function createFoliage(map) {
+export function createFoliage(map, fogUniforms = null) {
   const group = new THREE.Group(), disposables = [], thin = [], wind = { value: 0 }, city = map.id === 'city';
   const atlas = leafAtlas();
   const leaf = new THREE.MeshLambertMaterial({ map: atlas, alphaTest: 0.45, vertexColors: true, side: THREE.DoubleSide });
@@ -130,7 +131,12 @@ export function createFoliage(map) {
     // Keep the outward normal on both sides of a card so crowns stay evenly lit.
     s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(vNormal); vec3 nonPerturbedNormal = normal;');
   };
+  leaf.customProgramCacheKey = () => 'foliage-leaf';
   const rock = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  if (fogUniforms) {
+    patchHeightFog(leaf, fogUniforms, 'leaf-hf');
+    patchHeightFog(rock, fogUniforms, 'rock-hf');
+  }
   disposables.push(atlas, leaf, rock);
 
   const groups = new Map(), add = (key, item) => { if (!groups.has(key)) groups.set(key, []); groups.get(key).push(item); };

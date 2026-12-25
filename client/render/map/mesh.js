@@ -49,13 +49,14 @@ export class Mesher {
   /** Box standing on y0. opt: top [mat, colour], bottom (draw underside), seed, ao (darkening at the foot) */
   box(mat, x, y0, z, sx, sy, sz, color, opt = {}) {
     const X0 = x - sx / 2, X1 = x + sx / 2, Z0 = z - sz / 2, Z1 = z + sz / 2, y1 = y0 + sy;
-    const c = lin(color), d = shade(color, opt.ao ?? 0.86), cols = [d, d, c, c];
+    const grounded = y0 <= 0.35;
+    const c = lin(color), d = shade(color, opt.ao ?? (grounded ? 0.76 : 0.88)), cols = [d, d, c, c];
     const side = (a, b, len, off) => this.poly(mat, [[a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]]], this.sideUV(mat, len, sy, off, y0, opt), cols);
     side([X0, Z1], [X1, Z1], sx, X0); side([X1, Z0], [X0, Z0], sx, -X1); side([X1, Z1], [X1, Z0], sz, -Z1); side([X0, Z0], [X0, Z1], sz, Z0);
     const [tm, tc] = opt.top || [FIT[mat] ? 'plain' : mat, color];
     const k = SCALE[tm] ?? 4, uv = k ? [[X0 / k, -Z1 / k], [X1 / k, -Z1 / k], [X1 / k, -Z0 / k], [X0 / k, -Z0 / k]] : [[0, 0], [1, 0], [1, 1], [0, 1]];
     this.poly(tm, [[X0, y1, Z1], [X1, y1, Z1], [X1, y1, Z0], [X0, y1, Z0]], uv, lin(tc));
-    if (y0 > 0.3 || opt.bottom) this.poly(FIT[mat] ? 'plain' : mat, [[X0, y0, Z0], [X1, y0, Z0], [X1, y0, Z1], [X0, y0, Z1]], uv, shade(color, 0.7));
+    if (y0 > 0.3 || opt.bottom) this.poly(FIT[mat] ? 'plain' : mat, [[X0, y0, Z0], [X1, y0, Z0], [X1, y0, Z1], [X0, y0, Z1]], uv, shade(color, 0.62));
   }
   sideUV(mat, len, h, off, y0, opt) {
     const fit = FIT[mat];
@@ -72,7 +73,7 @@ export class Mesher {
     const saved = [this.ox, this.oy, this.oz, this.c, this.s, this.k];
     const [wx, wy, wz] = this.world([x, y0, z]);
     this.at(wx, wy, wz, ry);
-    const a = w / 2, b = along / 2, k = SCALE[mat] || 2, [sm, sc] = opt.side || [mat, color], sk = SCALE[sm] || 2, c = lin(color), side = lin(sc), low = shade(sc, 0.86);
+    const a = w / 2, b = along / 2, k = SCALE[mat] || 2, [sm, sc] = opt.side || [mat, color], sk = SCALE[sm] || 2, c = lin(color), side = lin(sc), low = shade(sc, 0.78);
     const uv = (p, q, m) => [p / m, q / m];
     this.poly(sm, [[a, 0, -b], [-a, 0, -b], [-a, sy, -b], [a, sy, -b]], [uv(0, 0, sk), uv(w, 0, sk), uv(w, sy, sk), uv(0, sy, sk)], [low, low, side, side]);
     if (y0 > 0.3) this.poly(sm, [[-a, 0, -b], [a, 0, -b], [a, 0, b], [-a, 0, b]], [uv(-a, -b, sk), uv(a, -b, sk), uv(a, b, sk), uv(-a, b, sk)], shade(sc, 0.65));
@@ -115,7 +116,10 @@ export class Mesher {
       if (caps && r1 > 0.001) this.poly(mat, [b, hi[i], hi[i + 1]], [[0, 0], [r1 / uvk, 0], [0, r1 / uvk]], c1);
     }
   }
-  cyl(mat, x, y0, z, r, h, color, seg = 12, r1 = r) { this.tube(mat, [x, y0, z], [x, y0 + h, z], r, r1, seg, color); }
+  cyl(mat, x, y0, z, r, h, color, seg = 12, r1 = r) {
+    const aoColor = mat === 'glow' || y0 > 0.35 ? color : shade(color, 0.78);
+    this.tube(mat, [x, y0, z], [x, y0 + h, z], r, r1, seg, aoColor, { color2: color });
+  }
 
   ball(mat, x, y, z, r, color, sy = 1, seg = 8) {
     const rows = Math.max(3, seg >> 1), c = lin(color);
