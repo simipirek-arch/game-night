@@ -122,8 +122,8 @@ export function build() {
     ...t.finish('dogpark', { hunters, animals, wildlife }), colliders: k.colliders, props: k.props, paint: k.paint, baseType: 'grass',
     truck, shop: { ...SHOP, r: 9, yaw: PI / 2 },
     env: {
-      sky: [0x5a93c8, 0xffd9a0], fog: [0xf0d2a4, 60, 260], sun: [-0.62, 0.5, 0.42], sunColor: 0xffc67e, sunI: 2.9,
-      hemi: [0xffe8c8, 0x8a7a4a, 1.55], ambientSound: 'dogpark',
+      sky: [0x4a80c0, 0xffca88], fog: [0xeec593, 80, 370], sun: [-0.62, 0.5, 0.42], sunColor: 0xffc67e, sunI: 2.9,
+      hemi: [0xf6e6d2, 0x86764a, 1.45], ambientSound: 'dogpark',
     },
   };
 }

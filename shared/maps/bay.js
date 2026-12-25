@@ -174,8 +174,8 @@ export function build() {
     ...t.finish('bay', { hunters, animals, wildlife }), colliders: k.colliders, props: k.props, paint: k.paint, baseType: 'grass',
     truck, shop: { ...SHOP, r: 9, yaw: PI / 2 },
     env: {
-      sky: [0x4b78b4, 0xffc296], fog: [0xf0bf9a, 70, 320], sun: [-0.55, 0.42, 0.72], sunColor: 0xffb571, sunI: 2.9,
-      hemi: [0xffe2cc, 0x8c8064, 1.6], ambientSound: 'bay',
+      sky: [0x4463aa, 0xffae7e], fog: [0xf0b18e, 80, 420], sun: [-0.55, 0.42, 0.72], sunColor: 0xffb571, sunI: 2.9,
+      hemi: [0xf4dcd6, 0x887c68, 1.5], ambientSound: 'bay',
     },
   };
 }

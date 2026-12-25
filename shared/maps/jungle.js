@@ -178,8 +178,8 @@ export function build() {
     colliders: k.colliders, props: k.props, paint: k.paint, baseType: 'grass',
     truck, shop,
     env: {
-      sky: [0x3f8fa8, 0xf3e3a6], fog: [0xc9d3a0, 60, 330], sun: [0.45, 0.72, 0.4], sunColor: 0xffe2a0, sunI: 2.7,
-      hemi: [0xe2f0cf, 0x8a8455, 1.95], ambientSound: 'jungle',
+      sky: [0x37879e, 0xf5dc9a], fog: [0xc2cf98, 60, 350], sun: [0.45, 0.72, 0.4], sunColor: 0xffe2a0, sunI: 2.7,
+      hemi: [0xdceecb, 0x827d50, 1.75], ambientSound: 'jungle',
     },
   };
 }

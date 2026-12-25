@@ -37,6 +37,18 @@ function skyFragment(forEnv) {
       col = mix(uGround, col, smoothstep(-0.35, 0.04, d.y));
       ` : ''}
 
+      // A glowing band above the horizon, warmest under the sun, and the cool sky across from it
+      float az = max(dot(normalize(d.xz + 1e-5), normalize(uSun.xz + 1e-5)), -1.0) * 0.5 + 0.5;
+      float band = exp(-abs(d.y - 0.07) * 9.0) * (1.0 - fogCover);
+      col = mix(col, mix(col * vec3(0.88, 0.93, 1.06), col * vec3(1.05, 0.96, 0.86) + uSunC * 0.10, az * az), band * 0.75);
+
+      // High streaks of ice clouds
+      if (d.y > 0.03) {
+        vec2 q = d.xz / (y + 0.3); q = vec2(q.x * 0.8 + q.y * 0.6, q.y * 0.8 - q.x * 0.6);
+        float ci = smoothstep(0.52, 0.9, fbm(vec2(q.x * 0.9, q.y * 5.0) + uTime * 0.003)) * smoothstep(0.03, 0.3, d.y);
+        col = mix(col, mix(vec3(1.0), uSunC, 0.3), ci * 0.32 * (1.0 - fogCover));
+      }
+
       // Layered stylized clouds with sunlit silver lining
       if (d.y > 0.01 && fogCover < 0.99) {
         vec2 p = d.xz / (y + 0.16);
@@ -44,7 +56,7 @@ function skyFragment(forEnv) {
         float n2 = fbm(p * 0.85 + uSun.xz * 0.22 + uTime * 0.006);
         float cl = smoothstep(0.45, 0.74, n) * smoothstep(0.02, 0.22, d.y);
         float lit = clamp((n - n2) * 1.6 + 0.55, 0.18, 1.0);
-        vec3 cloudDark = mix(uHor * 0.72, uTop * 0.78, 0.45);
+        vec3 cloudDark = mix(uHor * 0.66, uTop * 0.72, 0.5);
         vec3 cloudBright = mix(vec3(1.05), uSunC * 1.15, 0.35) + uSunC * pow(s, 4.0) * 0.35;
         vec3 cc = mix(cloudDark, cloudBright, lit);
         col = mix(col, cc, cl * 0.82 * (1.0 - fogCover));
@@ -964,4 +976,55 @@ export function createAir(kind) {
   const mesh = new THREE.Points(geo, mat);
   mesh.frustumCulled = false;
   return { mesh, update(t) { mat.uniforms.uTime.value = t; }, dispose() { geo.dispose(); mat.dispose(); } };
+}
+
+
+/** Silhouettes behind everything: three ranges that get paler and bluer with the distance, their feet in the mist. One draw call. */
+export function createHorizon(map, fogUniforms) {
+  const kind = lookOf(map).horizon ?? 'hills', r = rng(4242), pos = [], tone = [], idx = [], out = map.half - 80, tau = Math.PI * 2;
+  const wave = (a, list) => list.reduce((s, [n, ph, k]) => s + Math.sin(a * n + ph) * k, 0), peak = (a, n, ph, sharp) => (1 - Math.abs(((a * n / tau + ph) % 1 + 1) % 1 * 2 - 1)) ** sharp;
+  const shapes = {
+    alps: (a, l) => 46 + l * 34 + 60 * (peak(a, 7 + l, l * 0.37, 1.5) * 0.8 + peak(a, 17 - l, 0.2 + l, 1.2) * 0.45) + wave(a, [[41, 1, 3], [73, l, 2]]),
+    town: (a, l) => 16 + l * 24 + (18 + l * 14) * (0.5 + 0.5 * wave(a, [[3, 0.7 + l, 0.5], [7, l * 2, 0.35], [13, 2, 0.2]])) + wave(a, [[61, l, 1], [97, 1, 0.8]]),
+    jungle: (a, l) => 22 + l * 26 + (22 + l * 16) * (0.5 + 0.5 * wave(a, [[4, l, 0.5], [9, 1 + l, 0.4]])) + Math.abs(wave(a, [[90, l, 3], [143, 2, 2.4]])) + (l === 2 ? 95 * Math.max(0, 1 - Math.abs(a - 3.9) * 5.5) ** 0.8 * (Math.abs(a - 3.9) < 0.028 ? 0.86 : 1) : 0),
+    hills: (a, l) => 12 + l * 20 + (16 + l * 13) * (0.5 + 0.5 * wave(a, [[3, l + 0.5, 0.55], [8, l * 3, 0.35]])) + (l < 1 ? Math.abs(wave(a, [[110, l, 2], [167, 2, 1.7]])) : 0),
+    // Open sea in the south (+z): only islands far out
+    coast: (a, l) => { const south = Math.sin(a) > 0.1 ? Math.min(1, (Math.sin(a) - 0.1) * 5) : 0; return (12 + l * 18 + (16 + l * 12) * (0.5 + 0.5 * wave(a, [[3, l, 0.5], [8, l * 2, 0.4]])) + Math.abs(wave(a, [[120, l, 1.6]]))) * (1 - south) + south * (l === 1 ? 26 * peak(a, 5, 0.35, 5) + 15 * peak(a, 9, 0.1, 7) - 2 : -2); },
+  };
+  const put = (x, y, z, up, l) => { pos.push(x, y, z); tone.push(up, l); return pos.length / 3 - 1; };
+  for (let l = 0; l < 3; l++) {
+    const R = out + 380 + l * 130, n = 420;
+    let last = null;
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * tau, h = shapes[kind](a === tau ? 0 : a, l), x = Math.cos(a) * R, z = Math.sin(a) * R, q = [put(x, -14, z, 0, l), put(x, h, z, 1, l)];
+      if (last) idx.push(last[0], q[0], q[1], last[0], q[1], last[1]);
+      last = q;
+    }
+    if (kind === 'town' || (kind === 'hills' && l < 2)) for (let i = 0; i < (kind === 'town' ? 46 : 14); i++) { // roofs, towers and chimneys on the first range
+      const a = r() * tau, w = 5 + r() * 14, base = shapes[kind](a, l) - 3, h = base + (r() < 0.16 ? 26 + r() * 16 : 6 + r() * 13), slim = h - base > 24, d = slim ? 3 : w, c = Math.cos(a), s = Math.sin(a), P = (e, y) => put(c * (R - 1) - s * e, y, s * (R - 1) + c * e, 0.95, l);
+      const A = P(-d, base - 8), B = P(d, base - 8), C = P(d, h), D = P(-d, h); idx.push(A, B, C, A, C, D);
+      if (slim || r() < 0.5) { const T = P(0, h + (slim ? 12 : d * 0.5)); idx.push(D, C, T); }
+    }
+    if (kind === 'coast' && l === 1) for (const a of [0.9, 1.35, 1.9, 2.3]) { const c = Math.cos(a), s = Math.sin(a), k = 0.8 + r() * 0.6, P = (e, y) => put(c * (R - 60) - s * e * k, y * k, s * (R - 60) + c * e * k, 1.6, 0); for (const t of [[[-9, 1], [9, 1], [7, -2], [-7, -2]], [[-1, 2], [8, 2], [-1, 22]], [[-2, 3], [-8, 3], [-2, 18]]]) { const v = t.map(([e, y]) => P(e, y)); idx.push(v[0], v[1], v[2]); if (v[3]) idx.push(v[0], v[2], v[3]); } }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setAttribute('tone', new THREE.Float32BufferAttribute(tone, 2)); geo.setIndex(idx);
+  const mat = new THREE.ShaderMaterial({
+    side: THREE.DoubleSide,
+    uniforms: { uFogC: fogUniforms.uFogColor, uFogEvent: fogUniforms.uFogEvent, uSun: { value: new THREE.Vector3(...map.env.sun).normalize() }, uSunC: { value: new THREE.Color(map.env.sunColor) }, uTop: { value: new THREE.Color(map.env.sky[0]) }, uTint: { value: new THREE.Color(lookOf(map).far ?? 0x5b6f86) } },
+    vertexShader: 'attribute vec2 tone; varying vec2 vT; varying vec3 vD; void main(){ vT = tone; vec4 w = modelMatrix * vec4(position, 1.); vD = w.xyz - cameraPosition; gl_Position = projectionMatrix * viewMatrix * w; }',
+    fragmentShader: `uniform vec3 uFogC, uSun, uSunC, uTop, uTint; uniform float uFogEvent; varying vec2 vT; varying vec3 vD;
+      void main(){
+        vec3 d = normalize(vD); float l = vT.y;
+        vec3 body = mix(uTint, mix(uTop, uFogC, .45), .22 + l * .24); // the farther, the more of the sky
+        float air = clamp(.42 + l * .15 - smoothstep(0., 1., vT.x) * .30, 0., .95), s = max(dot(d, uSun), 0.);
+        vec3 col = mix(body, uFogC, air) + uSunC * pow(s, 8.) * .22;
+        gl_FragColor = vec4(mix(col, uFogC, clamp(uFogEvent * 1.2, 0., 1.)), 1.);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.frustumCulled = false; mesh.renderOrder = -9;
+  return { mesh, dispose() { geo.dispose(); mat.dispose(); } };
 }

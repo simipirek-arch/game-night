@@ -169,7 +169,7 @@ fir(m, r) {
   jungleBush(m, r) { for (const [x, y, z, s] of [[0, 0.72, 0, 0.84], [0.6, 0.5, 0.3, 0.58], [-0.45, 0.45, 0.45, 0.52]]) cluster(m, r, [x, y, z], s, 0.85, 16, 1.02, CELL.leaf, 0x346630, 0xb2d456); },
   grass(m, r) { blades(m, r, 10, 0.58, 0.044, 0.24, 0x4d7632, 0xb8cf66); },
   tallGrass(m, r) { blades(m, r, 7, 1.05, 0.038, 0.38, 0x456b2e, 0xd4dc74); },
-  reed(m, r) { blades(m, r, 14, 1.7, 0.035, 0.3, 0x5d7436, 0xc2b76a); for (let i = 0; i < 3; i++) { const x = (r() - 0.5) * 0.4, z = (r() - 0.5) * 0.4; tube(m, [x, 0, z], [x, 1.6, z], 0.015, 0.015, 3, 0x7a8a45); tube(m, [x, 1.4, z], [x, 1.75, z], 0.05, 0.05, 5, 0x6b452a); } },
+  reed(m, r) { blades(m, r, 14, 1.7, 0.035, 0.3, 0x5d7436, 0xc2b76a); if (!m.lean) for (let i = 0; i < 3; i++) { const x = (r() - 0.5) * 0.4, z = (r() - 0.5) * 0.4; tube(m, [x, 0, z], [x, 1.6, z], 0.015, 0.015, 3, 0x7a8a45); tube(m, [x, 1.4, z], [x, 1.75, z], 0.05, 0.05, 5, 0x6b452a); } },
   dryGrass(m, r) { blades(m, r, 11, 0.58, 0.024, 0.24, 0x8f7d58, 0xe0cea0); },
 };
 const GRASSY = new Set(['grass', 'tallGrass', 'reed', 'dryGrass']);

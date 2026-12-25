@@ -13,7 +13,7 @@ import { PLATES } from './map/cars.js';
 import { createGround, createWater } from './map/ground.js';
 import { lookOf } from './map/looks.js';
 import { photoGround, photoWalls } from './map/photos.js';
-import { createAir, createBackdrop, createBirds, createLampHalos, createSky, createSmoke, createSun, generateSkyEnv } from './map/sky.js';
+import { createAir, createBackdrop, createBirds, createHorizon, createLampHalos, createSky, createSmoke, createSun, generateSkyEnv } from './map/sky.js';
 import { createHeightFog, patchHeightFog } from './map/fog.js';
 import { createLightmap } from './map/lightmap.js';
 
@@ -191,6 +191,7 @@ export async function createMapView(map, scene, { quality = 'high', renderer = n
 
   const backdrop = own(createBackdrop(map, heightFog.uniforms));
   root.add(backdrop.group);
+  root.add(own(createHorizon(map, heightFog.uniforms)).mesh);
 
   await breathe();
   const halos = own(createLampHalos(map, heightFog.uniforms));

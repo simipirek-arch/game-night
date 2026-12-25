@@ -228,8 +228,8 @@ export function build() {
     truck, shop: { ...SHOP, r: 9, yaw: PI / 2 },
     env: {
       snow: true, air: 'city',
-      sky: [0x2f77c4, 0xcfe4f6], fog: [0xcfdeee, 90, 460], sun: [0.55, 0.62, 0.5], sunColor: 0xfff3dc, sunI: 2.45,
-      hemi: [0xd4e6ff, 0x9aa6bb, 1.5], ambientSound: 'mountains',
+      sky: [0x2a6cc0, 0xc2ddf5], fog: [0xc0d5ec, 90, 480], sun: [0.55, 0.62, 0.5], sunColor: 0xfff3dc, sunI: 2.5,
+      hemi: [0xcadfff, 0x93a2bd, 1.35], ambientSound: 'mountains',
     },
   };
 }

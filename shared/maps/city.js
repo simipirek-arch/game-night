@@ -72,8 +72,8 @@ export function build() {
     colliders: k.colliders, props: k.props, paint: k.paint, baseType: 'snow',
     truck, shop: { ...SHOP, r: 9, yaw: PI },
     env: {
-      sky: [0x4f7fb8, 0xf6cfa6], fog: [0xe6cdb8, 70, 260], sun: [-0.62, 0.5, 0.52], sunColor: 0xffd9a8, sunI: 2.5,
-      hemi: [0xcfdcf2, 0xa89c98, 1.9], ambientSound: 'city',
+      sky: [0x3f68ae, 0xffc190], fog: [0xe8c3a6, 80, 340], sun: [-0.62, 0.5, 0.52], sunColor: 0xffcb92, sunI: 2.7,
+      hemi: [0xc4d4f4, 0xa0949a, 1.6], ambientSound: 'city',
     },
   };
 }

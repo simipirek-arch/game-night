@@ -58,7 +58,7 @@ const BUILD = {
   leaves(m, r) { for (let i = 0; i < 26; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * 1.2, x = Math.cos(a) * d, z = Math.sin(a) * d, y = 0.07 + 0.3 * (1 - d / 1.2) * r(), s = 0.09 + r() * 0.07, q = r() * 6.28, u = Math.cos(q) * s, v = Math.sin(q) * s, t = (r() - 0.5) * 0.1; m.poly('leaf', [[x - u, y, z - v], [x + v, y + t, z - u], [x + u, y, z + v], [x - v, y - t, z + u]], [SOLID, SOLID, SOLID, SOLID], lin([0xd8702a, 0xe8b03a, 0xa8421c, 0xc9902c][i % 4]), [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]); } },
   flowers(m, r) { blades(m, r, 12, 0.4, 0.03, 0.14, 0x4d6a2c, 0x8aa24a, 0.7); for (let i = 0; i < 9; i++) { const a = r() * 6.28, d = r() * 0.7; m.ball('leaf', Math.cos(a) * d, 0.36 + r() * 0.14, Math.sin(a) * d, 0.075, [0xf2c83a, 0xd9488a, 0xf4f0e4, 0x8a5ac8][i % 4], 0.7, 5); } },
   dune(m, r) { blades(m, r, 16, 0.85, 0.022, 0.42, 0x8f8a50, 0xe0d08a, 0.4); },
-  reeds(m, r) { blades(m, r, 18, 2, 0.035, 0.34, 0x5d7436, 0xc9b968, 0.6); for (let i = 0; i < 4; i++) { const x = (r() - 0.5) * 0.9, z = (r() - 0.5) * 0.9; limb(m, [x, 0, z], [x, 1.9, z], 0.015, 0.015, 0x7a8a45, 3); m.tube('leaf', [x, 1.65, z], [x, 2, z], 0.05, 0.05, 5, 0x6b452a); } },
+  reeds(m, r) { blades(m, r, 18, 2, 0.035, 0.34, 0x5d7436, 0xc9b968, 0.6); if (!m.lean) for (let i = 0; i < 4; i++) { const x = (r() - 0.5) * 0.9, z = (r() - 0.5) * 0.9; limb(m, [x, 0, z], [x, 1.9, z], 0.015, 0.015, 0x7a8a45, 3); m.tube('leaf', [x, 1.65, z], [x, 2, z], 0.05, 0.05, 5, 0x6b452a); } },
 };
 const FLAT = new Set(['leaves', 'flowers', 'dune', 'reeds']); // no shadow
 
