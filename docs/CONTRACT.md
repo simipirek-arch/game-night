@@ -54,6 +54,7 @@ Uses a spatial hash grid. Hot path: no allocation where avoidable. Fast objects 
 - `team {team:'A'|'B'}`, `settings {map?, mode?, roundTime?, roundsPerHalf?, animalLives?}` (host only), `start` (host only), `end` (host only, back to the lobby)
 - `s {p:[x,y,z], v:[x,y,z], y:yaw, x:pitch, f:flags, w:weaponIndex}` at 20 Hz
 - `shoot {w:weaponId, o, d:[dirs...], hits:[{id, part, n}]}` n = pellets on that target; `hits` may have `id:'truck'`. Projectile weapons: `{w,o,d:[dir]}`
+- `detonate` explodes the sender's c4 charges (RMB with c4 in hand). Mines trigger on animals and wildlife only; sticky ones stay until used or the round ends, max 3 per kind per player
 - `reload {w}` informs the others and refills on the server after the reload time (server keeps ammo loosely; the client is the source of ammo in the magazine)
 - `atk {k:'primary'|'ability'|'kick', o, d}`; `atkhit {k:'pounce'|'charge', id}` when a moving ability touches someone (id may be 'truck')
 - `act {a, id?, seat?}`: a = `pickup`(carcass id) `drop` `throw`(with d) `enter`(seat index) `exit` `steal`(carcass from the bed)
@@ -71,7 +72,7 @@ Uses a spatial hash grid. Hot path: no allocation where avoidable. Fast objects 
 - `W {list:[{id,s}]}` wildlife roster on change
 - `ev {l:[event...]}` batched with snapshots. Events:
   `shot {id,w,o,d:[...]}` `reload {id,w}` `atk {id,k}` `dmg {id,by,amt,hp,part,p?}` `down {id,by,w}` `kill {id,by,w,name?,byName?}` (feed) `revive {id,by}`
-  `proj {id,w,o,v,by}` `boom {id,p,r,w}` `poop {id,o,v}` (boom follows) `push {id,v:[x,y,z]}` (the target adds v to its velocity) `slow {id,time,k}` `roar {id}` `quack {id}`
+  `proj {id,w,o,v,by}` `boom {id,p,r,w}` `stick {id,p}` (sticky projectile landed) `projend {id,p}` (bolt hit, no explosion) `poop {id,o,v}` (boom follows) `push {id,v:[x,y,z]}` (the target adds v to its velocity) `slow {id,time,k}` `roar {id}` `quack {id}`
   `spawn {id,p,yaw}` (teleport; own client must obey, also for respawn) `sold {by,money,pts,s}` `eject {id}` `stolen {by}` `eaten {by}` `truckhit {v:[..],amt,by}` (owner applies impulse) `flip {by}` `righted {}` `bought {id,kind,item}` `runover {id,by}`
   `hold {id,k,pct,target}` progress, pct 0 when cancelled `chat {id,name,m}` `msg {m}` (Czech system text)
 
@@ -85,7 +86,7 @@ render/models.js    createHunter({color, name}) / createAnimal(speciesId, {color
                     createViewModel() -> { group (child of camera), setWeapon(id|null), setAnimal(speciesId|null), trigger('shoot'|'reload'|'attack'|'ability'|'kick'|'equip', duration?), update({dt, speed, aim:0..1, grounded, sway:[dx,dy], slide, sprint, spin}), muzzle(outVector3) }
                     createTruck() -> { group, setState({steer, speed, hpPct, flipped, up:{engine,armor,rails}, dt, driver:boolean}), bedSlot(i) -> {pos:[x,y,z] local, ry} , dispose() }
                     createCarcass(speciesId) -> Object3D (dead animal lying on its side, origin on the ground)
-                    createProjectile('duck'|'dynamite'|'poop') -> Object3D
+                    createProjectile('duck'|'dynamite'|'poop'|'bolt'|'egg'|'mine'|'c4') -> Object3D
                     preload(renderer?)  // builds shared geometry and materials once
 render/fx.js        createFx(scene, camera) -> { update(dt), tracer(from,to), muzzle(pos,dir), impact(point,normal,groundType), blood(point) (feathers/fluff, comedic), explosion(pos,r), smoke(pos), dust(pos), feathers(pos), shake(amount), shakeOffset:{x,y,r} }   // pooled, no allocation in the loop
 ui/ui.js            createUI(root) -> see below
@@ -111,7 +112,7 @@ isTyping() -> boolean (chat input focused), openChat()
 ## Controls
 WASD, mouse, Space jump/fly up, Shift sprint, C slide/crouch (Ctrl is NOT used: Ctrl+W closes the tab), Q/E lean,
 F use (enter/exit truck, pick up, steal; hold: revive, right the truck), G throw carcass, V kick, LMB fire/attack, RMB aim/ability,
-R reload, 1-9 and wheel switch weapon, B shop, T quack/horn, Tab scoreboard, Enter chat, Esc pause, N choose species (animal).
+R reload, wheel switches weapon, 1-5 select a category (1 pistole, 2 samopaly/brokovnice, 3 pušky/odstřelovačky, 4 těžké/speciální, 5 výbušniny; repeated press cycles), B shop, T quack/horn, Tab scoreboard, Enter chat, Esc pause, N choose species (animal).
 
 ## Rules of the team mode
 Data in `TEAM_MODE`. Two halves; team A hunts first, then swap. Each half: roundsPerHalf rounds. prep: hunters at the shop buy, frozen inside 14 m of the shop; animals choose a species and hide; nobody takes damage.
