@@ -170,6 +170,10 @@ export const GADGETS = {
   feeder:     { name: 'Krmelec', who: 'animal', prompt: 'nažrat se z krmelce (+40 zdraví)', r: 0.9, h: 1.9, reach: 2.6, heal: 40, again: 30 },
   zipline:    { name: 'Lanovka', prompt: 'chytit se lana', speed: 14, reach: 2.4, height: 2.9, hang: 2.05 }, // height of the rope above the ground at its ends, hang = feet below the rope
 };
+/** Animals on big maps travel between burrows (map.burrows). Metres, seconds. */
+export const BURROW = { reach: 2.6, time: 1.5, cooldown: 12 };
+/** Big maps: how much faster the truck is on a road. */
+export const ROAD_SPEED = 1.25;
 export const HORN = { radius: 20 }; // metres in which the horn of the truck scares ducks and rabbits
 /** Causes of damage that are not weapons somebody owns. */
 const HAZARDS = { barrel: GADGETS.barrel, trap: GADGETS.trap, mounted: MOUNTED };
@@ -206,7 +210,7 @@ export const TEAM_MODE = {
 export const FFA_MODE = {
   id: 'ffa', name: 'Všichni proti všem', time: 600, prepTime: 15, matchEndTime: 25, respawnTime: 4, shield: 2, shopTime: 10, // shield = unhurt after a respawn
   points: { animalKill: 2, hunterKill: 3, sale: 3, wildSale: 1, eaten: 2, wildEaten: 1, bounty: 1 }, // xKill: the victim was x
-  startMoney: 600, killMoney: 200, wildKillMoney: 30, assistMoney: 60, bounty: 200, spotEvery: 20, spotTime: 4,
+  startMoney: 600, killMoney: 200, wildKillMoney: 30, assistMoney: 60, bounty: 200, spotEvery: 20, spotTime: 4, zoneTime: 150, // zoneTime: big maps, the hunt moves to another district
   wildlife: 6, eatTime: 5,
 };
 // Hunters together against the computer. Everything that depends on the number of hunters n is base + perHunter * n, rounded.

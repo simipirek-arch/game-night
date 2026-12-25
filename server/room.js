@@ -39,13 +39,13 @@ export class Room {
     return false;
   }
   /** Snapshot {data, key()}: skipped for congested clients, which later need a keyframe, as new ones do. */
-  sendSnapshot({ data, key }) {
+  sendSnapshot({ forClient }) {
     for (const p of this.players.values()) {
       if (!this.canSend(p)) continue;
       if (p.sock.bufferedAmount > MAX_BUFFER) { p.needsKey = p.missedCarcasses = true; continue; }
       // Carcasses are in snapshots only while they move, so a client that missed some needs the whole list.
       if (p.missedCarcasses) { p.missedCarcasses = false; this.game?.sendCarcasses(p); }
-      p.sock.send(p.needsKey ? key() : data, { binary: true });
+      p.sock.send(forClient(p, p.needsKey === true, this.game?.interest(p)), { binary: true });
       p.needsKey = false;
     }
   }

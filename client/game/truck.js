@@ -1,5 +1,5 @@
 // Arcade truck driving, its collision body for people on foot, and pose helpers. Pure code, tested in Node.
-import { F, TRUCK as T, UPGRADES } from '../../shared/defs.js';
+import { F, ROAD_SPEED, TRUCK as T, UPGRADES } from '../../shared/defs.js';
 import { approach, clamp, damp, lerp, rotateByPose, unrotateByPose } from './math.js';
 
 const HALF_TRACK = T.width * 0.42, HALF_BASE = T.wheelBase / 2;
@@ -10,6 +10,7 @@ const BUMP_MIN = 3;                      // softer landings are not reported
 // Solid parts in local space: [z0, z1, top]. Front is -Z.
 const PARTS = [[-T.length / 2, -1.35, 1.1], [-1.35, 0.35, T.height], [0.35, T.length / 2, T.bed.floor]];
 const HALF_W = T.width / 2;
+const ROADS = new Set(['asphalt', 'dirt']); // on big maps the truck is faster there
 
 export function createTruckState() {
   return { p: [0, 0, 0], v: [0, 0, 0], yaw: 0, pitch: 0, roll: 0, steer: 0, spin: 0, ground: true, bump: 0, speed: 0, drift: 0, slip: 0 };
@@ -34,7 +35,8 @@ export function stepTruck(s, input, dt, world, mods, emit) {
   let vf = v[0] * fx + v[2] * fz, vs = v[0] * -fz + v[2] * fx; // forward and right
   const boost = (1 + mods.engine * UPGRADES.engine.step) * (mods.nitro ? 1 + UPGRADES.nitro.step : 1);
   const water = world.map.waterLevel != null && s.p[1] < world.map.waterLevel - 0.3 ? 0.5 : 1;
-  const top = T.maxSpeed * boost * water, back = T.reverse * water;
+  const road = world.map.districts && ROADS.has(world.map.groundType(s.p[0], s.p[2])) ? ROAD_SPEED : 1;
+  const top = T.maxSpeed * boost * water * road, back = T.reverse * water;
 
   if (s.ground) {
     if (throttle > 0) vf = vf < -0.5 ? vf + T.brake * dt : Math.max(vf, Math.min(top, vf + T.accel * boost * throttle * (1.15 - 0.6 * Math.max(0, vf) / top) * dt));

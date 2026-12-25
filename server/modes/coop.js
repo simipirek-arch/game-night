@@ -6,7 +6,8 @@ import { dropCarried, putInBed, spawnCarcass } from '../carcasses.js';
 import { knockDown, push } from '../combat.js';
 import { refillAmmo, resetEconomy } from '../economy.js';
 import { isBeingRevived } from '../holds.js';
-import { isOpenSpot, placeTruck } from '../truck.js';
+import { isOpenSpot, placeTruck, resetTruck } from '../truck.js';
+import { hiddenSpot, useZone } from '../zones.js';
 import { spawnBrumla, brumlaState, brumlaScale } from './brumla.js';
 import { around, assists, farSpot, setPhase, settle, spawnHunter } from './common.js';
 
@@ -28,12 +29,25 @@ function rest(g, n, seconds, reason) {
   m.round = n;
   m.event = null;
   m.queue = [];
+  const moved = useZone(g, Math.floor((n - 1) / 2)); // two waves in each district
+  if (moved) moveCamp(g, n);
   let i = 0;
   for (const p of g.players.values()) {
     settle(g, p);
+    if (moved && p.st === 'alive') { spawnHunter(g, p, i++); continue; }
     if (p.st === 'alive') { p.hp = p.maxHp; refillAmmo(p); } else spawnHunter(g, p, i++);
   }
   setPhase(g, 'prep', seconds, { reason });
+}
+
+/** The next waves come somewhere else: truck, cargo and people go there in the break. */
+function moveCamp(g, n) {
+  if (n === 1) { resetTruck(g.truck, g.map, g.world); return; }
+  const { x, z, yaw } = g.map.truck, hp = g.truck.hp;
+  for (const p of g.players.values()) dropCarried(g, p);
+  placeTruck(g, x, z, yaw);
+  g.truck.hp = Math.max(hp, g.truck.maxHp * 0.6);
+  g.emit({ t: 'msg', m: `Další vlny přijdou jinde. Přesun: ${g.zone.name}.` });
 }
 
 function startWave(g) {
@@ -47,7 +61,7 @@ function startWave(g) {
   for (const c of g.carcasses.values()) if (c.where === 'ground') { g.carcasses.delete(c.id); g.dirtyC = true; } // nobody wanted them in the break
   if (w.goal === 'cargo') loadCargo(g, w.cargo);
   setPhase(g, 'live', w.time);
-  if (w.goal === 'boss') m.bossId = spawnBrumla(g, n, farSpot(g, g.map.spawns.animals, all(g))).id;
+  if (w.goal === 'boss') m.bossId = spawnBrumla(g, n, hiddenSpot(g, all(g), [45, 75]) ?? farSpot(g, g.map.spawns.animals, all(g))).id;
 }
 
 /** The truck with the cargo stands in the open, a bit away from the shop. */
@@ -68,8 +82,8 @@ function feed(g) {
   if (!m.queue.length || g.now < m.nextAt || g.wildlife.size >= T.maxAlive) return;
   const next = m.queue.shift();
   // Whoever comes for the shop or the truck comes from one side, as a herd.
-  if (!m.herdAt || g.now > m.herdUntil) { m.herdAt = farSpot(g, g.map.spawns.animals, all(g), 45); m.herdUntil = g.now + 12000; }
-  const s = next.orders ? m.herdAt : farSpot(g, g.map.spawns.wildlife, all(g), 60);
+  if (!m.herdAt || g.now > m.herdUntil) { m.herdAt = hiddenSpot(g, all(g), [50, 90]) ?? farSpot(g, g.map.spawns.animals, all(g), 45); m.herdUntil = g.now + 12000; }
+  const s = next.orders ? m.herdAt : hiddenSpot(g, all(g), [45, 95], g.world.map.spawns.wildlife) ?? farSpot(g, g.map.spawns.wildlife, all(g), 60);
   addWild(g, next.species, [s.x + (g.random() - 0.5) * 3, 0, s.z + (g.random() - 0.5) * 3], { arm: next.arm ?? null, orders: next.orders ?? null });
   m.nextAt = g.now + (m.queue.length % 4 ? 250 : 5000);
 }
@@ -230,7 +244,7 @@ export default {
     for (const k of [75, 50, 25]) if (m.shopHp <= k && !(m.shopSaid && m.shopSaid <= k)) { m.shopSaid = k; g.emit({ t: 'msg', m: `Obchod má už jen ${k} %!` }); }
   },
   onSale(g, c, by) {
-    const m = g.match, money = Math.round(ANIMALS[c.s].value * (c.boss ? BOSS.value : 1)), n = g.players.size || 1;
+    const m = g.match, money = Math.round(ANIMALS[c.s].value * (c.boss ? BOSS.value : 1) * (c.share ?? 1)), n = g.players.size || 1;
     for (const p of g.players.values()) p.money += Math.round(money / n);
     m.score.A += T.salePoints;
     m.sales++;

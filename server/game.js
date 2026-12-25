@@ -15,9 +15,12 @@ import { buy, sell, sellArm } from './economy.js';
 import { freshEffects, stepEffects } from './effects.js';
 import { stepBots } from './bots.js';
 import { createGadgets, gadgetNews, shiftGadgets, stepGadgets, useGadget } from './gadgets.js';
+import { initZones, warmGrids } from './zones.js';
+import { onBurrow, stepBurrows } from './burrows.js';
 import { endSpecial, specialFlags, stepSpecials } from './specials.js';
 
 const CLIENT_FLAGS = 0x3fff & ~(F.CARRY | F.SEATED); // the server knows these two itself
+const SEEN = 180; // metres in which a client gets the wildlife of a big map
 const SPAWN_GRACE = 2000; // ms; states sent before the client obeyed a teleport are ignored
 
 /** Fields of a player that only matter inside a match. */
@@ -28,7 +31,7 @@ export function freshPlayerState() {
     carry: null, carrySince: 0, eating: false, seat: null, exitAt: -1e9, downUntil: null, downedBy: null, respawnAt: null,
     pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, flags: 0, w: 0,
     hurtAt: 0, fire: {}, hold: null, moveHit: null, special: null, placedUntil: 0,
-    arms: [], fork: null, sawDry: false, ...freshArmState(), ...freshEffects(), assists: 0, sales: 0, hurtBy: new Map(), spawnedAt: -1e9,
+    arms: [], fork: null, sawDry: false, travel: null, burrowAt: -1e9, ...freshArmState(), ...freshEffects(), assists: 0, sales: 0, hurtBy: new Map(), spawnedAt: -1e9,
   };
 }
 
@@ -52,6 +55,8 @@ export class Game {
     this.dirtyR = this.dirtyC = this.dirtyW = true;
     this.sentR = -Infinity;
     this.finished = false;
+    this.cold = 0; this.warm = null;
+    initZones(this);
     this.truck = createTruck(this.map, world);
     this.gadgets = createGadgets(this.map);
     for (const p of players.values()) Object.assign(p, freshPlayerState());
@@ -114,6 +119,8 @@ export class Game {
       p.spawnedAt += away;
       if (p.downUntil !== null) p.downUntil += away;
       if (p.respawnAt !== null) p.respawnAt += away;
+      if (p.travel) p.travel.until += away;
+      p.burrowAt += away;
     }
     this.dirtyR = true;
   }
@@ -186,7 +193,7 @@ export class Game {
     p.flags = (int(m.f, 0, 0x3fff) || 0) & CLIENT_FLAGS;
     if (isHunter(p)) p.w = int(m.w, 0, WEAPON_IDS.length - 1) || 0;
     else { p.flags &= ~F.AIM; holdArm(this, p, m.w); }
-    if (p.seat !== null) return; // riders move with the truck
+    if (p.seat !== null || p.travel) return; // riders move with the truck
     const lim = this.map.half + 1;
     p.pos = [num(pos[0], -lim, lim), num(pos[1], -60, 200), num(pos[2], -lim, lim)];
     p.vel = vel;
@@ -202,6 +209,7 @@ export class Game {
       case 'enter': enterTruck(this, p, m.seat); break;
       case 'exit': exitTruck(this, p); break;
       case 'use': useGadget(this, p, m.id); break;
+      case 'burrow': onBurrow(this, p, m.to); break;
     }
   }
 
@@ -246,6 +254,8 @@ export class Game {
     stepCarcasses(this);
     stepHolds(this);
     stepSpecials(this);
+    stepBurrows(this);
+    warmGrids(this);
     stepEffects(this);
     regenerate(this);
     this.mode.tick(this);
@@ -268,6 +278,13 @@ export class Game {
     this.shots = [];
   }
 
+  /** Big maps: which of the wildlife does this client need? Null = everything, also for those who watch somebody else. */
+  interest(p) {
+    if (!this.zone || p.st !== 'alive') return null;
+    const x = p.pos[0] * 100, z = p.pos[2] * 100;
+    return (a, known) => Math.hypot(a[1] - x, a[2] - z) < (known ? SEEN + 15 : SEEN) * 100;
+  }
+
   snapshot() {
     const a = [], c = [];
     for (const p of this.players.values()) {
@@ -288,7 +305,7 @@ export class Game {
     const m = this.match, t = this.truck, { mode } = this, pick = MODES[mode.id].pick;
     return {
       t: 'R', mode: mode.id, label: mode.label(this), objective: null, wave: null, ...mode.state?.(this), phase: m.phase, half: m.half, round: m.round, endsAt: Math.round(m.endsAt), hunters: m.hunters, score: m.score,
-      reason: m.reason, winner: m.winner, event: m.event,
+      reason: m.reason, winner: m.winner, event: m.event, zone: this.zone ?? undefined,
       players: [...this.players.values()].map((p) => ({
         id: p.id, name: p.name, bot: p.bot || undefined, team: mode.teamOf?.(p) ?? p.team, next: pick ? (p.nextRole === 'hunter' ? 'hunter' : p.nextSpecies) : undefined, role: p.role, species: p.species, st: p.st, lives: p.lives, money: p.money,
         guns: p.guns, slots: p.slots, arms: p.arms, up: p.up, hp: Math.ceil(p.hp), maxHp: p.maxHp, kills: p.kills, deaths: p.deaths, assists: p.assists, bounty: this.mode.bountyOf(this, p), pts: p.pts, sold: p.sold,

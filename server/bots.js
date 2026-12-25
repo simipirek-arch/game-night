@@ -2,7 +2,7 @@
 // sends the same messages as a client would (`shoot`, `atk`, `act`, `hold`, `buy`...), so the rules are checked in one place.
 // Hunters stay together, shoot with human-like delay and error, lift each other up and carry the bag to the shop.
 // Animals lie in wait around a hunter, attack together, rob the truck and run when they are weak.
-import { ANIMALS, ANIMAL_WEAPONS, ANIMAL_WEAPON_IDS, BOT, F, GADGETS, HUNTER, LOADOUT, MODES, TRUCK, UPGRADES, WEAPONS, WEAPON_IDS, isExplosive, priceOf } from '../shared/defs.js';
+import { ANIMALS, ANIMAL_WEAPONS, ANIMAL_WEAPON_IDS, BOT, BURROW, F, GADGETS, HUNTER, LOADOUT, MODES, TRUCK, UPGRADES, WEAPONS, WEAPON_IDS, isExplosive, priceOf } from '../shared/defs.js';
 import { rayActor } from '../shared/world.js';
 import { centre, dist, dist2d, eyeOf, isAlive, isBurrowed, isFoe, isHunter, specOf } from './actors.js';
 import { isRooted } from './effects.js';
@@ -51,6 +51,7 @@ function step(g, p) {
   if (isSolo(g) && phase === 'live') soloTrade(g, p, b); else if (trading && g.now > b.buyAt && b.bought < 5) { b.bought++; b.buyAt = g.now + 500 + g.random() * 900; if (isHunter(p)) shopHunter(g, p); else shopAnimal(g, p, b); }
   if (p.st === 'dead' && !b.died) { b.died = true; if (isSolo(g)) { b.bought = 0; b.buyAt = g.now + 400 + g.random() * 900; } } else if (p.st === 'alive') b.died = false;
   if (!isAlive(p)) { p.vel[0] = p.vel[2] = 0; if (p.st === 'down') move(g, p, b, 0, 0); return; }
+  if (p.travel) { p.vel[0] = p.vel[2] = 0; return; }
   if (phase !== 'live') { idle(g, p, b, phase); return; }
   if (g.now >= b.thinkAt) {
     b.thinkAt = g.now + 260 + g.random() * 120;
@@ -405,6 +406,7 @@ function thinkAnimal(g, p, b) {
   if (b.flying || spec.fly) b.floor = Math.max(g.map.waterLevel ?? -1e9, g.world.groundAt(p.pos[0], p.pos[2], p.pos[1] + 0.5));
   if (!t) { if (!p.way) runAway(g, p, [0, 0, 0], 10); return; }
   const d = dist2d(t.pos, p.pos), weak = p.hp < spec.hp * 0.3;
+  if (g.zone && (d > 95 || weak && d < 40) && dig(g, p, b, t, weak)) return;
   if (p.carry !== null) { b.job = 'flee'; if (guard(g, p, p.pos) < 26) { if (!p.way) runAway(g, p, t.pos, 30); } else stopWay(p); return; }
   if (weak && d < 25 && g.now > b.fleeAgain) { b.fleeUntil = g.now + 4500; b.fleeAgain = g.now + 16000; stopWay(p); }
   if (g.now < b.fleeUntil) { b.job = 'flee'; if (!p.way) runAway(g, p, t.pos, 32); if (spec.special.type === 'burrow' && d < 12) special(g, p, b); return; }
@@ -433,6 +435,23 @@ function thinkAnimal(g, p, b) {
   b.job = 'strike';
   const at = t.seat !== null ? closestOnTruck(g.truck, p.pos) : t.pos;
   routeTo(g, p, at[0], at[2]);
+}
+
+/** Takes a burrow when that shortens a long way, or to get away. Returns whether it is on its way to one. */
+function dig(g, p, b, t, away) {
+  const { burrows } = g.map;
+  if (!burrows || p.carry !== null || b.flying || g.now < p.burrowAt || p.flags & F.FLY) return false;
+  let from = -1, near = away ? 14 : 30, to = -1, best = away ? -40 : dist2d(t.pos, p.pos) - 45;
+  burrows.forEach((q, i) => { const l = Math.hypot(q.x - p.pos[0], q.z - p.pos[2]); if (l < near) { near = l; from = i; } });
+  if (from < 0) return false;
+  burrows.forEach((q, i) => {
+    if (i === from) return;
+    const l = Math.hypot(q.x - t.pos[0], q.z - t.pos[2]), v = away ? -Math.min(l, 120) : l;
+    if (l > 28 && v < best) { best = v; to = i; }
+  });
+  if (to < 0) return false;
+  if (near < BURROW.reach) g.message(p, { t: 'act', a: 'burrow', to }); else { b.job = away ? 'flee' : 'dig'; routeTo(g, p, burrows[from].x, burrows[from].z); }
+  return true;
 }
 
 function actAnimal(g, p, b) {

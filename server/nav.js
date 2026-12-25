@@ -8,6 +8,12 @@ const MAX_OPEN = 1500;      // cells looked at per search; after that the way le
 const FREE = 1, WET = 2, SOLID = 3;
 const GREED = 1.25;         // weight of the distance to the goal: slightly longer ways for far fewer cells
 
+// Long ways on big maps: first over regions of 16 m, then cell by cell to a place a few regions ahead. The rest is searched on the way there.
+const REGION = 8;           // cells
+const FAR = 60;             // metres from which the regions are asked
+const AHEAD = 5;            // regions
+const MAX_NEW = 60;         // regions looked at for the first time in one search
+
 const FOOT = { radius: RADIUS, head: HEAD, step: STEP, slope: SLOPE };
 const WHEELS = { radius: 1.75, head: 2, step: 0.45, slope: 1.3 }; // the truck is wide and climbs less
 const grids = new WeakMap(), wide = new WeakMap();
@@ -23,6 +29,10 @@ function createNav(world, body) {
   const things = (map.gadgets ?? []).filter((x) => GADGETS[x.type].solid || x.type === 'trap').map((x) => [x.p[0], x.p[2], body.radius + GADGETS[x.type].r + 0.15]); // walked around
   const heap = [], keys = [];
   let run = 0;
+  const m = Math.ceil(n / REGION), big = !!map.districts, corridor = big ? new Uint32Array(m * m) : null;
+  const label = big ? new Uint8Array(n * n) : null, regions = big ? Array(m * m).fill(null) : null; // region -> {nodes: [{r, c, cell, links}], linked: [x, z]}; label = number of the node in it + 1
+  const warmth = big ? { list: null, i: 0 } : null;
+  let fresh = 0;
   const at = (v) => (v + 0.5) * CELL - half;
   const cell = (v) => Math.max(0, Math.min(n - 1, Math.floor((v + half) / CELL)));
 
@@ -96,10 +106,100 @@ function createNav(world, body) {
     return true;
   }
 
-  /** Corner points [[x, z]...] of a way, the last one is the goal or the reachable place nearest to it. */
+  const regionOf = (k) => ((k / n | 0) / REGION | 0) * m + (k % n / REGION | 0);
+  /** Finds the connected pieces of a region. Pieces smaller than three cells are nooks nobody walks through. */
+  function survey(r) {
+    if (regions[r]) return regions[r];
+    fresh++;
+    const i0 = (r / m | 0) * REGION, j0 = r % m * REGION, i1 = Math.min(n, i0 + REGION), j1 = Math.min(n, j0 + REGION), nodes = [], stack = [];
+    for (let i = i0; i < i1; i++) for (let j = j0; j < j1; j++) {
+      const s = i * n + j;
+      if (label[s] || look(s) === SOLID || nodes.length > 200) continue;
+      const cells = [s], c = nodes.length + 1;
+      label[s] = c; stack.push(s);
+      let sx = 0, sz = 0, wet = 0;
+      while (stack.length) {
+        const k = stack.pop(), a = k / n | 0, b = k % n;
+        sx += a; sz += b; if (kind[k] === WET) wet++;
+        if (a + 1 < i1 && !label[k + n] && open(k, 0)) { label[k + n] = c; cells.push(k + n); stack.push(k + n); }
+        if (a > i0 && !label[k - n] && open(k - n, 0)) { label[k - n] = c; cells.push(k - n); stack.push(k - n); }
+        if (b + 1 < j1 && !label[k + 1] && open(k, 1)) { label[k + 1] = c; cells.push(k + 1); stack.push(k + 1); }
+        if (b > j0 && !label[k - 1] && open(k - 1, 1)) { label[k - 1] = c; cells.push(k - 1); stack.push(k - 1); }
+      }
+      sx /= cells.length; sz /= cells.length;
+      let best = s, d = Infinity;
+      for (const k of cells) { const e = ((k / n | 0) - sx) ** 2 + (k % n - sz) ** 2; if (e < d) { d = e; best = k; } }
+      nodes.push({ r, cell: best, size: cells.length, wet: wet / cells.length, links: [], run: 0, cost: 0, from: null, done: 0 });
+    }
+    return regions[r] = { nodes, linked: 0 };
+  }
+  /** Links of a region to the next one in x (axis 0) or in z (axis 1). */
+  function link(r, axis) {
+    const i = r / m | 0, j = r % m, o = axis ? r + 1 : r + m;
+    if (axis ? j + 1 >= m : i + 1 >= m) return;
+    const A = survey(r), B = survey(o);
+    if (A.linked & (1 << axis)) return;
+    A.linked |= 1 << axis;
+    const seenPairs = new Set();
+    for (let q = 0; q < REGION; q++) {
+      const a = axis ? (i * REGION + q) * n + j * REGION + REGION - 1 : (i * REGION + REGION - 1) * n + j * REGION + q, b = axis ? a + 1 : a + n;
+      if (a >= n * n || b >= n * n || !label[a] || !label[b] || !open(a, axis)) continue;
+      const key = label[a] * 256 + label[b];
+      if (seenPairs.has(key)) continue;
+      seenPairs.add(key);
+      const p = A.nodes[label[a] - 1], q2 = B.nodes[label[b] - 1], w = Math.hypot((p.cell / n | 0) - (q2.cell / n | 0), p.cell % n - q2.cell % n) * (1 + 2 * (p.wet + q2.wet));
+      p.links.push([q2, w]); q2.links.push([p, w]);
+    }
+  }
+  function linkAll(r) { link(r, 0); link(r, 1); if (r >= m) link(r - m, 0); if (r % m) link(r - 1, 1); }
+  /** Nodes from one cell to the other or as near as one gets. */
+  function route(from, to) {
+    fresh = 0;
+    const node = (k) => survey(regionOf(k)).nodes[label[k] - 1], start = node(from), goal = node(to);
+    const ti = to / n | 0, tj = to % n, far = (q) => Math.hypot((q.cell / n | 0) - ti, q.cell % n - tj);
+    run++;
+    heap.length = keys.length = 0;
+    const list = [start]; // the heap holds indices into it
+    start.run = run; start.cost = 0; start.from = null;
+    push(0, 0);
+    let best = start, bestFar = far(start);
+    while (heap.length) {
+      const q = list[pop()];
+      if (q.done === run) continue;
+      q.done = run;
+      const f = far(q);
+      if (f < bestFar) { bestFar = f; best = q; }
+      if (q === goal) { best = q; break; }
+      if (fresh > MAX_NEW) continue; // the others wait for the next time
+      linkAll(q.r);
+      for (const [o, w] of q.links) {
+        const c = q.cost + w;
+        if (o.done === run || o.run === run && o.cost <= c) continue;
+        o.run = run; o.cost = c; o.from = q;
+        list.push(o); push(list.length - 1, c + far(o));
+      }
+    }
+    const nodes = [];
+    for (let q = best; q; q = q.from) nodes.push(q);
+    return nodes.reverse();
+  }
+
+  /** Corner points [[x, z]...] of a way, the last one is the goal or the reachable place nearest to it. `part` on the list: it ends on the way to the goal. */
   function path(x0, z0, x1, z1) {
     const from = standable(x0, z0), to = standable(x1, z1);
     if (from < 0 || to < 0) return [[x1, z1]];
+    if (!big || Math.hypot(x1 - x0, z1 - z0) < FAR) return walkPath(from, to, x1, z1, false);
+    const nodes = route(from, to), part = nodes.length > AHEAD + 1, stop = part ? nodes[AHEAD].cell : nodes.at(-1).r === regionOf(to) && nodes.at(-1).cell !== from ? to : nodes.at(-1).cell;
+    const mark = run + 1; // walkPath starts this run
+    for (let i = 0; i <= Math.min(AHEAD, nodes.length - 1); i++) {
+      const { r } = nodes[i], a = r / m | 0, b = r % m;
+      for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) if (a + di >= 0 && b + dj >= 0 && a + di < m && b + dj < m) corridor[(a + di) * m + b + dj] = mark;
+    }
+    const way = stop === to ? walkPath(from, to, x1, z1, true) : walkPath(from, stop, at(stop / n | 0), at(stop % n), true);
+    way.part = stop !== to;
+    return way;
+  }
+  function walkPath(from, to, x1, z1, inside) {
     const ti = to / n | 0, tj = to % n;
     const far = (k) => { const a = Math.abs((k / n | 0) - ti), b = Math.abs(k % n - tj); return Math.max(a, b) + 0.41 * Math.min(a, b); };
     run++; heap.length = keys.length = 0;
@@ -116,12 +216,12 @@ function createNav(world, body) {
       const i = k / n | 0, j = k % n;
       for (let di = -1; di <= 1; di++) for (let dj = -1; dj <= 1; dj++) {
         if (!di && !dj || !passable(i, j, di, dj)) continue;
-        const m = k + di * n + dj;
-        if (closed[m] === run) continue;
-        const c = cost[k] + (di && dj ? 1.41 : 1) * (kind[m] === WET ? 5 : 1);
-        if (seen[m] === run && cost[m] <= c) continue;
-        seen[m] = run; cost[m] = c; parent[m] = k;
-        push(m, c + far(m) * GREED);
+        const o = k + di * n + dj;
+        if (closed[o] === run || inside && corridor[regionOf(o)] !== run) continue;
+        const c = cost[k] + (di && dj ? 1.41 : 1) * (kind[o] === WET ? 5 : 1);
+        if (seen[o] === run && cost[o] <= c) continue;
+        seen[o] = run; cost[o] = c; parent[o] = k;
+        push(o, c + far(o) * GREED);
       }
     }
     const cells = [];
@@ -138,7 +238,21 @@ function createNav(world, body) {
     }
     return way.length ? way : [[x1, z1]];
   }
-  return { clear, path, standable: (x, z) => { const k = standable(x, z); return k < 0 ? null : [at(k / n | 0), at(k % n)]; } };
+  /** Looks at one more region of a big map, those near (x, z) first; false when all are known. */
+  function warm(x, z) {
+    if (!big) return false;
+    const key = `${x},${z}`;
+    if (warmth.key !== key) {
+      const far = (r) => Math.hypot(at((r / m | 0) * REGION + 4) - x, at(r % m * REGION + 4) - z);
+      Object.assign(warmth, { key, i: 0, list: regions.map((_, r) => r).filter((r) => !regions[r] || regions[r].linked !== 3).sort((a, b) => far(a) - far(b)) });
+    }
+    if (warmth.i >= warmth.list.length) return false;
+    const r = warmth.list[warmth.i++];
+    link(r, 0); link(r, 1);
+    if (r % m === m - 1 || r >= m * (m - 1)) survey(r).linked = 3;
+    return true;
+  }
+  return { clear, path, warm, standable: (x, z) => { const k = standable(x, z); return k < 0 ? null : [at(k / n | 0), at(k % n)]; } };
 }
 
 const REACHED = 1.3, REPLAN = 5000;
@@ -150,11 +264,12 @@ export function routeTo(g, a, x, z, nav = navOf(g.world)) {
   const [px, , pz] = a.pos;
   if (nav.clear(px, pz, x, z)) { a.way = [[x, z]]; a.wayTo = null; return; }
   const t = a.wayTo, l = Math.hypot(px - x, pz - z);
-  if (a.way?.length && t && g.now - t.at < REPLAN && Math.hypot(t.x - x, t.z - z) < Math.max(2.5, l * 0.2)) return;
+  const rest = t?.part && a.way?.length === 1 && Math.hypot(a.way[0][0] - px, a.way[0][1] - pz) < (a === g.truck ? 28 : 10); // time to look for the next piece
+  if (a.way?.length && t && !rest && g.now - t.at < REPLAN * (t.part ? 3 : 1) && Math.hypot(t.x - x, t.z - z) < Math.max(2.5, l * 0.2)) return;
   if (g.searchedAt === g.tick) return;
   g.searchedAt = g.tick;
   a.way = nav.path(px, pz, x, z);
-  a.wayTo = { x, z, at: g.now };
+  a.wayTo = { x, z, at: g.now, part: a.way.part === true };
 }
 const WEDGED = 5000; // ms within a metre and a half on the way to somewhere
 /** Call it while the actor walks its way: one that is wedged somewhere is put on the next point of it. */

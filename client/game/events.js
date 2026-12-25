@@ -62,6 +62,16 @@ export function createEvents(game, { ui, audio, net }) {
     gads(e) { game.gadgets.sync(e.s); },
     gad(e) { game.gadgets.change(e); },
     loot(e) { game.gadgets.loot(e, isMe(e.id)); if (e.k === 'haste' && isMe(e.id)) game.haste(e.n); },
+    /** Somebody goes into the network of burrows: dust at both ends. */
+    burrow(e) {
+      const { burrows, heightAt } = game.world.map;
+      for (const i of [e.from, e.to]) { const b = burrows?.[i]; if (b) { const p = [b.x, heightAt(b.x, b.z) + 0.2, b.z]; fx.dig(p, 6); audio.play('dig', { pos: p }); } }
+      if (!isMe(e.id)) return;
+      game.root(e.time, 'burrow');
+      game.zone?.started(performance.now());
+      ui.toast(`Norou: ${burrows?.[e.to]?.name ?? ''}`, 'info');
+    },
+    unburrow(e) { const p = where(e.id); if (p) { fx.dig([p[0], game.world.groundAt(p[0], p[2], p[1]), p[2]], 8); audio.play('dig', { pos: p }); } },
     nitro(e) { if (!isMe(e.by)) game.gear.ignite(); },
     pull(e) {
       const a = where(e.by), from = a && [a[0], a[1] - 0.3, a[2]], b = where(e.id);
@@ -176,7 +186,7 @@ export function createEvents(game, { ui, audio, net }) {
     sold(e) {
       audio.play('cash');
       if (game.solo && !isMe(e.by)) { const who = player(e.by); if (who) ui.toast(`${who.name} prodal: ${ANIMALS[e.s].name} (+${e.pts} b.)`, 'info'); return; }
-      if (game.me?.role === 'hunter') ui.popup(`+${e.pts} b. · ${ANIMALS[e.s].name} za ${e.money} $`);
+      if (game.me?.role === 'hunter') ui.popup(`+${e.pts} b. · ${ANIMALS[e.s].name} za ${e.money} $${e.half ? ' (mimo revír)' : ''}`);
       else ui.toast(`Lovci prodali: ${ANIMALS[e.s].name} (+${e.pts} b.)`, 'info');
     },
     eject() { audio.play('land', { pos: vehicle.view.p }); },

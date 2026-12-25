@@ -12,10 +12,11 @@ const DIVE_SLACK = 0.6; // seconds in which `atkhit` is still accepted after a d
 const QUAKE_HEIGHT = 2.5;
 
 /** Flags that only the server sets. */
-export const specialFlags = (p) => (p.special?.type === 'burrow' ? F.BURROW : p.special?.type === 'tough' ? F.TOUGH : 0);
+export const specialFlags = (p) => (p.special?.type === 'burrow' || p.travel ? F.BURROW : p.special?.type === 'tough' ? F.TOUGH : 0);
 
 /** `atk {k:'special'}`. A burrowed rabbit comes out with it. A refused use is answered with `specialend`. */
 export function useSpecial(g, p) {
+  if (p.travel) return;
   if (isBurrowed(p)) { endSpecial(g, p); return; }
   const sp = ANIMALS[p.species].special, { phase } = g.match, onGround = (p.flags & F.GROUND) !== 0;
   const wrongPlace = sp.type === 'dive' ? onGround : sp.type === 'burrow' && !onGround;

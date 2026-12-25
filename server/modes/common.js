@@ -8,6 +8,7 @@ import { endEffects } from '../effects.js';
 import { cancelHold } from '../holds.js';
 import { resetGadgets } from '../gadgets.js';
 import { endSpecial } from '../specials.js';
+import { stopTravel } from '../burrows.js';
 
 export const DROP_GRACE = 10_000; // ms in which a lost connection does not decide anything
 export const byRole = (g, role) => [...g.players.values()].filter((p) => p.role === role);
@@ -20,12 +21,13 @@ export function setPhase(g, phase, seconds, extra = {}) {
 }
 
 /** Ends everything a player is in the middle of. */
-export function settle(g, p) { cancelHold(g, p); stopEating(g, p); endSpecial(g, p); endArms(g, p); endEffects(g, p); }
+export function settle(g, p) { cancelHold(g, p); stopTravel(p); stopEating(g, p); endSpecial(g, p); endArms(g, p); endEffects(g, p); }
 
 export function revive(g, p, maxHp) {
   endSpecial(g, p);
   endArms(g, p);
   endEffects(g, p);
+  stopTravel(p);
   p.hurtBy.clear();
   p.spawnedAt = g.now;
   Object.assign(p, { st: 'alive', maxHp, hp: maxHp, downUntil: null, respawnAt: null, downedBy: null, moveHit: null, fire: {} });

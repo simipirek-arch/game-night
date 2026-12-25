@@ -8,6 +8,7 @@
 //   carcass: id, x y z (i16 cm), ry (i16)
 //   shot:    id, w (u8, index in WEAPON_IDS followed by ANIMAL_WEAPON_IDS and 'mounted'), o (3 x i16 cm), u8 n + n directions (yaw, pitch as i16)
 //   ids are one byte below 128, else two.
+// On big maps a client gets wildlife only from its surroundings (`near`): then its bytes are written for it alone, in the same format.
 // Round state `R` is JSON: whole, or `r` with only the fields that changed.
 
 import { ANIMAL_WEAPON_IDS, MOUNTED, NET_HZ, WEAPON_IDS } from './defs.js';
@@ -64,13 +65,14 @@ const equal = (a, b) => a !== null && a.every((v, i) => v === b[i]);
 export function createSnapshotEncoder() {
   const sent = new Map(); // id -> quantised actor as the clients know it
   let truck = null, count = 0;
+  const hiddenIds = new WeakMap(); // client -> Set of ids of wildlife it does not know about
 
-  function write(key, wild, s, list, gone) {
+  function write(key, wild, s, list, gone, hide = null) {
     at = 0;
     u8(VERSION); u8((key ? KEY : 0) | (key || list.truck ? TRUCK : 0) | (wild ? WILD : 0));
     view.setUint32(at, s.ts, true); at += 4;
     if (key || list.truck) { for (let i = 0; i < 6; i++) w16(truck[i]); u8(truck[6]); w16(truck[7]); }
-    if (key) { u8(sent.size); for (const a of sent.values()) writeActor(a, ALL); } else {
+    if (key) { u8(sent.size - (hide?.size ?? 0)); for (const a of sent.values()) if (!hide?.has(a[0])) writeActor(a, ALL); } else {
       u8(list.length);
       for (const [a, mask] of list) writeActor(a, mask);
     }
@@ -105,8 +107,26 @@ export function createSnapshotEncoder() {
       list.truck = !equal(truck, tr);
       truck = tr;
       let full = null;
-      const whole = () => (full ??= write(true, true, s, list, gone));
-      return { data: key ? whole() : write(false, wild, s, list, gone), key: whole };
+      const whole = () => (full ??= write(true, true, s, list, gone)), data = key ? whole() : write(false, wild, s, list, gone);
+      /**
+       * The bytes for one client. who = any object that stands for it, needsKey = it has missed something, near(actor, known) = should it know about this
+       * wild animal? actor = [id, x, z] in cm, known = it does now. Without `near` everybody gets the same.
+       */
+      const forClient = (who, needsKey, near) => {
+        const before = hiddenIds.get(who);
+        if (!near && !before) return needsKey ? whole() : data;
+        const hide = wild || needsKey || key || !near ? new Set() : before;
+        if (hide !== before && near) for (const [k, a] of sent) if (k >= WILD_ID && !near(a, !before?.has(k))) hide.add(k);
+        if (hide?.size) hiddenIds.set(who, hide); else hiddenIds.delete(who);
+        if (!hide?.size && !before?.size) return needsKey ? whole() : data;
+        if (needsKey || key) return write(true, true, s, list, gone, hide);
+        const rows = list.filter(([a]) => !hide.has(a[0]) && !before?.has(a[0])), left = gone.filter((k) => !before?.has(k));
+        rows.truck = list.truck;
+        if (before) for (const k of before) if (!hide.has(k) && sent.has(k)) rows.push([sent.get(k), ALL]);
+        for (const k of hide) if (!before?.has(k)) left.push(k);
+        return write(false, wild, s, rows, left);
+      };
+      return { data, key: whole, forClient };
     },
   };
 }
