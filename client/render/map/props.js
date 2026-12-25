@@ -85,10 +85,26 @@ function dressWall(m, p, ctx, r) {
     const at = -L / 2 + (i + 0.5) * w, y = p.sy - 1.55;
     strip(at, y - 0.08, 1.96, 1.06, 0.03, shade(p.c, 0.5), 'metal'); strip(at, y, 1.8, 0.9, 0.05, 0xf0cd8a, 'glass'); strip(at, y, 0.07, 0.9, 0.07, 0x3a4048, 'metal');
   }
-  if (!ctx.city || L < 2.6 || p.mat === 'metal') return;
+  if (!ctx.posters || L < 2.6 || p.mat === 'metal') return;
   for (const s of [-1, 1]) if (r() < 0.4) {
     const free = (n ? w : L) - 1.5, at = (n ? -L / 2 + (Math.floor(r() * n) + 0.5) * w : 0) + (r() - 0.5) * free * 0.8, d = s * (T / 2 + 0.02), k = Math.floor(r() * 6);
     if (x) poster(m, at, 1.0, d, 0.72, 1.02, s > 0 ? 'z+' : 'z-', k); else poster(m, d, 1.0, at, 0.72, 1.02, s > 0 ? 'x+' : 'x-', k);
+  }
+}
+
+/** Snow blown against the foot of a wall on the side that faces (nx, nz), in the frame of the prop. */
+function drift(m, p, ctx, r, side) {
+  const x = side % 2 === 0, L = x ? p.sx : p.sz, d = (x ? p.sz : p.sx) / 2, f = side < 2 ? 1 : -1, n = Math.max(2, Math.round(L / 1.1)), ph = r() * 6.28, gy = (a, e) => ctx.heightAt(p.x + (x ? a : e), p.z + (x ? e : a)) - p.y;
+  const at = Array.from({ length: n + 1 }, (_, i) => { const a = -L / 2 + (i * L) / n, k = Math.max(0, 0.5 + 0.5 * Math.sin(a * 0.55 + ph) + (r() - 0.5) * 0.5) * (i % n ? 1 : 0.3), e = Math.max(0, k - 0.22); return { a, h: e * 0.5, o: e ? 0.1 + e * 0.95 : 0.02 }; });
+  const P = (a, y, e) => (x ? [a * f, y, e * f] : [e * f, y, -a * f]);
+  for (let i = 0; i < n; i++) {
+    const q = at[i], w = at[i + 1], mid = x ? [p.x + ((q.a + w.a) / 2) * f, p.z + f * (d + 0.4)] : [p.x + f * (d + 0.4), p.z - ((q.a + w.a) / 2) * f];
+    if (ctx.roofed(mid[0], mid[1]) || Math.max(q.h, w.h) < 0.04) continue;
+    const g0 = gy(x ? q.a * f : f * (d + q.o), x ? f * (d + q.o) : -q.a * f), y = (v) => Math.max(g0, 0) + v;
+    if (Math.abs(g0) > 0.5) continue;
+    const lo = mix(SNOW, 0xb4c8e6, 0.35), N = [x ? 0 : f * 0.4, 0.9, x ? f * 0.4 : 0];
+    m.poly('plain', [P(q.a, y(-0.04), d + q.o), P(w.a, y(-0.04), d + w.o), P(w.a, y(w.h * 0.62), d + w.o * 0.42), P(q.a, y(q.h * 0.62), d + q.o * 0.42)], null, [lo, lo, lin(SNOW), lin(SNOW)], [N, N, N, N]);
+    m.poly('plain', [P(q.a, y(q.h * 0.62), d + q.o * 0.42), P(w.a, y(w.h * 0.62), d + w.o * 0.42), P(w.a, y(w.h), d - 0.02), P(q.a, y(q.h), d - 0.02)], null, lin(SNOW), [N, N, N, N]);
   }
 }
 
@@ -99,6 +115,7 @@ const PROPS = {
     const r = rng((Math.round(p.x * 13 + p.z * 29 + p.sx * 7) >>> 0) + 1);
 
     if (!p.trim && !p.far) dressWall(m, p, ctx, r);
+    if (ctx.city && !p.far && p.y < 0.6 + ctx.heightAt(p.x, p.z) && p.sy > 1.1 && !p.ry) for (let s = 0; s < 4; s++) if ((s % 2 ? p.sz : p.sx) > 1.6) drift(m, p, ctx, r, s);
     if (p.trim) {
       const base = shade(p.c, 0.58), pale = mix(p.c, 0xffffff, 0.52), logs = p.mat === 'logs' || p.mat === 'wood';
       const band = (y, h, o, c, topSnow = false) => {
@@ -599,9 +616,21 @@ function buildCables(m, map) {
 const REGISTRIES = [CAR_PROPS, PROPS, MAP_PROPS, LANDMARK_PROPS, SHOP_PROPS];
 const builderOf = (type) => { for (const set of REGISTRIES) if (set[type]) return set[type]; return null; };
 
+/** (x, z) => does something hang over this place, at most 9 m above the ground? In whole metres. */
+function roofRaster(map) {
+  const n = map.half * 2, bits = new Uint8Array(n * n), at = (v) => Math.max(0, Math.min(n - 1, Math.floor(v + map.half)));
+  for (const c of map.colliders) {
+    if (!c.min || c.max[0] - c.min[0] < 1.5 || c.max[2] - c.min[2] < 1.5) continue;
+    const y = map.heightAt((c.min[0] + c.max[0]) / 2, (c.min[2] + c.max[2]) / 2);
+    if (c.min[1] < y + 1.9 || c.min[1] > y + 9) continue;
+    for (let j = at(c.min[2]), J = at(c.max[2] - 0.01); j <= J; j++) bits.fill(1, j * n + at(c.min[0]), j * n + at(c.max[0] - 0.01) + 1);
+  }
+  return (x, z) => bits[at(z) * n + at(x)] === 1;
+}
+
 /** breathe = optional, returns a promise; awaited every few milliseconds, so that a big map does not block the page. */
 export async function buildProps(m, map, ctx, breathe = null) {
-  snowy = !!ctx.city;
+  snowy = !!ctx.city; ctx.posters = map.id !== 'jungle'; ctx.roofed = roofRaster(map);
   let since = performance.now();
   for (const p of map.props) {
     const f = builderOf(p.type);

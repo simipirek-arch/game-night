@@ -185,7 +185,8 @@ export function createGrass(map, material, layers, random) {
       if (!frustum.intersectsBox(box)) continue;
       const lod = d < NEAR ? 0 : 1, k = share * (d > reach * 0.72 ? 0.5 : 1);
       layers.forEach((l, q) => {
-        const mesh = l.meshes[Math.min(lod, l.meshes.length - 1)], s = p.sets[q], at = counts[q][lod], n = Math.min(Math.ceil(s.n * k), mesh.userData.most - at);
+        const mesh = l.meshes[lod], s = p.sets[q]; if (!mesh) return; // things with one mesh are too small to be seen from afar
+        const at = counts[q][lod], n = Math.min(Math.ceil(s.n * k), mesh.userData.most - at);
         if (n <= 0) return;
         mesh.instanceMatrix.array.set(s.m.subarray(0, n * 16), at * 16); mesh.instanceColor.array.set(s.c.subarray(0, n * 3), at * 3);
         counts[q][lod] = at + n;

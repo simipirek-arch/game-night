@@ -6,6 +6,7 @@ import { CELL, SNOWY, leafAtlas } from './textures.js';
 import { patchHeightFog } from './fog.js';
 import { lookOf } from './looks.js';
 import { rubble } from './rocks.js';
+import { groundCover } from './litter.js';
 import { createGrass, createInstances, plantLods } from './instances.js';
 
 const SOLID = [CELL.solid, CELL.solid, CELL.solid, CELL.solid];
@@ -162,6 +163,7 @@ fir(m, r) {
     for (let i = 0; i < 8; i++) card(m, [(r() - 0.5) * 1.1, 1.18 + r() * 0.12, (r() - 0.5) * 1.1], [0, -1, 0], 0.65, CELL.leaf, lin(WHITE), r);
   },
   clump(m, r) { cluster(m, r, [0, 0, 0], 0.4, 0.9, 13, 0.8, CELL.leaf, 0x4f6f36, 0x9dbb5c); },
+  ivy(m, r) { for (let i = 0; i < 11; i++) { const x = (r() - 0.5) * 0.75, y = (r() - 0.5) * 0.75, s = 0.24 + r() * 0.12, z = 0.03 + r() * 0.12, a = r() * 6.28, u = Math.cos(a) * s, v = Math.sin(a) * s, n = [(r() - 0.5) * 0.7, 0.35 + r() * 0.3, 0.85], L = CELL.leaf, c = mix(0x4c6c34, 0xa4c062, r()); m.poly('leaf', [[x - u + v, y - v - u, z], [x + u + v, y + v - u, z + 0.05], [x + u - v, y + v + u, z + 0.09], [x - u - v, y - v + u, z + 0.02]], [[L[0], L[1]], [L[2], L[1]], [L[2], L[3]], [L[0], L[3]]], c, [n, n, n, n]); } },
   fern(m, r) { for (let i = 0; i < 10; i++) frond(m, [0, 0.08, 0], i * 0.628 + r() * 0.28, 1.1 + r() * 0.48, 0.34, 1.08 + r() * 0.32, 0.92 + r() * 0.28, CELL.fern, 0x3b6e30, 0xb8da62, 3); },
   bigleaf(m, r) { for (let i = 0; i < 8; i++) { const a = i * 0.785 + r() * 0.4, k = i % 2 ? 0.78 : 1.12; tube(m, [0, 0, 0], [Math.cos(a) * 0.3 * k, 0.75 * k, Math.sin(a) * 0.3 * k], 0.03, 0.02, 3, 0x5c8038); frond(m, [Math.cos(a) * 0.3 * k, 0.75 * k, Math.sin(a) * 0.3 * k], a, 0.98, 0.29, 0.62, 0.85, CELL.solid, 0x377a3c, 0xa2cf58, 4); } },
   jungleBush(m, r) { for (const [x, y, z, s] of [[0, 0.72, 0, 0.84], [0.6, 0.5, 0.3, 0.58], [-0.45, 0.45, 0.45, 0.52]]) cluster(m, r, [x, y, z], s, 0.85, 16, 1.02, CELL.leaf, 0x346630, 0xb2d456); },
@@ -171,7 +173,7 @@ fir(m, r) {
   dryGrass(m, r) { blades(m, r, 11, 0.58, 0.024, 0.24, 0x8f7d58, 0xe0cea0); },
 };
 const GRASSY = new Set(['grass', 'tallGrass', 'reed', 'dryGrass']);
-const LOW = new Set(['grass', 'tallGrass', 'reed', 'dryGrass', 'bush', 'snowBush', 'hedge', 'fern', 'bigleaf', 'jungleBush', 'clump']);
+const LOW = new Set(['grass', 'tallGrass', 'reed', 'dryGrass', 'bush', 'snowBush', 'hedge', 'fern', 'bigleaf', 'jungleBush', 'clump', 'ivy']);
 const TALL = { fir: 9, bare: 8, kapok: 17, palm: 11 };
 
 // Craggy stepped rock geometry with semi-faceted normals and clean cylindrical UVs
@@ -260,6 +262,25 @@ function hedgeLeaves(map) {
   return out;
 }
 
+/** Ivy that climbs up the outer walls of houses, from a corner or from the middle. */
+function ivy(map) {
+  const out = [], r = rng(29), jungle = map.id === 'jungle';
+  for (const p of map.props) {
+    if (p.type !== 'box' || !p.trim || p.far || p.sy < 2.6 || p.y > map.heightAt(p.x, p.z) + 0.6) continue;
+    for (let side = 0; side < 4; side++) {
+      const x = side % 2 === 0, L = x ? p.sx : p.sz, d = (x ? p.sz : p.sx) / 2 + 0.06, f = side < 2 ? 1 : -1;
+      if (L < 3 || r() > (jungle ? 0.5 : 0.26)) continue;
+      const mid = (r() < 0.6 ? (r() < 0.5 ? -1 : 1) * (L / 2 - 0.6) : (r() - 0.5) * L * 0.6), wide = 0.9 + r() * 1.3, high = Math.min(p.sy - 0.2, 1.8 + r() * 4.5), n = Math.round(wide * high * 2.6), c = lin(jungle ? 0x4f8a36 : map.id === 'dogpark' ? 0xa8642c : 0x4f7a34);
+      for (let i = 0; i < n; i++) {
+        const v = r(), a = mid + (r() + r() - 1) * wide * (1 - v * 0.62), k = 0.8 + r() * 0.4;
+        if (Math.abs(a) > L / 2) continue;
+        out.push({ x: p.x + (x ? a : f * d), y: p.y + 0.15 + v * high, z: p.z + (x ? f * d : a), ry: x ? (f > 0 ? 0 : Math.PI) : f * Math.PI / 2, s: 0.75 + r() * 0.5, v: i % 2, tint: c.map((q) => q * 5.2 * k) });
+      }
+    }
+  }
+  return out;
+}
+
 export function createFoliage(map, fogUniforms = null, rockTextures = null) {
   const group = new THREE.Group(), disposables = [], wind = { value: 0 }, look = lookOf(map), bare = look.snow, jungle = map.id === 'jungle';
   const atlas = leafAtlas();
@@ -322,6 +343,7 @@ export function createFoliage(map, fogUniforms = null, rockTextures = null) {
   for (const p of map.props) if (p.type === 'tree' || p.type === 'bush') add(`${p.kind}:${p.v || 0}`, p); else if (p.type === 'rock') add(`rock:${p.v}`, p);
   for (const p of rubble(map)) add(`stone:${p.v}`, p);
   for (const p of hedgeLeaves(map)) add(`clump:${p.v}`, p);
+  if (!bare) for (const p of ivy(map)) add(`ivy:${p.v}`, p);
   const r = rng(11), around = map.half / 80;
 
   if (jungle) {
@@ -344,7 +366,7 @@ export function createFoliage(map, fogUniforms = null, rockTextures = null) {
     const [kind, v] = key.split(':'), stone = kind === 'stone', isRock = kind === 'rock' || stone, flat = GRASSY.has(kind), low = LOW.has(kind);
     const lods = isRock ? [rockGeometry(40 + +v, stone)] : plantLods(BUILD[kind], () => rng(100 + +v * 17 + kind.length));
     instances.add({
-      lods, material: isRock ? rock : leaf, shadow: !flat && kind !== 'clump', thin: flat || stone, height: stone ? 1 : isRock ? 5 : TALL[kind] ?? 2, far: low ? [24, 60] : [36, 100], reach: flat || stone ? 80 : low ? 170 : Infinity,
+      lods, material: isRock ? rock : leaf, shadow: !flat && kind !== 'clump' && kind !== 'ivy', thin: flat || stone, height: stone ? 1 : isRock ? 5 : TALL[kind] ?? 2, far: low ? [24, 60] : [36, 100], reach: flat || stone ? 80 : low ? 170 : Infinity,
       items: list.map((p) => {
         Qt.setFromAxisAngle(Y, p.ry); P.set(p.x, p.y, p.z); if (isRock) S.set(p.r, p.h, p.r); else S.setScalar(p.s);
         if (isRock) (Array.isArray(p.c) ? col.setRGB(...p.c).multiplyScalar(1.15) : col.set(p.c ?? (bare ? 0x9a9ca3 : 0x948e76))).multiplyScalar(0.88 + r() * 0.24);
@@ -360,13 +382,16 @@ export function createFoliage(map, fogUniforms = null, rockTextures = null) {
   const meadow = (x, z) => at(x, z) === 'grass' && map.heightAt(x, z) > dry, edge = (x, z) => { const t = at(x, z); return t === 'grass' ? map.heightAt(x, z) > dry : t === 'dirt' && [[0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]].some(([a, b]) => at(x + a, z + b) === 'grass'); };
   const drift = (x, z) => at(x, z) === 'snow' && Math.sin(x * 0.11 + Math.sin(z * 0.07) * 2) + Math.sin(z * 0.13 + x * 0.05) > 0.25;
   const grassLods = (kind, v = 0) => plantLods(BUILD[kind], () => rng(100 + v * 17 + kind.length), 2);
-  const grass = createGrass(map, leaf, bare
+  const things = groundCover(map, bare, (build, levels) => plantLods(build, () => rng(7), levels));
+  const wet = map.waterLevel ?? -99, reedy = (x, z) => { const y = map.heightAt(x, z) - wet; return y > -0.4 && y < 0.12 && Math.sin(x * 0.13 + Math.sin(z * 0.09) * 2) + Math.sin(z * 0.15) > 0.1; };
+  const grass = createGrass(map, leaf, [...things, ...(bare
     ? [{ lods: grassLods('dryGrass'), density: 0.34, grows: drift, scale: [0.4, 1.15], tint: [1.06, 1.04, 1.02] }]
     : [
       { lods: grassLods('grass'), density: 2.6, grows: meadow, scale: [0.55, 1.4], tint },
       { lods: grassLods('grass', 1), density: 1.1, grows: edge, scale: [0.5, 1.2], tint: tint.map((v) => v * 1.08) },
       { lods: grassLods('tallGrass'), density: 0.45, grows: edge, scale: [0.7, 1.4], tint },
-    ], rng);
+      ...(wet > -50 ? [{ lods: grassLods('reed'), density: 0.6, grows: reedy, scale: [0.6, 1.15], tint }] : []),
+    ])], rng);
   group.add(grass.group);
   return {
     group,
