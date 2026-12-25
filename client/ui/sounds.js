@@ -28,6 +28,12 @@ const SHOTS = {
   lmg: [1600, 0.05, 140, 48, 0.13, 850, 0.3, 0.8],
   ducknade: [700, 0.05, 300, 70, 0.2, 500, 0.3, 0.7, [
     { wave: 'saw', f: [620, 340], dur: 0.17, at: 0.05, bp: [1100, 2], gain: 0.7, decay: 0.2 }]],
+  lever: [2000, 0.07, 185, 42, 0.2, 950, 0.7, 0.85, [{ at: 0.24, bp: [1700, 4], dur: 0.06, gain: 0.25 }]],
+  tommy: [2300, 0.04, 195, 70, 0.08, 1200, 0.2, 0.6],
+  musket: [1000, 0.14, 120, 26, 0.38, 600, 1.2, 1.0],
+  flamer: [900, 0.05, 90, 60, 0.12, 700, 0.16, 0.35],
+  harpoon: [1200, 0.05, 240, 60, 0.18, 800, 0.3, 0.6],
+  netgun: [900, 0.06, 260, 80, 0.16, 700, 0.25, 0.55],
 };
 
 /** Weapons whose sound is not a gunshot: crossbow, energy gun and everything thrown by hand. */
@@ -47,7 +53,7 @@ const SPECIAL_SHOTS = {
 function shot(id, rate, seed) {
   const special = SPECIAL_SHOTS[id];
   if (special) return render(special.layers, rate, { peak: special.peak, seed });
-  const [crack, crackDur, from, to, bodyDur, tailHz, tailDur, loud, extra = []] = SHOTS[id];
+  const [crack, crackDur, from, to, bodyDur, tailHz, tailDur, loud, extra = []] = SHOTS[id] ?? SHOTS.pistol;
   const silent = WEAPONS[id].silent;
   return render([
     silent ? { bp: [crack, 1.2], dur: crackDur, gain: 0.7 } : { hp: crack * 0.6, lp: crack * 4, dur: crackDur, gain: 1, drive: 2.5, attack: 0.0005 },
