@@ -4,8 +4,9 @@ import * as THREE from 'three';
 
 
 /** Classes of size and how far they are drawn, in metres. */
-export const SMALL = 0, MEDIUM = 1, BIG = 2;
-const REACH = [70, 150, Infinity], SHADOW_REACH = [26, 60, 90];
+/** FAR: stands in for medium things of the same tile where these are no longer drawn. */
+export const SMALL = 0, MEDIUM = 1, BIG = 2, FAR = 3;
+const REACH = [70, 150, Infinity, Infinity], SHADOW_REACH = [26, 60, 90, 0];
 const FINE = 32, COARSE = 64; // tiles of small and medium things, of big ones
 const BASE_FOV = Math.tan((60 * Math.PI) / 360);
 /** How much nearer things look through a scope. */
@@ -29,9 +30,10 @@ export class ChunkSet {
     v.frustum.setFromProjectionMatrix(v.m, cam.coordinateSystem ?? THREE.WebGLCoordinateSystem, cam.reversedDepth);
     const reach = shadow ? SHADOW_REACH : REACH, k = this.scale * (shadow ? 1 : zoomOf(eye)), x = w[12], y = w[13], z = w[14];
     for (let i = 0; i < this.boxes.length; i++) {
-      const b = this.boxes[i], r = reach[this.classes[i]] * k;
+      const b = this.boxes[i], far = this.classes[i] === FAR, r = reach[this.classes[i]] * k;
       const dx = Math.max(b[0] - x, 0, x - b[3]), dy = Math.max(b[1] - y, 0, y - b[4]), dz = Math.max(b[2] - z, 0, z - b[5]);
-      if (dx * dx + dy * dy + dz * dz > r * r) { v.on[i] = 0; continue; }
+      const d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 > r * r || far && (shadow || d2 <= (REACH[MEDIUM] * k) ** 2)) { v.on[i] = 0; continue; }
       v.box.min.set(b[0], b[1], b[2]); v.box.max.set(b[3], b[4], b[5]);
       v.on[i] = v.frustum.intersectsBox(v.box) ? 1 : 0;
     }
@@ -88,13 +90,14 @@ export function tileMesher(Mesher, half) {
   const fine = Math.ceil((half * 2) / FINE) + 2, coarse = Math.ceil((half * 2) / COARSE) + 2, set = new ChunkSet(), chunks = new Map(), stores = new Map();
   const cell = (v, size, n) => Math.min(n - 1, Math.max(0, Math.floor((v + half) / size) + 1));
   function chunkOf(x, z, cls) {
-    const big = cls === BIG, size = big ? COARSE : FINE, n = big ? coarse : fine, key = (cell(z, size, n) * n + cell(x, size, n)) * 3 + cls;
+    const big = cls === BIG, size = big ? COARSE : FINE, n = big ? coarse : fine, key = (cell(z, size, n) * n + cell(x, size, n)) * 4 + cls;
     let i = chunks.get(key);
     if (i === undefined) chunks.set(key, i = set.add([Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity], cls));
     return i;
   }
   class Tiled extends Mesher {
     set = set;
+    cls = null; anchor = null; // set by a builder: the class of all it draws, and the point whose tile gets all of it
     get names() { return [...stores.keys()]; }
     poly(mat, pts, uvs, cols, normals) {
       let s = stores.get(mat);
@@ -124,7 +127,8 @@ export function tileMesher(Mesher, half) {
       const area = n === 3 ? l / 2 : l; // near enough
       let cls = area > 2.4 || longest > 90 ? BIG : area > 0.32 || longest > 2.2 ? MEDIUM : SMALL;
       if (cls < BIG && LEAST[mat] !== undefined) cls = mat === 'ice' ? SMALL : Math.max(cls, LEAST[mat]);
-      s.info[s.polys * 2] = chunkOf(sx / n, sz / n, cls); s.info[s.polys * 2 + 1] = n;
+      if (this.cls !== null) cls = this.cls;
+      s.info[s.polys * 2] = this.anchor ? chunkOf(this.anchor[0], this.anchor[1], cls) : chunkOf(sx / n, sz / n, cls); s.info[s.polys * 2 + 1] = n;
       s.polys++; s.n += n;
     }
     /** The mesh of a material, or null. Frees what was collected for it. */

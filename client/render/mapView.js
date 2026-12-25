@@ -101,7 +101,7 @@ export async function createMapView(map, scene, { quality = 'high', renderer = n
   const signs = signProps.length ? signAtlas(signProps) : null;
   await breathe();
   const mesher = tileMesher(Mesher, map.half);
-  await buildProps(mesher, map, { city: look.snow, signs: signs ? signs.rects : [] }, breathe);
+  await buildProps(mesher, map, { city: look.snow, heightAt: map.heightAt, signs: signs ? signs.rects : [] }, breathe);
   await breathe();
 
   const used = new Set(mesher.names);

@@ -5,6 +5,7 @@ import { lin, mix, shade } from './mesh.js';
 import { CELL, SNOWY, leafAtlas } from './textures.js';
 import { patchHeightFog } from './fog.js';
 import { lookOf } from './looks.js';
+import { rubble } from './rocks.js';
 import { createGrass, createInstances, plantLods } from './instances.js';
 
 const SOLID = [CELL.solid, CELL.solid, CELL.solid, CELL.solid];
@@ -179,8 +180,8 @@ const TALL = { fir: 9, bare: 8, kapok: 17, palm: 11 };
  * Boulder of radius and height 1 that widens under the ground and closes in a rounded, uneven cap.
  * The vertices are shared, so it is shaded smoothly; the texture brings the edges. Colour = darkening at the foot.
  */
-function rockGeometry(seed) {
-  const r = rng(seed), seg = 14, rings = [[0, 1.08], [0.2, 1.04], [0.4, 1.02], [0.58, 0.95], [0.73, 0.84], [0.85, 0.66], [0.94, 0.42]];
+function rockGeometry(seed, coarse = false) {
+  const r = rng(seed), seg = coarse ? 7 : 14, rings = coarse ? [[0, 1.08], [0.45, 1], [0.85, 0.66]] : [[0, 1.08], [0.2, 1.04], [0.4, 1.02], [0.58, 0.95], [0.73, 0.84], [0.85, 0.66], [0.94, 0.42]];
   const pos = [], col = [], idx = [], lump = Array.from({ length: 5 }, (_, i) => [2 + i, r() * 6.283, 0.09 / (1 + i * 0.35)]);
   const cuts = Array.from({ length: 5 }, () => { const a = r() * 6.283; return [Math.cos(a), Math.sin(a), 0.78 + r() * 0.16]; }); // flat faces
   for (const [y, rad] of rings) for (let j = 0; j < seg; j++) {
@@ -304,6 +305,7 @@ export function createFoliage(map, fogUniforms = null, rockTextures = null) {
 
   const groups = new Map(), add = (key, item) => { if (!groups.has(key)) groups.set(key, []); groups.get(key).push(item); };
   for (const p of map.props) if (p.type === 'tree' || p.type === 'bush') add(`${p.kind}:${p.v || 0}`, p); else if (p.type === 'rock') add(`rock:${p.v}`, p);
+  for (const p of rubble(map)) add(`stone:${p.v}`, p);
   const r = rng(11), around = map.half / 80;
 
   if (jungle) {
@@ -323,13 +325,13 @@ export function createFoliage(map, fogUniforms = null, rockTextures = null) {
   const M = new THREE.Matrix4(), Qt = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), col = new THREE.Color();
   const instances = createInstances(map.half);
   for (const [key, list] of groups) {
-    const [kind, v] = key.split(':'), isRock = kind === 'rock', flat = GRASSY.has(kind), low = LOW.has(kind);
-    const lods = isRock ? [rockGeometry(40 + +v)] : plantLods(BUILD[kind], () => rng(100 + +v * 17 + kind.length));
+    const [kind, v] = key.split(':'), stone = kind === 'stone', isRock = kind === 'rock' || stone, flat = GRASSY.has(kind), low = LOW.has(kind);
+    const lods = isRock ? [rockGeometry(40 + +v, stone)] : plantLods(BUILD[kind], () => rng(100 + +v * 17 + kind.length));
     instances.add({
-      lods, material: isRock ? rock : leaf, shadow: !flat, thin: flat, height: isRock ? 5 : TALL[kind] ?? 2, far: low ? [24, 60] : [36, 100], reach: flat ? 80 : low ? 170 : Infinity,
+      lods, material: isRock ? rock : leaf, shadow: !flat, thin: flat || stone, height: stone ? 1 : isRock ? 5 : TALL[kind] ?? 2, far: low ? [24, 60] : [36, 100], reach: flat || stone ? 80 : low ? 170 : Infinity,
       items: list.map((p) => {
         Qt.setFromAxisAngle(Y, p.ry); P.set(p.x, p.y, p.z); if (isRock) S.set(p.r, p.h, p.r); else S.setScalar(p.s);
-        if (isRock) col.set(p.c ?? (bare ? 0x9a9ca3 : 0x948e76)).multiplyScalar(0.88 + r() * 0.24);
+        if (isRock) (Array.isArray(p.c) ? col.setRGB(...p.c).multiplyScalar(1.15) : col.set(p.c ?? (bare ? 0x9a9ca3 : 0x948e76))).multiplyScalar(0.88 + r() * 0.24);
         else { const b = 0.88 + r() * 0.24, t = flat && look.grass || [1, 1, 1]; col.setRGB(b * (0.94 + r() * 0.14) * t[0], b * t[1], b * (0.91 + r() * 0.12) * t[2]); }
         return { matrix: M.compose(P, Qt, S).toArray(), color: [col.r, col.g, col.b], x: p.x, z: p.z };
       }),

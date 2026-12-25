@@ -2,6 +2,7 @@
 // Every builder works in the local frame of its prop: front at -Z, origin on the ground. ctx.city = snow lies on everything.
 import { rng } from '../../../shared/rng.js';
 import { lin, mix, shade } from './mesh.js';
+import { crag as rock } from './rocks.js';
 
 /** Colours of the ground types per map, merged into COLORS of ground.js. */
 export const PALETTES = {
@@ -33,6 +34,7 @@ const legs = (m, x, z, h, t, c) => { for (const a of [-x, x]) for (const b of [-
 
 export const MAP_PROPS = {
   crag(m, p, ctx) {
+    if (!p.soft) { rock(m, p, ctx); return; }
     // Box with a cracked face: the corners stay on the collider, the rest moves by up to 0.2 m
     const r = rng(p.seed + 1), base = p.c ?? 0x858993, soft = p.soft, cell = soft ? 1.5 : 2.3, amp = soft ? 0.1 : 0.2, X = p.sx / 2, Z = p.sz / 2, H = p.sy;
     const nx = Math.max(1, Math.round(p.sx / cell)), nz = Math.max(1, Math.round(p.sz / cell)), ny = Math.max(1, Math.round(H / cell)), top = p.top ?? (ctx.city ? SNOW : 0x9aa35c);
