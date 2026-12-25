@@ -4,6 +4,7 @@ import { rv } from './protocol.js';
 import { isAlive, isBurrowed, isHunter } from './actors.js';
 import { damage, push } from './combat.js';
 import { kickCarcass } from './carcasses.js';
+import { rally } from './ai.js';
 import { closestOnTruck, damageTruck } from './truck.js';
 
 const EARLY = 400;      // ms a use may come before the cooldown is over: packets travel unevenly
@@ -48,6 +49,7 @@ export function stepSpecials(g) {
 function howl(g, p, sp) {
   const near = [...g.players.values()].filter((a) => !isHunter(a) && isAlive(a) && Math.hypot(a.pos[0] - p.pos[0], a.pos[2] - p.pos[2]) <= sp.radius);
   g.emit({ t: 'howl', id: p.id, fast: near.map((a) => a.id), time: sp.time });
+  rally(g, p);
 }
 
 function quake(g, p, sp) {

@@ -1,4 +1,5 @@
-// Shared materials. Every model uses vertex colours, so a few materials cover the whole game.
+// Shared materials. Every model uses vertex colours plus a `surf` attribute (what the surface is made of), so a few
+// materials cover the whole game. Wood grain, brushed metal, cloth, fur and rust are drawn by the shader from noise.
 import * as THREE from 'three';
 
 /** Colour components above this value mark a glowing (unlit) face, see `glow()` in rig.js. */
@@ -8,12 +9,131 @@ export const GLOW_OFFSET = 2;
 export const VIEW_FOV = 50;
 export const VIEW_F = 1 / Math.tan(THREE.MathUtils.degToRad(VIEW_FOV / 2));
 
-const GLOW_FRAGMENT = `
+/** Surfaces: [kind, roughness, metalness]. The kind selects the pattern in the shader below. */
+export const M = {
+  plastic: [0, 0.5, 0], polymer: [5, 0.55, 0.05], glossy: [0, 0.22, 0], wet: [0, 0.07, 0], ivory: [0, 0.3, 0],
+  metal: [1, 0.4, 0.85], dark: [1, 0.48, 0.75], chrome: [1, 0.16, 1], gold: [1, 0.2, 1], blade: [1, 0.24, 0.95],
+  wood: [2, 0.5, 0], fur: [3, 0.92, 0], cloth: [4, 0.95, 0], leather: [5, 0.58, 0], paint: [6, 0.3, 0.15], rubber: [7, 0.9, 0], skin: [8, 0.55, 0], feather: [9, 0.72, 0],
+};
+
+const VERTEX_HEAD = `
+attribute vec4 surf;
+varying vec4 vSurf;
+varying vec3 vBind;
+#ifdef FUR_SHELL
+attribute vec2 shell;
+varying vec2 vShell;
+#endif
+void main() {
+  vSurf = vec4(surf.x, surf.yzw / 255.0);
+  vBind = position;
+`;
+
+const FRAGMENT_HEAD = `
+varying vec4 vSurf;
+varying vec3 vBind;
+#ifdef FUR_SHELL
+varying vec2 vShell;
+#endif
+float hash31(vec3 p) { p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
+float vnoise(vec3 p) {
+  vec3 i = floor(p), f = p - i; f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(hash31(i), hash31(i + vec3(1, 0, 0)), f.x), mix(hash31(i + vec3(0, 1, 0)), hash31(i + vec3(1, 1, 0)), f.x), f.y),
+    mix(mix(hash31(i + vec3(0, 0, 1)), hash31(i + vec3(1, 0, 1)), f.x), mix(hash31(i + vec3(0, 1, 1)), hash31(i + vec3(1, 1, 1)), f.x), f.y), f.z);
+}
+void main() {
+`;
+
+// Works out colour, roughness, metalness and a height for the bump, all fading out before they start to flicker.
+const SURFACE = `
 #ifdef USE_COLOR
   float glowing = step(${(GLOW_OFFSET - 0.1).toFixed(2)}, vColor.r);
   vec3 tint = vColor.rgb - ${GLOW_OFFSET.toFixed(1)} * glowing;
   diffuseColor.rgb *= tint * (1.0 - glowing);
-  totalEmissiveRadiance += tint * glowing * 1.15;
+  totalEmissiveRadiance += tint * glowing * 1.3;
+#endif
+  float sKind = floor(vSurf.x + 0.5), sRough = vSurf.y < 0.004 ? 0.75 : vSurf.y, sMetal = vSurf.z, sHeight = 0.0, sFuzz = 0.0;
+  vec3 sp = vBind;
+  float px = max(length(dFdx(sp)), length(dFdy(sp)));
+#define FADE(freq) (1.0 - smoothstep(0.22, 0.75, px * (freq)))
+  float broad = vnoise(sp * 9.0);
+  if (sKind == 1.0) { // brushed metal: streaks along the barrel, dull spots, bright worn edges
+    float f = FADE(500.0), streak = vnoise(vec3(sp.x * 700.0, sp.y * 700.0, sp.z * 26.0)) - 0.5, spot = vnoise(sp * 48.0);
+    sRough += (streak * 0.22 * f + (spot - 0.5) * 0.24 + (broad - 0.5) * 0.12);
+    diffuseColor.rgb *= 0.9 + streak * 0.2 * f + (spot - 0.4) * 0.22;
+    float wear = vSurf.w * smoothstep(0.32, 0.62, vnoise(sp * 85.0) * 0.6 + broad * 0.45);
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.5 + 0.11, wear * 0.75);
+    sHeight = streak * 0.00004 * f;
+  } else if (sKind == 2.0) { // wood
+    float f = FADE(330.0), warp = vnoise(sp * vec3(34.0, 34.0, 7.0)) * 3.2 + broad * 2.0;
+    float ring = sin((sp.y * 1.3 + sp.x) * 300.0 + warp * 4.5), pore = vnoise(vec3(sp.xy * 620.0, sp.z * 34.0));
+    diffuseColor.rgb *= 0.86 + ring * 0.14 * FADE(110.0) + (pore - 0.5) * 0.36 * f + (broad - 0.5) * 0.3;
+    sRough += (pore - 0.5) * 0.24 * f; sHeight = (ring * 0.00009 + pore * 0.0001) * f;
+    diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.45 + 0.03, vSurf.w * smoothstep(0.42, 0.7, vnoise(sp * 60.0)) * 0.6);
+  } else if (sKind == 3.0) { // fur
+    float f = FADE(230.0), lock_ = vnoise(vec3(sp.x * 62.0, sp.y * 40.0, sp.z * 24.0)), hair = vnoise(vec3(sp.x * 330.0, sp.y * 210.0, sp.z * 85.0));
+    diffuseColor.rgb *= 0.74 + lock_ * 0.4 + (hair - 0.5) * 0.42 * f + (broad - 0.5) * 0.18;
+    sHeight = (lock_ * 0.005 * FADE(60.0) + hair * 0.0011 * f); sFuzz = 1.0;
+  } else if (sKind == 4.0) { // cloth: weave and creases
+    float f = FADE(330.0), weave = sin(sp.x * 1500.0 + sp.z * 1500.0) * sin(sp.y * 1500.0), crease = vnoise(sp * vec3(21.0, 13.0, 21.0));
+    diffuseColor.rgb *= 0.86 + (crease - 0.5) * 0.4 + weave * 0.09 * f + (broad - 0.5) * 0.16;
+    sHeight = crease * 0.007 * FADE(20.0) + weave * 0.00007 * f; sFuzz = 0.45;
+  } else if (sKind == 5.0) { // leather, polymer
+    float f = FADE(400.0), grain = vnoise(sp * 420.0), blot = vnoise(sp * 32.0);
+    diffuseColor.rgb *= 0.9 + (blot - 0.5) * 0.24 + (grain - 0.5) * 0.1 * f + vSurf.w * 0.35 * blot;
+    sRough += (blot - 0.5) * 0.22; sHeight = grain * 0.00011 * f;
+  } else if (sKind == 6.0) { // car paint with rust, chips and dust
+    float big = vnoise(sp * vec3(2.3, 3.4, 2.3) + 7.0) * 0.62 + vnoise(sp * 11.0) * 0.27 + vnoise(sp * 47.0) * 0.14;
+    float low = 1.0 - smoothstep(0.42, 1.0, sp.y), rust = smoothstep(0.66, 0.70, big + low * 0.13 + vSurf.w * 0.11);
+    float dust = clamp(low * 0.55 + (vnoise(sp * 6.0) - 0.45) * 0.5, 0.0, 0.6);
+    vec3 rusty = mix(vec3(0.20, 0.065, 0.022), vec3(0.42, 0.16, 0.045), vnoise(sp * 70.0));
+    diffuseColor.rgb = mix(mix(diffuseColor.rgb, vec3(0.24, 0.19, 0.13), dust), rusty, rust);
+    sRough = mix(sRough + dust * 0.6, 0.92, rust); sMetal *= 1.0 - rust;
+    sHeight = rust * 0.002 + vnoise(sp * 150.0) * rust * 0.001;
+  } else if (sKind == 7.0) { diffuseColor.rgb *= 0.8 + vnoise(sp * 40.0) * 0.4; }
+  else if (sKind == 8.0) { diffuseColor.rgb *= 0.92 + (vnoise(sp * 45.0) - 0.5) * 0.18; sHeight = vnoise(sp * 330.0) * 0.00012 * FADE(330.0); sFuzz = 0.3; }
+  else if (sKind == 9.0) { // overlapping feathers
+    vec2 q = vec2(abs(sp.x) + sp.y, sp.z - abs(sp.x) * 0.3) * vec2(30.0, 21.0); q.x += floor(q.y) * 0.5;
+    vec2 c = fract(q) - vec2(0.5, 0.0); float r = length(c * vec2(1.25, 1.0)), f = FADE(60.0), barb = vnoise(vec3(sp.x * 420.0, sp.y * 420.0, sp.z * 80.0));
+    float edge = smoothstep(0.62, 0.98, r) ;
+    diffuseColor.rgb *= 0.95 - edge * 0.24 * f + (hash31(vec3(floor(q), 1.0)) - 0.5) * 0.08 * f + (barb - 0.5) * 0.22 * FADE(260.0) + (broad - 0.5) * 0.1;
+    sHeight = (1.0 - smoothstep(0.1, 0.5, abs(c.x))) * c.y * (1.0 - c.y) * 0.011 * f + barb * 0.0005 * FADE(260.0); sFuzz = 0.7;
+  }
+#ifdef FUR_SHELL
+  float strand = smoothstep(0.12, 0.88, vnoise(sp * 215.0) * 0.72 + vnoise(sp * 71.0) * 0.28);
+  if (vShell.y < 0.002 || strand < vShell.x * 0.92 + 0.12) discard;
+  diffuseColor.rgb *= 0.72 + vShell.x * 0.5; sHeight = 0.0;
+#endif
+  sRough = clamp(sRough, 0.05, 1.0);
+#ifndef USE_ENVMAP
+  sMetal *= 0.75;
+#endif
+`;
+
+const BUMP = `
+if (sHeight != 0.0) {
+  vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), r1 = cross(sy, normal), r2 = cross(normal, sx);
+  float det = dot(sx, r1);
+  normal = normalize(abs(det) * normal - sign(det) * (dFdx(sHeight) * r1 + dFdy(sHeight) * r2));
+}
+`;
+
+// Without an environment map there is nothing to mirror, so metal would be black: a simple sky, horizon and ground instead.
+const REFLECTION = `
+#if !defined(USE_ENVMAP) && defined(RE_IndirectSpecular)
+{
+  vec3 mirrored = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix);
+  float up = mirrored.y, blur = 0.08 + material.roughness * 0.9;
+  vec3 sky = mix(vec3(1.0, 0.97, 0.92), vec3(0.62, 0.8, 1.05), smoothstep(0.0, 0.8, up));
+  float shine = mix(0.28, 1.35, smoothstep(-blur, blur, up)) + (1.0 - material.roughness) * 1.2 * smoothstep(0.55, 0.9, up) * smoothstep(0.1, 0.5, mirrored.x + 0.3);
+  radiance += sky * shine * irradiance * RECIPROCAL_PI;
+}
+#endif
+#if defined(RE_IndirectDiffuse)
+{ // light caught in fur and cloth at grazing angles
+  float rim = pow(1.0 - clamp(dot(geometryViewDir, geometryNormal), 0.0, 1.0), 3.0);
+  reflectedLight.indirectDiffuse += sFuzz * rim * material.diffuseColor * (irradiance * RECIPROCAL_PI + 0.12) * 1.1;
+}
 #endif
 `;
 
@@ -27,26 +147,82 @@ gl_Position = vec4(mvPosition.x * ${VIEW_F.toFixed(5)} / viewAspect, mvPosition.
   viewZ * 0.05 + mvPosition.z * 0.95, -mvPosition.z);
 `;
 
-function patch(material, { view = false } = {}) {
+const SHELL_VERTEX = `
+#include <begin_vertex>
+vShell = shell;
+transformed += normalize(normal + vec3(0.0, -0.35, 0.75) * shell.x * shell.x) * shell.x * shell.y;
+`;
+
+function patch(material, { view = false, shell = false } = {}) {
+  if (shell) material.defines = { ...material.defines, FUR_SHELL: '' };
   material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', GLOW_FRAGMENT);
+    shader.vertexShader = shader.vertexShader.replace('void main() {', VERTEX_HEAD);
+    if (shell) shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', SHELL_VERTEX);
     if (view) shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', VIEW_PROJECT);
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', FRAGMENT_HEAD)
+      .replace('#include <color_fragment>', SURFACE)
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = sRough;')
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = sMetal;')
+      .replace('#include <normal_fragment_maps>', BUMP)
+      .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>${REFLECTION}`);
   };
-  material.customProgramCacheKey = () => (view ? 'models-view' : 'models');
+  material.customProgramCacheKey = () => `models${view ? '-view' : ''}${shell ? '-shell' : ''}`;
   return material;
 }
 
-export const bodyMaterial = patch(new THREE.MeshLambertMaterial({ vertexColors: true }));
+const standard = (params, options) => patch(new THREE.MeshStandardMaterial({ vertexColors: true, ...params }), options);
+
+export const bodyMaterial = standard();
+export const furMaterial = standard({}, { shell: true });
 /** Swapped in for a few frames after a hit; same program as bodyMaterial. */
-export const flashMaterial = patch(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xff5a4a, emissiveIntensity: 0.9 }));
+const FLASH = { emissive: 0xff5a4a, emissiveIntensity: 0.9 };
+export const flashMaterial = standard(FLASH);
+export const furFlashMaterial = standard(FLASH, { shell: true });
 /** Boar with a thick skin: glowing bronze, seen from afar. The view version is for the boar itself. */
-const TOUGH = { emissive: 0xff9a1a, emissiveIntensity: 0.75 };
-export const toughMaterial = patch(new THREE.MeshLambertMaterial({ vertexColors: true, ...TOUGH }));
-export const toughViewMaterial = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.3, fog: false, ...TOUGH, emissiveIntensity: 0.45 }), { view: true });
+const TOUGH = { emissive: 0xff9a1a, emissiveIntensity: 0.55 };
+export const toughMaterial = standard(TOUGH);
+export const furToughMaterial = standard(TOUGH, { shell: true });
+export const viewMaterial = standard({ fog: false }, { view: true });
+export const viewFurMaterial = standard({ fog: false }, { view: true, shell: true });
+export const toughViewMaterial = standard({ fog: false, ...TOUGH, emissiveIntensity: 0.4 }, { view: true });
+export const toughViewFurMaterial = standard({ fog: false, ...TOUGH, emissiveIntensity: 0.4 }, { view: true, shell: true });
 /** Silhouette of a hunter behind walls, seen by the animals after a howl. */
 export const revealMaterial = new THREE.MeshBasicMaterial({ color: 0xff3b2f, transparent: true, opacity: 0.6, depthFunc: THREE.GreaterDepth, depthWrite: false, fog: false });
-export const viewMaterial = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.12, fog: false }), { view: true });
 /** The truck tints itself by damage, so it needs its own instance (still the same program). */
-export const createTintMaterial = () => patch(new THREE.MeshLambertMaterial({ vertexColors: true }));
+export const createTintMaterial = () => standard();
+
+const GLOW_FRAGMENT = `
+#ifdef USE_COLOR
+  float glowing = step(${(GLOW_OFFSET - 0.1).toFixed(2)}, vColor.r);
+  vec3 tint = vColor.rgb - ${GLOW_OFFSET.toFixed(1)} * glowing;
+  diffuseColor.rgb *= tint * (1.0 - glowing);
+  totalEmissiveRadiance += tint * glowing * 1.15;
+#endif
+`;
 /** For instanced effects: the instance colour replaces the vertex colour. */
-export const createInstanceMaterial = (params) => patch(new THREE.MeshLambertMaterial(params));
+export function createInstanceMaterial(params) {
+  const material = new THREE.MeshLambertMaterial(params);
+  material.onBeforeCompile = (shader) => { shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', GLOW_FRAGMENT); };
+  material.customProgramCacheKey = () => 'models-instance';
+  return material;
+}
+
+/** Ribbon behind a swung weapon; its vertex colours carry the brightness. */
+const trail = (view) => {
+  const material = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false });
+  if (view) {
+    material.onBeforeCompile = (shader) => { shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', VIEW_PROJECT); };
+    material.customProgramCacheKey = () => 'models-trail-view';
+  }
+  return material;
+};
+export const trailMaterial = trail(false);
+export const trailViewMaterial = trail(true);
+/** The generated materials patched the same way for downloaded models with a texture. */
+export function toViewMaterial(source) {
+  const material = source.clone();
+  material.fog = false;
+  material.onBeforeCompile = (shader) => { shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', VIEW_PROJECT); };
+  material.customProgramCacheKey = () => 'models-glb-view';
+  return material;
+}

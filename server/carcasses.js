@@ -19,7 +19,7 @@ export function spawnCarcass(g, actor) {
     id: g.nextCarcass++, s: actor.species, where: 'ground', slot: null, by: null,
     pos: [actor.pos[0], actor.pos[1] + 0.3, actor.pos[2]],
     vel: [actor.vel[0] * 0.4, 3, actor.vel[2] * 0.4], ry: actor.yaw,
-    wild: actor.wild === true, gold: actor.gold === true, name: actor.name, asleep: false, moved: true, noCatchUntil: 0, touchedBy: null,
+    wild: actor.wild === true, gold: actor.gold === true, boss: actor.boss === true, name: actor.name, asleep: false, moved: true, noCatchUntil: 0, touchedBy: null,
   };
   g.carcasses.set(c.id, c);
   g.dirtyC = true;
@@ -133,10 +133,11 @@ export function stepCarcasses(g) {
       zone = c.where === 'ground' && dist2d(c.pos, shopPos) <= shop.r;
       by = c.touchedBy;
     } else if (c.where === 'carried') {
-      const p = g.players.get(c.by);
+      const p = g.actor(c.by);
       c.pos = [p.pos[0], p.pos[1] + 1, p.pos[2]];
       zone = isHunter(p) && dist2d(c.pos, shopPos) <= shop.r;
       by = p.id;
+      if (p.wild) continue; // wolves eat by their own clock
       if (live && !isHunter(p)) { eat(g, p, c); continue; }
     } else {
       c.pos = toWorld(g.truck, [0, 1, 1.4]);
@@ -197,5 +198,15 @@ export const carcassList = (g) => [...g.carcasses.values()].map((c) => {
   if (c.where === 'carried') o.by = c.by;
   if (!c.wild) o.name = c.name;
   if (c.gold) o.gold = true;
+  if (c.boss) o.boss = true;
   return o;
 });
+
+/** A wild animal finishes what it carries. */
+export function devour(g, w) {
+  const c = release(g, w);
+  if (!c) return;
+  g.carcasses.delete(c.id);
+  g.dirtyC = true;
+  g.emit({ t: 'eaten', by: w.id });
+}

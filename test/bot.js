@@ -73,7 +73,8 @@ export class Bot {
     } else if (this.me.role === 'hunter') {
       const affordable = WEAPON_IDS.filter((id) => WEAPONS[id].price <= this.me.money && !this.me.guns.includes(id));
       if (affordable.length) this.send({ t: 'buy', kind: 'weapon', id: pick(affordable) }); // full slots: the server replaces one
-      if (Math.random() < 0.15) this.send({ t: 'sell', slot: Math.floor(Math.random() * 6) });
+      const full = this.me.slots.flatMap((id, i) => (id ? [i] : []));
+      if (Math.random() < 0.15 && full.length > 1) this.send({ t: 'sell', slot: pick(full) }); // never an empty slot: errors fail the test
     }
   }
 

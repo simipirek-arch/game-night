@@ -24,7 +24,25 @@ Speciální schopnosti na klávese **E**:
 - **Tlustá kůže** (divočák, 12 s): 4 sekundy o 60 % menší poškození. Divočák se nafoukne a svítí, šetři náboje.
 - **Zemětřas** (medvěd, 11 s): úder do země v okruhu 7 m vyhodí lovce do vzduchu (35 poškození) a nadhodí auto (120).
 
-Po mapě běhá i divoká zvěř řízená počítačem: kachny a králíci utíkají, vlci, divočáci a medvědi se brání.
+## Divoká zvěř
+
+Po mapě běhá i zvěř řízená počítačem a každý druh má svou povahu. Co má v plánu, ukáže značka nad hlavou a zvuk. Slyší střelbu, takže tiché zbraně mají smysl. Zvířatům hráčů neubližuje.
+
+- **Králíci** kličkují, dupnutím varují ostatní a mizí v noře. Občas se ti jeden přikrade za záda a ukradne náboje. Kdo ho uloví, dostane je zpátky.
+- **Kachny** létají v hejnu do V a sedají na vodu a střechy. Po výstřelu vzlétnou všechny. Když jednu zraníš, začnou tě bombardovat.
+- **Vlci** loví ve smečce: krouží z dohledu, zavyjí, jeden odvádí pozornost a druhý jde zezadu. Zraněný uteče a svolá ostatní. Z nehlídané korby kradou úlovky.
+- **Divočák** si hlídá místo. Nejdřív zafuní a zahrabe, pak se rozběhne rovně, takže stačí uhnout. O zeď se omráčí. Umí nabourat i auto.
+- **Brumla, král lesa** je obří medvěd (900 HP), který se probudí asi ve dvou kolech z pěti a hra to ohlásí. Jde po hluku a krvi a trhá úlovky z korby. Za jeho skolení si lovci rozdělí 600 $ a tým má 4 body, jeho úlovek má dvojnásobnou cenu.
+
+Když **zavyje vlk za hráče**, vlci, divočáci a medvěd do 45 m se vrhnou na nejbližšího lovce a kachny ho bombardují.
+
+## Boti
+
+Hostitel může v lobby přidat do každého týmu hráče řízené počítačem (řádek **Boti**, tlačítka + a −), dohromady s lidmi nejvýš 8. Obtížnost je Lehcí, Normální nebo Těžcí. Takže stačí i jeden člověk na celý zápas.
+
+- Boti lovci nakupují, drží se u lidí, oživují, sbírají úlovky a nosí je k obchodu. Sednou si k tobě do auta, když u nich zastavíš, ale sami neřídí.
+- Boti zvěř si vybírají druh a zbraně, číhají, útočí společně, používají schopnosti, kradou z korby a slabí utíkají.
+- Když je místnost plná a připojí se kámoš, převezme místo jednoho bota i s jeho výbavou, i uprostřed zápasu.
 
 ## Výzbroj zvěře
 
@@ -50,13 +68,15 @@ Zvěř začíná poločas s 300 $ a za každé další kolo dostane 300. Dál vy
 | Kategorie | Zbraně (cena v obchodě) |
 |---|---|
 | Pistole | Kačenka 9 (zdarma, máš ji od začátku), Pouštní kvákal (350), Šerifův bubínek (450), Klovák auto (400) |
-| Samopaly | Hadice 90 (600), Mlátička 10 (500) |
+| Samopaly | Hadice 90 (600), Mlátička 10 (500), Mafián 1928 (850) |
 | Brokovnice | Dědova dvojka (450), Pumpička 8 (700), Sekáček na zelí (1400) |
-| Pušky | Vodka 47 (1100), Tichošlápek (1100), Trojkvák (900) |
+| Pušky | Vodka 47 (1100), Tichošlápek (1100), Trojkvák (900), Kovbojka (750) |
 | Odstřelovačky | Myslivecká kulovnice (800), Slonobijka (2000), Krátkozraký ostrostřelec (1300) |
-| Těžké | Rotačák (2600), Kachnomet (1500), Pan Kulomet (1800) |
-| Speciální | Tichá kuše (650), Bleskovod (2300) |
+| Těžké | Rotačák (2600), Kachnomet (1500), Pan Kulomet (1800), Rožnič (1700) |
+| Speciální | Tichá kuše (650), Bleskovod (2300), Mušketa po prapradědovi (550), Harpuna na velryby (900), Síťomet (700) |
 | Výbušniny | Dynamit (250), Výbušné vejce (200), Kravinec s překvapením (300), Dort na dálku (400) |
+
+Tři z nich dělají něco navíc: **Rožnič** je plamenomet s dosahem 13 m a zvíře po něm 3 sekundy hoří (voda oheň uhasí), **Harpuna** přitáhne zvíře k tobě a **Síťomet** ho na 2 sekundy přišpendlí k zemi, kachna ze vzduchu spadne.
 
 Lovec unese **4 zbraně a 2 druhy výbušnin**, startovní pistole zabírá jeden slot. Když máš plno, nový nákup nahradí slot, který si v obchodě vybereš, a vrátí se ti polovina ceny staré zbraně. Obchod předem ukáže, co půjde pryč a kolik zaplatíš. Zbraň jde i prodat za polovinu, poslední ti ale vždycky zůstane.
 
@@ -113,7 +133,7 @@ Po vyřazení přepínáš levým a pravým tlačítkem, koho sleduješ.
 - Zbraně, peníze a vylepšení vydrží do konce poločasu. Lovci se můžou zranit i navzájem (50 %).
 - Vyhrává tým s více body za oba poločasy.
 
-Hostitel může v lobby změnit mapu, délku kola, počet kol za poločas a počet životů zvěře. Hra jde spustit i v jednom hráči na vyzkoušení.
+Hostitel může v lobby změnit mapu, délku kola, počet kol za poločas, počet životů zvěře a obtížnost botů. Hra jde spustit i v jednom hráči, protivníky doplní boti.
 
 ## Hraní s kámoši přes internet (Render, zdarma)
 
@@ -163,7 +183,7 @@ Testy: `npm test`.
 
 | Cesta | Co tam je |
 |---|---|
-| `server/` | HTTP a WebSocket server, místnosti, kola, zásahy, ekonomika, umělá inteligence zvěře |
+| `server/` | HTTP a WebSocket server, místnosti, kola, zásahy, ekonomika, divoká zvěř (`ai.js`), boti (`bots.js`), hledání cest (`nav.js`) |
 | `server/modes/` | herní režimy |
 | `client/game/` | ovládání, pohyb, střelba, kamera, síť |
 | `client/render/` | modely, mapy a efekty (three.js) |
@@ -193,7 +213,7 @@ Modely, textury i zvuky se generují v kódu, žádné soubory s nimi v projektu
 1. Záznam v `ANIMALS` v `shared/defs.js`. Nový typ schopnosti potřebuje i obsluhu na serveru (`server/combat.js`, speciální `server/specials.js`) a v klientovi.
 2. Model: `client/render/models/animals.js`, pohled z první osoby v `client/render/models/view/`.
 3. Hlas: `VOICES` v `client/game/events.js`.
-4. Má-li se objevovat jako divoká zvěř, přidej ho do `POOL` v `server/ai.js`.
+4. Má-li se objevovat jako divoká zvěř, přidej ho do `WILD.mix` v `shared/defs.js` a jeho chování do `BRAINS` v `server/ai.js`.
 
 ### Nová mapa
 

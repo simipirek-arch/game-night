@@ -1,25 +1,31 @@
 // Damage, hitscan shots, melee, kicks, abilities and explosions.
 import { ANIMAL_WEAPONS, WEAPONS, HUNTER, ANIMALS, UPGRADES } from '../shared/defs.js';
 import { dirVec, int, isObj, has, rv, r2, takeToken, vec } from './protocol.js';
-import { centre, dist, eyeOf, heightOf, inPlay, isAlive, isBurrowed, isHunter, specOf } from './actors.js';
+import { centre, dist, eyeOf, heightOf, inPlay, isAlive, isBurrowed, isHunter, nameOf, specOf } from './actors.js';
 import { kickCarcass } from './carcasses.js';
 import { closestOnTruck, damageTruck, leaveSeat } from './truck.js';
 import { launch, launchPoop } from './projectiles.js';
 import { hearNoise, provoke } from './ai.js';
 import { useSpecial } from './specials.js';
+import { ignite, slow } from './effects.js';
 import { gripOf, rangedArm, shield } from './arms.js';
 
 export const LAG_SLACK = 0.6;       // metres added to melee range: clients see others in the past
 const TRUCK_BULLET = 0.15;   // share of bullet damage the truck takes
 const TRUCK_BITE = 0.3;      // share of a bite without its own truckDmg
 export const RATE_SLACK = 1.5;
+const RANGE_SLACK = 2;       // metres added to the reach of a flame: both sides move
 const ABILITY_WINDOW = { pounce: 1.6, charge: 1.6 }; // seconds in which atkhit is accepted
 
 export const dmgBonus = (p) => (isHunter(p) ? 1 + UPGRADES.dmg.step * p.up.dmg : 1);
 
-/** Knock an actor. Players add it on their client, wildlife is moved here. */
+/** Knock an actor. Players add it on their client, wildlife and bots are moved here. */
 export function push(g, a, v) {
-  if (a.wild) { for (let i = 0; i < 3; i++) a.vel[i] += v[i]; a.stunUntil = g.now + 400; } else g.emit({ t: 'push', id: a.id, v: rv(v) });
+  if (a.wild) {
+    const k = a.boss ? 0.3 : 1;
+    for (let i = 0; i < 3; i++) a.vel[i] += v[i] * k;
+    if (!a.boss) a.stunUntil = Math.max(a.stunUntil, g.now + 400);
+  } else if (a.bot) { if (a.seat === null) for (let i = 0; i < 3; i++) a.vel[i] += v[i]; } else g.emit({ t: 'push', id: a.id, v: rv(v) });
 }
 
 /** Apply damage after the mode's team rules. src = {by: actor|null, w, part?, p?, blast?: true for explosions}. */
@@ -83,8 +89,11 @@ export function onShoot(g, p, m) {
     }
     const a = g.actor(h.id);
     if (!a || a === p || !inPlay(a) || isBurrowed(a)) continue;
+    const far = dist(o, a.pos);
+    if (w.range && far > w.range + RANGE_SLACK) continue;
     const cover = hunter ? shield(g, a, o) : 1, head = h.part === 'head' && cover === 1;
-    damage(g, a, base * cover * (head ? w.head : 1) * falloff(w, dist(o, a.pos)), { by: p, w: m.w, part: head ? 'head' : 'body', p: centre(a) });
+    damage(g, a, base * cover * (head ? w.head : 1) * falloff(w, far), { by: p, w: m.w, part: head ? 'head' : 'body', p: centre(a) });
+    if (w.burn && cover === 1 && g.match.phase === 'live') ignite(g, a, p, m.w, w.burn);
   }
 }
 
@@ -156,7 +165,7 @@ function ability(g, p, ab) {
   else if (ab.type === 'roar') {
     g.emit({ t: 'roar', id: p.id });
     for (const h of g.players.values()) {
-      if (isHunter(h) && isAlive(h) && dist(h.pos, p.pos) <= ab.radius) g.emit({ t: 'slow', id: h.id, time: ab.time, k: ab.slow });
+      if (isHunter(h) && isAlive(h) && dist(h.pos, p.pos) <= ab.radius) slow(g, h, ab.time, ab.slow);
     }
   } else if (ABILITY_WINDOW[ab.type]) p.moveHit = { type: ab.type, until: g.now + ABILITY_WINDOW[ab.type] * 1000, ids: new Set() };
 }
@@ -226,7 +235,7 @@ export function knockDown(g, p, by, w) {
   p.st = 'down';
   p.hp = 0;
   p.downUntil = g.now + HUNTER.bleedTime * 1000;
-  p.downedBy = { by: by?.id ?? null, byName: by ? by.name ?? ANIMALS[by.species].name : undefined, w };
+  p.downedBy = { by: by?.id ?? null, byName: by ? nameOf(by) : undefined, w };
   g.dirtyR = true;
   g.emit({ t: 'down', id: p.id, by: by?.id ?? null, w });
 }

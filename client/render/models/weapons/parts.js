@@ -1,6 +1,7 @@
 // Palette and parts shared by several guns.
 // Gun space: origin = centre of the right hand's grip, barrel towards -Z, metres.
-import { glow } from '../rig.js';
+import { glow, registerSurface } from '../rig.js';
+import { M } from '../materials.js';
 
 export const C = {
   black: 0x23262b, dark: 0x343a42, steel: 0x59626d, light: 0x98a2ad, chrome: 0xc9d1d8,
@@ -10,9 +11,43 @@ export const C = {
   lens: glow(0x3a6a8c), dotRed: glow(0xff3b30), dotGreen: glow(0x7dff6a), coil: glow(0x37d6ff),
 };
 
+for (const [name, surface] of Object.entries({
+  black: M.polymer, dark: M.dark, steel: M.metal, light: M.blade, chrome: M.chrome, wood: M.wood, woodDark: M.wood, woodLight: M.wood, brass: M.gold, gold: M.gold,
+})) registerSurface(C[name], surface);
+for (const name of ['sand', 'olive', 'oliveDark', 'green', 'red', 'redDark', 'orange', 'yellow', 'blue']) registerSurface(C[name], [5, 0.42, 0.12]); // painted
+for (const name of ['white', 'pink']) registerSurface(C[name], M.ivory);
+
+/** Slotted screw heads on both sides of a gun: x = half width, points = [z, y]. */
+export function screws(b, x, points, r = 0.0042, color = C.light) {
+  b.both((s) => points.forEach(([z, y], i) => {
+    b.axle(r, 0.003, color, [s * (x + 0.0006), y, z]);
+    b.box([0.0012, r * 0.42, r * 1.7], 0x0c0d0f, [s * (x + 0.0021), y, z], { r: [i * 1.1, 0, 0], bevel: 0 });
+  }));
+}
+/** Picatinny rail between two z on the height y. */
+export function rail(b, y, from, to, w = 0.02) {
+  b.box([w * 0.62, 0.006, to - from], C.black, [0, y, (from + to) / 2], { bevel: 0.001 });
+  for (let z = from + 0.004; z < to; z += 0.0105) b.box([w, 0.0048, 0.0062], C.black, [0, y + 0.0042, z], { bevel: 0.0012 });
+}
+/** Ejection port with the bolt behind it, on the right side. */
+export function port(b, x, y, z, w = 0.05, h = 0.018) {
+  b.box([0.004, h, w], 0x0a0b0d, [x, y, z], { bevel: 0.001 });
+  b.axle(h * 0.36, 0.003, C.chrome, [x + 0.0008, y, z]);
+  b.box([0.0044, h * 0.62, w * 0.62], C.light, [x, y, z + w * 0.12], { bevel: 0.0015 });
+}
+/** Grooves pressed into both sides. */
+export function grooves(b, x, y, z, n, { step = 0.009, h = 0.026, w = 0.003, color = 0x101215, tilt = 0 } = {}) {
+  for (let i = 0; i < n; i++) b.both((s) => b.box([0.002, h, w], color, [s * x, y, z + i * step], { r: [tilt, 0, 0], bevel: 0.0006 }));
+}
+
 /** Slanted pistol grip around the origin. */
 export function grip(b, color, { h = 0.115, w = 0.034, d = 0.048, slant = 0.22, y = 0, z = 0 } = {}) {
-  b.box([w, h, d], color, [0, y, z], { r: [-slant, 0, 0], bevel: 0.009, taperY: [1, 0.92] });
+  b.box([w, h, d], color, [0, y, z], { r: [-slant, 0, 0], bevel: 0.011, taperY: [1, 0.92] });
+  const cos = Math.cos(slant), sin = Math.sin(slant), at = (u, v) => [y + u * cos + v * sin, z - u * sin + v * cos]; // along and across the grip
+  b.both((s) => { // chequered panels with a screw
+    for (let i = 0; i < 6; i++) { const [py, pz] = at(-h * 0.34 + i * h * 0.115, 0.001); b.box([0.0026, 0.0052, d * 0.62], color, [s * w * 0.505, py, pz], { r: [-slant, 0, 0], bevel: 0.0012 }); }
+    const [sy, sz] = at(-h * 0.02, 0); b.axle(0.0042, 0.004, C.light, [s * w * 0.53, sy, sz]);
+  });
 }
 
 /** Trigger guard and trigger just in front of the grip. */

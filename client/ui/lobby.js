@@ -1,5 +1,5 @@
 // Lobby: invite link, teams, map and match settings.
-import { MAPS, MODES, TEAM_MODE, TEAM_COLORS, MAX_PLAYERS } from '../../shared/defs.js';
+import { BOT, MAPS, MODES, TEAM_MODE, TEAM_COLORS, MAX_PLAYERS } from '../../shared/defs.js';
 import { el, button, setText, setShown, setClass } from './dom.js';
 import { backdrop, mapPreview } from './art.js';
 import { controlsList } from './controls.js';
@@ -8,6 +8,7 @@ import { TEAM_NAMES, clock } from './text.js';
 const SETTINGS = [
   { key: 'roundTime', label: 'Délka kola', values: [60, 90, 120, 150, 180, 240], format: clock },
   { key: 'roundsPerHalf', label: 'Kol za poločas', values: [1, 2, 3, 4, 5], format: String },
+  { key: 'botLevel', label: 'Obtížnost botů', values: Object.keys(BOT.levels), format: (id) => BOT.levels[id].name },
   { key: 'animalLives', label: 'Životy zvěře', values: [1, 2, 3, 4, 5, 6, 8, 10], format: String },
 ];
 
@@ -50,12 +51,16 @@ export function createLobby(emit) {
     const list = el('ul', 'team-list');
     const join = button('btn-team', `Přejít k ${team === 'A' ? 'Oranžovým' : 'Modrým'}`, () => emit('team', { team }));
     const count = el('span', 'team-count');
+    // The `settings` event passes the message on as it is, so it can carry `bot` too.
+    const bot = (add) => () => emit('settings', { t: 'bot', team, add });
+    const bots = el('div', 'setting-row', el('span', null, 'Boti'), button('btn-step', '−', bot(false)), button('btn-step', '+', bot(true)));
+    bots.lastChild.title = 'Přidat hráče řízeného počítačem'; bots.children[1].title = 'Odebrat bota';
     const box = el('div', 'team-box',
       el('h3', null, el('span', null, TEAM_NAMES[team]), count),
       el('div', 'team-role', team === 'A' ? '1. poločas loví' : '1. poločas za zvěř'),
-      list, join);
+      list, bots, join);
     box.style.setProperty('--team', TEAM_COLORS[team]);
-    teams[team] = { box, list, join, count };
+    teams[team] = { box, list, join, count, bots };
   }
   const playerCount = el('div', 'player-count');
 
@@ -75,10 +80,10 @@ export function createLobby(emit) {
   const rows = SETTINGS.map((def) => {
     const value = el('output', 'step-value');
     const step = (dir) => () => {
-      const current = data?.settings?.[def.key] ?? TEAM_MODE[def.key];
+      const current = def.values.indexOf(data?.settings?.[def.key] ?? TEAM_MODE[def.key] ?? 'normal');
       const next = dir > 0
-        ? def.values.find((v) => v > current)
-        : def.values.findLast((v) => v < current);
+        ? def.values[current + 1]
+        : def.values[current - 1];
       if (next !== undefined) emit('settings', { [def.key]: next });
     };
     const minus = button('btn-step', '−', step(-1));
@@ -147,6 +152,9 @@ export function createLobby(emit) {
       ui.list.classList.toggle('crowded', items.length > 5);
       setText(ui.count, members.length);
       setShown(ui.join, mine !== team);
+      setShown(ui.bots, isHost);
+      ui.bots.children[1].disabled = !members.some((p) => p.bot);
+      ui.bots.lastChild.disabled = message.players.length >= MAX_PLAYERS;
     }
     const settings = message.settings ?? {};
     for (const [id, card] of mapButtons) {
@@ -159,7 +167,7 @@ export function createLobby(emit) {
     modeSelect.value = settings.mode ?? Object.keys(MODES)[0];
     modeSelect.disabled = !isHost;
     for (const row of rows) {
-      const value = settings[row.def.key] ?? TEAM_MODE[row.def.key];
+      const value = settings[row.def.key] ?? TEAM_MODE[row.def.key] ?? 'normal';
       setText(row.value, row.def.format(value));
       setShown(row.minus, isHost);
       setShown(row.plus, isHost);

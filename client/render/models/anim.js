@@ -54,3 +54,18 @@ export function solveLimb(upper, lower, l1, l2, target, pole) {
   orient(_q, _x, _dir);
   lower.quaternion.copy(upper.quaternion).invert().multiply(_q);
 }
+
+const _down = new THREE.Vector3(0, -1, 0);
+/** The same for soft limbs: the bones never twist around their own length, so the skin does not wring. */
+export function solveSoftLimb(upper, lower, l1, l2, target, pole) {
+  _dir.copy(target).sub(upper.position);
+  const dist = clamp(_dir.length(), Math.abs(l1 - l2) + 0.01, l1 + l2 - 0.002);
+  _dir.normalize();
+  _pole.copy(pole).addScaledVector(_dir, -pole.dot(_dir)).normalize();
+  const cos = clamp((l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist), -1, 1);
+  _upperDir.copy(_dir).multiplyScalar(cos).addScaledVector(_pole, Math.sqrt(1 - cos * cos));
+  upper.quaternion.setFromUnitVectors(_down, _upperDir);
+  _dir.multiplyScalar(dist).addScaledVector(_upperDir, -l1).normalize();
+  _dir.applyQuaternion(_q.copy(upper.quaternion).invert());
+  lower.quaternion.setFromUnitVectors(_down, _dir);
+}

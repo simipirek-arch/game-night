@@ -6,10 +6,11 @@ import { rayTruck } from './truck.js';
 import { spreadDir } from './weapons.js';
 import { createSfx } from './sfx.js';
 import { roundVec } from './math.js';
+import { flame } from './moods.js';
 
 const RANGE = 350;
 const SHELL_KIND = { pistole: 'pistol', samopaly: 'pistol', brokovnice: 'shotgun', pušky: 'rifle', odstřelovačky: 'heavy', těžké: 'heavy' };
-const NO_SHELL = new Set(['revolver', 'double', 'ducknade', 'railgun', 'crossbow']);
+const NO_SHELL = new Set(['revolver', 'double', 'ducknade', 'railgun', 'crossbow', 'musket', 'flamer', 'harpoon', 'netgun', 'lever']);
 const LATE_SHELL = { pump: 0.32, hunting: 0.42, awp: 0.42 }; // seconds until the action is worked
 const TRACERS = 5; // per shot; pellets beyond this only leave impacts
 
@@ -19,9 +20,9 @@ export function createShooting({ world, actors, vehicle, fx, audio, viewModel, n
   let carrier = [0, 0, 0]; // velocity of the shooter
 
   /** First solid thing along the ray: world or truck. */
-  function wallDistance(o, d, skipTruck) {
-    const hit = world.raycast(o, d, RANGE);
-    const dist = hit ? hit.dist : RANGE;
+  function wallDistance(o, d, skipTruck, range = RANGE) {
+    const hit = world.raycast(o, d, range);
+    const dist = hit ? hit.dist : range;
     const truck = skipTruck || vehicle.flipped ? Infinity : rayTruck(vehicle.view, o, d, dist);
     return { dist: Math.min(dist, truck), hit: truck < dist ? null : hit, truck: truck < dist };
   }
@@ -54,6 +55,16 @@ export function createShooting({ world, actors, vehicle, fx, audio, viewModel, n
   }
   /** Sparks on something that moves, so there is no mark. Point in end. */
   function metal(d) { from[0] = -d[0]; from[1] = -d[1]; from[2] = -d[2]; fx.sparks(end, from, 9); }
+
+  /** A burst of fire from the nozzle to where it ends. */
+  function jet(a, b) {
+    const x = b[0] - a[0], y = b[1] - a[1], z = b[2] - a[2], l = Math.hypot(x, y, z) || 1, speed = 24, life = Math.min(0.6, l / speed);
+    for (let i = 0; i < 3; i++) {
+      const k = i * 0.03, wild = () => (Math.random() - 0.5) * 2.2;
+      flame(fx, a[0] + x * k, a[1] + y * k, a[2] + z * k, x / l * speed + wild(), y / l * speed + wild(), z / l * speed + wild(), life * (0.75 + Math.random() * 0.35), 0.24 + Math.random() * 0.32);
+    }
+    if (Math.random() < 0.25) fx.smoke(b);
+  }
 
   /** Damage of a hit as the server counts it, for the number shown at once. */
   function estimate(def, part, dist, level) {
@@ -104,7 +115,7 @@ export function createShooting({ world, actors, vehicle, fx, audio, viewModel, n
       for (let i = 0; i < def.pellets; i++) {
         const d = spreadDir(aim, spreadDeg);
         dirs.push(roundVec(d, 4));
-        const wall = wallDistance(o, d, seated);
+        const wall = wallDistance(o, d, seated, def.range);
         const found = def.type === 'ranged' ? actorsAlong(o, d, wall.dist).filter((h) => h.a.kind === 'hunter') : actorsAlong(o, d, wall.dist); // guns of animals
         let stop = wall.dist, blocked = false;
         for (const h of found) {
@@ -124,14 +135,14 @@ export function createShooting({ world, actors, vehicle, fx, audio, viewModel, n
           if (!def.pierce) { stop = h.dist; blocked = true; break; }
         }
         if (!blocked) {
-          impact(o, d, wall);
+          if (!def.flame) impact(o, d, wall);
           if (wall.truck) { const e = hits.get('truck') ?? { id: 'truck', part: 'body', n: 0 }; e.n++; hits.set('truck', e); }
         }
         if (i < TRACERS) for (let j = 0; j < 3; j++) end[j] = o[j] + d[j] * stop;
-        if (i < TRACERS) fx.tracer(start, end, def.beam);
+        if (def.flame) jet(start, end); else if (i < TRACERS) fx.tracer(start, end, def.beam);
       }
       for (const [a, sum] of totals) onHit(a.id, sum.amount, sum.part, sum.p);
-      if (!def.silent) fx.muzzle(start, aim, Math.min(1.8, 0.7 + def.recoil[0] * 0.18));
+      if (!def.silent && !def.flame) fx.muzzle(start, aim, Math.min(1.8, 0.7 + def.recoil[0] * 0.18));
       eject(id, def);
       net.send({ t: 'shoot', w: id, o: roundVec(o, 3), d: dirs, hits: [...hits.values()] });
       return best;
@@ -157,14 +168,14 @@ export function createShooting({ world, actors, vehicle, fx, audio, viewModel, n
       }
       const start = [from[0], from[1], from[2]];
       for (let i = 0; i < e.d.length; i++) {
-        const d = e.d[i], wall = wallDistance(e.o, d, a?.seat != null);
+        const d = e.d[i], wall = wallDistance(e.o, d, a?.seat != null, def.range);
         const found = actorsAlong(e.o, d, wall.dist).find((h) => h.a.id !== e.id);
         const dist = found && !def.pierce ? found.dist : wall.dist;
-        if (dist === wall.dist) impact(e.o, d, wall);
+        if (dist === wall.dist && !def.flame) impact(e.o, d, wall);
         for (let j = 0; j < 3; j++) end[j] = e.o[j] + d[j] * dist;
-        if (i < TRACERS) fx.tracer(start, end, def.beam);
+        if (def.flame) jet(start, end); else if (i < TRACERS) fx.tracer(start, end, def.beam);
       }
-      if (!def.silent) fx.muzzle(start, e.d[0], Math.min(1.8, 0.7 + (def.recoil?.[0] ?? 1) * 0.18));
+      if (!def.silent && !def.flame) fx.muzzle(start, e.d[0], Math.min(1.8, 0.7 + (def.recoil?.[0] ?? 1) * 0.18));
       const kind = SHELL_KIND[def.cat];
       if (a?.visible && kind && !NO_SHELL.has(e.w) && Math.hypot(start[0] - camera.position.x, start[2] - camera.position.z) < 14) {
         const d = e.d[0];

@@ -1,5 +1,5 @@
 // Hunters against animals: two halves, the teams swap roles in between.
-import { ANIMALS, ANIMAL_MONEY, EVENTS, HUNTER, TEAM_MODE } from '../../shared/defs.js';
+import { ANIMALS, ANIMAL_MONEY, BOSS, EVENTS, HUNTER, TEAM_MODE } from '../../shared/defs.js';
 import { isAlive, isHunter, nameOf } from '../actors.js';
 import { spawnCarcass, dropCarried, stopEating } from '../carcasses.js';
 import { knockDown } from '../combat.js';
@@ -9,6 +9,7 @@ import { populate, removeWild } from '../ai.js';
 import { resetTruck } from '../truck.js';
 import { endSpecial } from '../specials.js';
 import { endArms } from '../arms.js';
+import { endEffects } from '../effects.js';
 
 const T = TEAM_MODE;
 const FRIENDLY_FIRE = 0.5;
@@ -44,7 +45,7 @@ function drawEvent(g) {
 
 function startRound(g) {
   drawEvent(g);
-  for (const p of g.players.values()) endArms(g, p);
+  for (const p of g.players.values()) { endArms(g, p); endEffects(g, p); }
   g.projectiles.clear();
   g.carcasses.clear();
   g.dirtyC = true;
@@ -62,6 +63,7 @@ function startRound(g) {
 function revive(g, p, maxHp) {
   endSpecial(g, p);
   endArms(g, p);
+  endEffects(g, p);
   p.hurtBy.clear();
   p.spawnedAt = g.now;
   Object.assign(p, { st: 'alive', maxHp, hp: maxHp, downUntil: null, respawnAt: null, downedBy: null, moveHit: null, fire: {} });
@@ -87,7 +89,7 @@ function spawnAnimal(g, p) {
 }
 
 function endRound(g, reason, winner) {
-  for (const p of g.players.values()) { cancelHold(g, p); stopEating(g, p); endSpecial(g, p); endArms(g, p); }
+  for (const p of g.players.values()) { cancelHold(g, p); stopEating(g, p); endSpecial(g, p); endArms(g, p); endEffects(g, p); }
   setPhase(g, 'roundEnd', T.roundEndTime, { reason, winner });
 }
 
@@ -157,11 +159,13 @@ function killAnimal(g, a, by, w) {
   if (hunter) hunter.money += a.wild ? T.wildKillMoney : T.killMoney;
   if (a.wild) {
     if (hunter) m.score[m.hunters] += T.wildKillPoints;
+    if (a.boss && hunter) bossDown(g, a, hunter);
     removeWild(g, a);
   } else {
     dropCarried(g, a);
     endSpecial(g, a);
     endArms(g, a);
+    endEffects(g, a);
     a.lives--;
     a.deaths++;
     a.respawnAt = a.lives > 0 ? g.now + T.respawnTime * 1000 : null;
@@ -174,6 +178,15 @@ function killAnimal(g, a, by, w) {
   const as = a.wild ? undefined : assists(g, a, hunter);
   g.dirtyR = true;
   g.emit({ t: 'kill', id: a.id, by: by?.id ?? null, w, name: nameOf(a), byName: by ? nameOf(by) : undefined, as });
+}
+
+/** The reward for the boss is shared, whoever fired the last shot. */
+function bossDown(g, a, by) {
+  const hunters = side(g, 'hunter');
+  for (const p of hunters) p.money += Math.round(BOSS.reward / hunters.length);
+  g.match.score[g.match.hunters] += BOSS.points;
+  by.pts += BOSS.points;
+  g.emit({ t: 'msg', m: `${by.name} složil medvěda! Lovci si dělí ${BOSS.reward} $ a mají ${BOSS.points} body navíc.` });
 }
 
 const bountyOf = (g, p) => (isHunter(p) && p.sales > 0 && bestSeller(g) === p.id ? ANIMAL_MONEY.bounty : 0);
@@ -234,7 +247,7 @@ export default {
   },
 
   onSale(g, c, by) {
-    const m = g.match, hunters = side(g, 'hunter'), money = ANIMALS[c.s].value * (c.gold ? EVENTS.goldduck.value : 1);
+    const m = g.match, hunters = side(g, 'hunter'), money = ANIMALS[c.s].value * (c.gold ? EVENTS.goldduck.value : c.boss ? BOSS.value : 1);
     const pts = c.wild ? T.wildSalePoints : T.salePoints;
     for (const p of hunters) p.money += Math.round(money / hunters.length);
     m.score[m.hunters] += pts;

@@ -3,9 +3,10 @@ import { ANIMAL_WEAPONS, WEAPONS, ANIMALS } from '../shared/defs.js';
 import { rv } from './protocol.js';
 import { centre, dist2d, eyeOf, inPlay, isAlive, isBurrowed, isHunter, isCrouched, specOf } from './actors.js';
 import { rayActor } from '../shared/world.js';
-import { damage, dmgBonus, explode, inCone } from './combat.js';
+import { damage, dmgBonus, explode, inCone, push } from './combat.js';
 import { damageTruck, rayTruck } from './truck.js';
 import { shield } from './arms.js';
+import { root } from './effects.js';
 
 const MAX_STICKY = 3;       // per kind and player
 const SAFE_TIME = 0.25;     // seconds in which a projectile ignores its thrower and the truck they ride
@@ -33,10 +34,10 @@ export function launch(g, p, w, o, d) {
   g.emit({ t: 'proj', id: pr.id, w, o: rv(o), v: rv(v), by: p.id });
 }
 
-export function launchPoop(g, p) {
-  const ab = ANIMALS.duck.ability;
+/** blast = {dmg, radius} of a wild duck; players have the values of the ability. */
+export function launchPoop(g, p, blast = ANIMALS.duck.ability) {
   const o = [p.pos[0], p.pos[1] - 0.05, p.pos[2]], v = [p.vel[0] * 0.7, Math.min(0, p.vel[1]) - 5, p.vel[2] * 0.7];
-  const pr = add(g, p, 'poop', POOP, o, v, { radius: ab.radius, dmg: ab.dmg });
+  const pr = add(g, p, 'poop', POOP, o, v, { radius: blast.radius, dmg: blast.dmg });
   g.emit({ t: 'poop', id: pr.id, by: p.id, o: rv(o), v: rv(v) });
 }
 
@@ -159,7 +160,19 @@ function hitSomething(g, pr, d, len) {
   const { head } = pr.blast, cover = target === 'truck' ? 1 : shield(g, target, [pr.pos[0] - d[0] * 3, 0, pr.pos[2] - d[2] * 3]);
   const dmg = cover * pr.blast.dmg * dmgBonus(pr.by);
   if (target === 'truck') damageTruck(g, pr.blast.truckDmg ?? dmg * 0.15, pr.by, [d[0] * 0.3, 0, d[2] * 0.3]);
-  else damage(g, target, dmg * (part === 'head' && cover === 1 ? head : 1), { by: pr.by, w: pr.w, part, p: pr.pos });
+  else {
+    damage(g, target, dmg * (part === 'head' && cover === 1 ? head : 1), { by: pr.by, w: pr.w, part, p: pr.pos });
+    if (cover === 1 && g.match.phase === 'live' && isHunter(pr.by) && !isHunter(target) && isAlive(target)) snare(g, pr, target);
+  }
   remove(g, pr);
   return true;
+}
+
+/** What a harpoon or a net does besides the damage. */
+function snare(g, pr, a) {
+  if (pr.cfg.root) root(g, a, pr.cfg.root);
+  if (!pr.cfg.pull || !inPlay(pr.by)) return;
+  const c = pr.by.pos, x = c[0] - a.pos[0], z = c[2] - a.pos[2], l = Math.hypot(x, z) || 1, k = Math.min(pr.cfg.pull, l * 1.6);
+  push(g, a, [x / l * k, 4.5, z / l * k]);
+  g.emit({ t: 'pull', id: a.id, by: pr.by.id });
 }

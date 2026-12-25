@@ -53,7 +53,7 @@ Outbound traffic is the scarce resource of the free host (5 GB a month): about 3
 Clients never parse messages themselves: `createDecoder()` in `shared/snapshot.js` (used by `net.js`, the bots and the tests) turns every message into the objects below.
 ### Client -> server
 - `hello {name, room|null, token|null}`: room null creates one. Token (kept in sessionStorage) rejoins the same player after a drop (server keeps the slot 60 s; the host stays the host for 10 s, then the role passes on; it passes at once when the host leaves with close code 1000).
-- `team {team:'A'|'B'}`, `settings {map?, mode?, roundTime?, roundsPerHalf?, animalLives?}` (host only), `start` (host only), `end` (host only, back to the lobby)
+- `team {team:'A'|'B'}`, `settings {map?, mode?, roundTime?, roundsPerHalf?, animalLives?, botLevel?}` (host only), `bot {team, add}` (host only, lobby; see V2.md), `start` (host only), `end` (host only, back to the lobby)
 - `s {p:[x,y,z], v:[x,y,z], y:yaw, x:pitch, f:flags, w:weaponIndex}` at 30 Hz (NET_HZ); animals send the index in ANIMAL_WEAPON_IDS
 - `shoot {w:weaponId, o, d:[dirs...], hits:[{id, part, n}]}` n = pellets on that target; `hits` may have `id:'truck'`. Projectile weapons: `{w,o,d:[dir]}`
 - `detonate` explodes the sender's c4 charges (RMB with c4 in hand). Mines trigger on animals and wildlife only; sticky ones stay until used or the round ends, max 3 per kind per player

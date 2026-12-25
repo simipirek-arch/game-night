@@ -1,5 +1,5 @@
 // Carcasses and flying things.
-import { ANIMALS, ANIMAL_WEAPONS, WEAPONS } from '../../shared/defs.js';
+import { ANIMALS, ANIMAL_WEAPONS, BOSS, WEAPONS } from '../../shared/defs.js';
 import { damp, lerpAngle } from './math.js';
 import { truckPoint } from './truck.js';
 
@@ -17,6 +17,7 @@ export function createCarcasses({ scene, models, vehicle, actors }) {
         let e = list.get(c.id);
         if (!e) {
           const mesh = models.createCarcass(c.s, { gold: !!c.gold });
+          if (c.boss) mesh.scale.setScalar(BOSS.scale);
           scene.add(mesh);
           mesh.rotation.order = 'YXZ';
           mesh.position.set(c.p[0], c.p[1], c.p[2]);
@@ -83,7 +84,7 @@ export function createProjectiles({ scene, models, world, fx }) {
   function add(id, spec, o, v) {
     remove(id);
     let mesh;
-    try { mesh = models.createProjectile(spec.model); } catch { mesh = models.createProjectile('bolt'); mesh.scale.setScalar(3); } // no pitchfork model yet
+    try { mesh = models.createProjectile(spec.model); } catch { mesh = models.createProjectile('bolt'); mesh.scale.setScalar(3); } // no model of its own yet
     mesh.position.set(o[0], o[1], o[2]);
     scene.add(mesh);
     list.set(id, { mesh, spec, p: [...o], v: [...v], rest: false, age: 0 });

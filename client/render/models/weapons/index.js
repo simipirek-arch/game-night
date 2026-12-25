@@ -1,4 +1,4 @@
-// Registry of the 24 weapon models, keyed by the ids of shared/defs.js.
+// Registry of the 30 weapon models, keyed by the ids of shared/defs.js.
 import * as THREE from 'three';
 import { Rig, memo } from '../rig.js';
 import { setShown } from '../anim.js';
@@ -7,16 +7,19 @@ import { automatics } from './automatics.js';
 import { longguns } from './longguns.js';
 import { heavy } from './heavy.js';
 import { explosives } from './explosives.js';
+import { newguns } from './newguns.js';
+import { DETAILS } from './details.js';
 
 /**
  * Fields: hold 'pistol'|'rifle'|'heavy'|'throw'; fore = left hand position, foreHand its shape ('cradle' by default);
  * sight = height of the sight line; muzzle; action = what moves on a shot; reload = animation; magOut = where the magazine leaves.
  */
-export const GUNS = { ...pistols, ...automatics, ...longguns, ...heavy, ...explosives };
+export const GUNS = { ...pistols, ...automatics, ...longguns, ...heavy, ...newguns, ...explosives };
 
 export const gunModel = memo((id) => {
   const rig = new Rig();
   GUNS[id].build(rig);
+  DETAILS[id]?.(rig.on('root'));
   return rig.build();
 });
 

@@ -38,7 +38,32 @@ export function createEvents(game, { ui, audio, net }) {
     lastHit.delete(e.id);
   }
 
+  const SPECIES_VOICE = { alert: { rabbit: 'step_stone', duck: 'quack', boar: 'oink' }, warn: { wolf: 'growl', boar: 'oink' }, howl: { wolf: 'howl' }, charge: { boar: 'oink', wolf: 'growl' }, rage: { duck: 'quack', wolf: 'growl', bear: 'growl', boar: 'oink' }, steal: { rabbit: 'squeak' }, stun: { boar: 'clang' }, flee: { rabbit: 'squeak', duck: 'quack', wolf: 'growl' } };
   return {
+    /** Wildlife changed its mind. */
+    mood(e) {
+      const a = actors.get(e.id);
+      if (!a) return;
+      game.moods.show(e.id, e.k);
+      const voice = SPECIES_VOICE[e.k]?.[a.species];
+      if (voice) sound(voice, e.id, 0.8);
+      if (e.k === 'warn' && a.species === 'boar') { actors.trigger(e.id, 'attack'); fx.dig(a.pos, 3); }
+      else if (e.k === 'howl') actors.trigger(e.id, 'special');
+    },
+    burn(e) {
+      game.moods.burn(e.id, e.time);
+      if (e.time <= 0) { const p = where(e.id); if (p) { fx.smoke(p); fx.splash([p[0], p[1] - 0.3, p[2]], 0.6); } } else if (isMe(e.id)) ui.toast('Hoříš! Skoč do vody, nebo utíkej.', 'error');
+    },
+    root(e) {
+      if (e.p) fx.dust(e.p);
+      sound('clang', e.id, 0.5);
+      if (isMe(e.id)) { game.root(e.time); ui.toast('Jsi v síti!', 'error'); } else game.moods.show(e.id, 'stun');
+    },
+    pull(e) {
+      const a = where(e.by), from = a && [a[0], a[1] - 0.3, a[2]], b = where(e.id);
+      if (from && b) fx.tracer(from, [b[0], b[1], b[2]]);
+      sound('hit', e.id);
+    },
     shot(e) { if (!isMe(e.id)) shooting.remote(e, weaponDef(e.w)); },
     reload(e) { if (!isMe(e.id)) { actors.trigger(e.id, 'reload'); sound('reload', e.id, 0.5); } },
     atk(e) {
@@ -54,7 +79,7 @@ export function createEvents(game, { ui, audio, net }) {
       if (isMe(e.id)) {
         if (game.me) game.me.hp = e.hp;
         audio.play('hurt'); fx.shake(Math.min(0.6, 0.1 + e.amt / 130));
-        const from = e.by != null && !isMe(e.by) && where(e.by);
+        const from = e.by != null && !isMe(e.by) && e.part !== 'burn' && where(e.by);
         game.hurt(e.amt, from || null);
         if (from) {
           const c = game.camera;
@@ -150,7 +175,7 @@ export function createEvents(game, { ui, audio, net }) {
     },
     eject() { audio.play('land', { pos: vehicle.view.p }); },
     stolen(e) { ui.toast(isMe(e.by) ? 'Ukradl jsi úlovek! Uteč a sežer ho.' : `${nameOf(e.by)} krade z korby!`, isMe(e.by) ? 'info' : 'error'); },
-    eaten(e) { sound('bite', e.by); ui.toast(isMe(e.by) ? 'Mňam! Máš život navíc.' : `${nameOf(e.by)} sežral úlovek a má život navíc.`, 'info'); },
+    eaten(e) { sound('bite', e.by); ui.toast(isMe(e.by) ? 'Mňam! Máš život navíc.' : actors.get(e.by)?.id >= 100 ? 'Vlk sežral ukradený úlovek.' : `${nameOf(e.by)} sežral úlovek a má život navíc.`, 'info'); },
     truckhit(e) {
       if (vehicle.own) vehicle.impulse(e.v);
       audio.play('truck_hit', { pos: vehicle.view.p, vol: Math.min(1, 0.3 + e.amt / 100) });

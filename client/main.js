@@ -9,6 +9,9 @@ import { createMapView } from './render/mapView.js';
 import * as models from './render/models.js';
 import { createGame } from './game/game.js';
 import { createInput } from './game/input.js';
+import { addEnvLight } from './game/envLight.js';
+import { installMarket } from './game/market.js';
+import { withSamples } from './game/sfx.js';
 import { createNet } from './game/net.js';
 import { createRenderer } from './game/renderer.js';
 
@@ -16,7 +19,7 @@ const params = new URLSearchParams(location.search);
 const autotest = params.has('autotest');
 const canvas = document.getElementById('game');
 const ui = createUI(document.getElementById('ui'));
-const audio = createAudio();
+const audio = withSamples(createAudio());
 const renderer = createRenderer(canvas);
 renderer.setQuality(ui.settings.quality);
 audio.setVolume(ui.settings.volume);
@@ -118,6 +121,10 @@ async function load(msg) {
     next = createGame({ map, world, scene, mapView, renderer, ui, audio, net, input, models, createFx, createMapView });
     await progress(0.75, 'Mažu zbraně…');
     if (stale()) { discard(); return; }
+    // The sky for reflections; a slow connection does not hold up the match, it arrives later.
+    const sky = addEnvLight(renderer.gl, next.scene, mapView, msg.map).catch((e) => console.warn('sky:', e.message));
+    await Promise.race([sky, new Promise((resolve) => setTimeout(resolve, 2500))]);
+    if (stale()) { discard(); return; }
     // Compiles the shaders for this map's light and fog.
     await models.preload(renderer.gl, next.scene, next.camera, (pct) => ui.loading?.(0.75 + pct * 0.2, 'Mažu zbraně…'));
     await renderer.prepare?.(next.scene, next.camera);
@@ -181,6 +188,12 @@ ui.on('setting', ({ key, value }) => {
   if (key === 'quality') { renderer.setQuality(value); game?.mapView.setQuality(value); }
 });
 
+// The animals' weapon shop, unless the UI brings its own.
+installMarket(ui, document.getElementById('ui'), {
+  emit: (event, data) => net.send({ t: event, ...data }),
+  resume: () => { if (game && !game.menuOpen) input.lock(); },
+});
+
 const room = params.get('room');
 if (room) ui.setHomeRoom(room.toUpperCase());
 
@@ -210,7 +223,7 @@ requestAnimationFrame(loop);
 setInterval(() => { net.tick(); game?.heartbeat(); }, 250);
 
 window.__game = {
-  net, renderer, input, ui,
+  net, renderer, input, ui, audio,
   get game() { return game; },
   get me() { return game?.me ?? null; },
   get world() { return game?.world ?? null; },

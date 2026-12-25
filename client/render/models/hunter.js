@@ -2,14 +2,10 @@ import * as THREE from 'three';
 import { F, HUNTER, WEAPON_IDS } from '../../../shared/defs.js';
 import { Actor } from './actor.js';
 import { bodyMaterial } from './materials.js';
-import { clamp, damp, lerp, pulse, solveLimb } from './anim.js';
-import { Rig, memo } from './rig.js';
+import { clamp, damp, lerp, pulse, setShown, solveLimb } from './anim.js';
+import { FORE, HIP, LOOKS, SHIN, SHOULDER, THIGH, UPPER, hunterModel } from './hunterLook.js';
 import { GUNS, gunGeometry } from './weapons/index.js';
 
-const COAT = 0x6b5136, COAT_DARK = 0x4f3b27, PANTS = 0x4b5538, SKIN = 0xf0b48c, BOOT = 0x33281f, GLOVE = 0xb5442f, WHITE = 0xf1ede2;
-const HAIR = [0x6d4424, 0x2d2420, 0xb8702d, 0x8d8d8d, 0xc9a25a];
-const HIP = 0.84, THIGH = 0.38, SHIN = 0.365, UPPER = 0.29, FORE = 0.28;
-const SHOULDER = [0.265, 0.46]; // side and height in torso space
 const SEAT_ABOVE_BED = 0.2; // the bed seats are defined above the bed floor
 const AIM_Y = 0.46; // the gun turns around the shoulders
 
@@ -21,111 +17,21 @@ const HOLD = {
   throw: { pos: [0.3, 0.02, -0.36], twist: 0.1 },
 };
 
-function santaHat(b) {
-  b.tube(0.185, 0.185, 0.075, WHITE, [0, 0.265, 0.0], { r: [Math.PI / 2, 0, 0], seg: 10 });
-  b.post(0.12, 0.17, 0.13, 0xc8292d, [0.0, 0.345, 0.012], { seg: 9 });
-  b.post(0.065, 0.12, 0.11, 0xc8292d, [0.035, 0.44, 0.045], { seg: 8, r: [0.35, 0, -0.5] });
-  b.post(0.02, 0.066, 0.13, 0xb3242a, [0.12, 0.455, 0.1], { seg: 7, r: [0.4, 0, -1.6] });
-  b.ball(0.05, WHITE, [0.19, 0.42, 0.13]);
-}
-
-function furHat(b) {
-  b.box([0.34, 0.13, 0.35], 0x5f4a35, [0, 0.31, 0.01], { bevel: 0.05, taperY: [0.85, 0.85] });
-  b.box([0.3, 0.115, 0.06], 0xb79468, [0, 0.31, -0.165], { bevel: 0.022, r: [0.12, 0, 0] });
-  b.box([0.05, 0.03, 0.012], 0xe6b437, [0, 0.315, -0.2]);
-  b.both((s) => {
-    b.box([0.055, 0.24, 0.16], 0xb79468, [s * 0.18, 0.17, 0.02], { bevel: 0.022, r: [0, 0, s * 0.22] });
-    b.box([0.03, 0.22, 0.13], 0x5f4a35, [s * 0.205, 0.175, 0.02], { bevel: 0.012, r: [0, 0, s * 0.22] });
-  });
-}
-
-const hunterModel = memo((key) => {
-  const [teamHex, look] = key.split('|');
-  const team = new THREE.Color(teamHex), vest = team.getHex(), vestDark = team.clone().multiplyScalar(0.55).getHex();
-  const variant = Number(look), hair = HAIR[variant % HAIR.length];
-  const b = new Rig();
-  b.bone('hips', 'root', [0, HIP, 0]);
-  b.box([0.4, 0.2, 0.28], PANTS, [0, 0.0, 0], { bevel: 0.05 });
-
-  b.bone('torso', 'hips', [0, 0.06, 0]);
-  b.bone('chest', 'torso', [0, 0, 0]);
-  b.box([0.47, 0.18, 0.34], COAT, [0, 0.06, 0], { bevel: 0.05, taperY: [0.94, 0.94] }); // coat skirt
-  b.box([0.455, 0.05, 0.33], 0x2a211a, [0, 0.14, 0]);
-  b.box([0.06, 0.055, 0.02], 0xe6b437, [0, 0.14, -0.168]);
-  b.box([0.46, 0.36, 0.32], COAT, [0, 0.33, 0], { bevel: 0.06, taperY: [0.95, 0.88] });
-  b.box([0.48, 0.31, 0.35], vest, [0, 0.325, 0], { bevel: 0.05, taperY: [0.8, 0.88] });
-  b.box([0.022, 0.29, 0.01], WHITE, [0, 0.32, -0.176], { r: [0.05, 0, 0] });
-  b.both((s) => {
-    b.box([0.13, 0.1, 0.03], vestDark, [s * 0.13, 0.24, -0.178]);
-    b.box([0.134, 0.03, 0.036], vestDark, [s * 0.13, 0.3, -0.176]);
-    for (let i = 0; i < 3; i++) b.post(0.013, 0.013, 0.05, 0xc8372d, [s * 0.13 + (i - 1) * 0.036, 0.395, -0.163], { seg: 6 });
-    b.box([0.07, 0.04, 0.2], vestDark, [s * 0.15, 0.49, 0], { r: [0, 0, -s * 0.25] });
-  });
-  b.box([0.485, 0.045, 0.355], 0xf6f3d0, [0, 0.215, 0], { bevel: 0.012 }); // reflective strip
-  b.box([0.3, 0.3, 0.13], 0x7b6a45, [0, 0.33, 0.22], { bevel: 0.04 }); // rucksack
-  b.box([0.2, 0.12, 0.05], 0x64552f, [0, 0.27, 0.3], { bevel: 0.02 });
-  b.axle(0.055, 0.36, 0x8a9a5a, [0, 0.52, 0.23], { seg: 9 });
-  b.tube(0.105, 0.125, 0.09, 0xc8372d, [0, 0.525, -0.005], { r: [Math.PI / 2, 0, 0], seg: 9 }); // scarf
-  b.box([0.07, 0.16, 0.03], 0xc8372d, [-0.09, 0.44, -0.185], { r: [0.05, 0, -0.15] });
-  b.bone('carry', 'chest', [0, 0.68, 0.18]);
-
-  b.bone('head', 'torso', [0, 0.55, 0]);
-  b.box([0.3, 0.31, 0.3], SKIN, [0, 0.155, 0], { bevel: 0.07 });
-  b.ball([0.045, 0.042, 0.05], 0xe58a6a, [0, 0.125, -0.17]);
-  b.both((s) => {
-    b.ball([0.034, 0.04, 0.02], 0xffffff, [s * 0.068, 0.185, -0.148]);
-    b.ball([0.015, 0.018, 0.012], 0x1a1410, [s * 0.062, 0.182, -0.166], { detail: 0 });
-    b.box([0.085, 0.024, 0.025], hair, [s * 0.072, 0.24, -0.155], { r: [0, 0, s * (variant % 2 ? 0.25 : -0.12)] });
-    b.box([0.09, 0.04, 0.045], hair, [s * 0.045, 0.078, -0.158], { r: [0, 0, -s * 0.28], taperY: [0.7, 1] });
-    b.ball([0.03, 0.02, 0.01], 0xea9478, [s * 0.1, 0.12, -0.14], { detail: 0 });
-  });
-  if (variant % 3 === 0) b.box([0.27, 0.13, 0.17], hair, [0, 0.03, -0.08], { bevel: 0.05, taperY: [1.05, 1.0] }); // beard
-  (variant % 2 ? furHat : santaHat)(b);
-
-  b.bone('aim', 'torso', [0, AIM_Y, 0]);
-  b.bone('gun', 'aim', [0, 0, 0]);
-
-  b.both((s) => {
-    const side = s > 0 ? 'R' : 'L';
-    b.bone(`arm${side}`, 'torso', [s * SHOULDER[0], SHOULDER[1], 0]);
-    b.ball([0.1, 0.095, 0.1], COAT, [0, -0.02, 0]);
-    b.post(0.082, 0.07, UPPER, COAT, [0, -UPPER / 2, 0], { seg: 8 });
-    b.bone(`fore${side}`, `arm${side}`, [0, -UPPER, 0]);
-    b.ball(0.07, COAT_DARK, [0, 0, 0]);
-    b.post(0.068, 0.076, FORE * 0.75, COAT, [0, -FORE * 0.38, 0], { seg: 8 });
-    b.post(0.085, 0.085, 0.05, WHITE, [0, -FORE * 0.72, 0], { seg: 8 });
-    b.box([0.095, 0.12, 0.1], GLOVE, [0, -FORE - 0.005, 0], { bevel: 0.032 });
-    b.box([0.036, 0.075, 0.04], GLOVE, [-s * 0.055, -FORE + 0.015, -0.03], { bevel: 0.014 });
-
-    b.bone(`thigh${side}`, 'hips', [s * 0.11, -0.03, 0]);
-    b.post(0.12, 0.1, THIGH, PANTS, [0, -THIGH / 2, 0], { seg: 8 });
-    b.bone(`shin${side}`, `thigh${side}`, [0, -THIGH, 0]);
-    b.ball(0.1, 0x3f4830, [0, 0, -0.008]);
-    b.post(0.098, 0.086, SHIN * 0.7, PANTS, [0, -SHIN * 0.3, 0], { seg: 8 });
-    b.post(0.105, 0.095, 0.16, BOOT, [0, -SHIN + 0.09, 0.0], { seg: 8 });
-    b.post(0.112, 0.112, 0.045, 0xb79468, [0, -SHIN + 0.17, 0.0], { seg: 8 });
-    b.bone(`foot${side}`, `shin${side}`, [0, -SHIN, 0]);
-    b.box([0.155, 0.11, 0.3], BOOT, [0, -0.005, -0.05], { bevel: 0.032, taperY: [0.9, 0.75] });
-    b.box([0.165, 0.03, 0.32], 0x1b1511, [0, -0.045, -0.052], { bevel: 0.01 });
-  });
-  return b.build();
-});
-
-const HEADS = 10;
 const hash = (text) => [...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
 
 const _target = new THREE.Vector3(), _pole = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _toTorso = new THREE.Matrix4();
+const _grab = new THREE.Vector3(), SINGLE = new Set(['shells', 'break', 'drum', 'bolt', 'ramrod']);
 const FEET = [['R', 1], ['L', -1]];
 
 class Hunter extends Actor {
   // Smoothed pose; every field eases towards the target of the current state.
-  #pose = { hipY: 0, pitch: 0, roll: 0, lean: 0, shift: 0, twist: 0, sit: 0, kneel: 0, lie: 0, slide: 0, air: 0, wall: 0, run: 0, aimX: 0, crouch: 0, reload: 0, sprint: 0, lying: 0 };
+  #pose = { hipY: 0, pitch: 0, roll: 0, lean: 0, shift: 0, twist: 0, sit: 0, kneel: 0, lie: 0, slide: 0, air: 0, wall: 0, run: 0, aimX: 0, crouch: 0, reload: 0, sprint: 0, lying: 0, drive: 0 };
   #phase = 0; #time = Math.random() * 10; #recoil = 0;
   #weapon = null;
 
   constructor({ color = '#ff8a3d', name = '' } = {}) {
-    super(hunterModel(`${color}|${hash(name) % HEADS}`), { name, color, headY: HUNTER.eye, tagY: 2.3, times: { shoot: 0.12, kick: 0.45, reload: 2, quack: 0.5, attack: 0.4, ability: 0.5 } });
+    super(hunterModel(`${color}|${hash(name) % LOOKS}`), { name, color, headY: HUNTER.eye, tagY: 2.3, times: { shoot: 0.12, kick: 0.45, reload: 2, quack: 0.5, attack: 0.4, ability: 0.5 } });
     this.gun = new THREE.Mesh(undefined, bodyMaterial);
     this.gun.castShadow = true;
     this.gun.visible = false;
@@ -154,7 +60,7 @@ class Hunter extends Actor {
    * Optional extras: `move` = movement direction relative to the view (radians, 0 forward, PI backwards);
    * `seat` = truck seat index, passengers in the bed (2, 3) kneel instead of sitting.
    */
-  animate({ dt, speed = 0, vy = 0, flags = F.GROUND, pitch = 0, weapon = null, dead = false, down = false, move = 0, seat = 0 }) {
+  animate({ dt, speed = 0, vy = 0, flags = F.GROUND, pitch = 0, weapon = null, dead = false, down = false, move = 0, seat = 0, steer = 0 }) {
     this.#setWeapon(weapon);
     this.#time += dt;
     this.#recoil = damp(this.#recoil, 0, 14, dt);
@@ -167,6 +73,8 @@ class Hunter extends Actor {
     ease('lying', dead ? 1 : 0, 6);
     ease('sit', seated ? 1 : 0, 16);
     ease('kneel', kneeling ? 1 : 0, 16);
+    ease('drive', seated && seat === 0 ? 1 : 0, 12);
+    this.steer = damp(this.steer ?? 0, seated ? steer : 0, 10, dt);
     ease('slide', slide ? 1 : 0, 16);
     ease('crouch', crouch ? 1 : 0);
     ease('air', air ? 1 : 0, 11);
@@ -241,7 +149,7 @@ class Hunter extends Actor {
     const cos = Math.cos(p.twist * (1 - p.lie)), sin = Math.sin(p.twist * (1 - p.lie));
     armR.position.set(SHOULDER[0] * cos, SHOULDER[1], -SHOULDER[0] * sin);
     armL.position.set(-SHOULDER[0] * cos, SHOULDER[1], SHOULDER[0] * sin);
-    this.gun.visible = !!this.#weapon && !dead && !down;
+    this.gun.visible = !!this.#weapon && !dead && !down && p.drive < 0.5;
     aim.updateMatrix(); gun.updateMatrix();
     _toTorso.multiplyMatrices(aim.matrix, gun.matrix);
 
@@ -258,11 +166,13 @@ class Hunter extends Actor {
     if (armed && !throwing) {
       _target.fromArray(this.def.fore);
       _target.y -= 0.02;
-      const trip = p.reload * (0.5 + 0.5 * Math.sin(this.#time * 7));
+      const beat = this.#time * 7, trip = p.reload * (0.5 + 0.5 * Math.sin(beat)), bringing = p.reload > 0.4 && Math.cos(beat) < 0.25;
+      const single = SINGLE.has(this.def.reload);
+      setShown(this.bones.mag, bringing && !single); setShown(this.bones.shell, bringing && single);
       _target.applyMatrix4(_toTorso);
       _target.x = lerp(_target.x, -0.12, trip); _target.y = lerp(_target.y, 0.12, trip); _target.z = lerp(_target.z, -0.24, trip);
       _pole.set(-0.8, -1, 0.2);
-    } else this.#freeHand(-1, p, down);
+    } else { this.#freeHand(-1, p, down); setShown(this.bones.mag, false); setShown(this.bones.shell, false); }
     solveLimb(armL, foreL, UPPER, FORE, _target, _pole);
   }
 
@@ -270,6 +180,10 @@ class Hunter extends Actor {
     const swing = Math.cos(this.#phase + (s > 0 ? Math.PI : 0)) * 0.24 * Math.min(p.run, 1);
     _target.set(s * 0.34, 0.02 + Math.abs(swing) * 0.4, -0.05 - swing);
     _pole.set(s * 0.4, -0.2, 1);
+    if (p.drive > 0.01) { // both hands on the wheel
+      const a = -this.steer * 0.7 + (s > 0 ? 0 : Math.PI);
+      _target.lerp(_grab.set(Math.cos(a) * 0.17, 0.3 + Math.sin(a) * 0.14, -0.36 - Math.sin(a) * 0.08), p.drive); _pole.set(s, -0.7, 0.4);
+    }
     if (p.lie < 0.01) return;
     const wave = down && s > 0 ? Math.sin(this.#time * 9) * 0.2 : 0;
     if (down && s > 0) _target.lerp(_pole.set(0.3 + wave, 0.62, -0.42), p.lie);

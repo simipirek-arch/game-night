@@ -37,6 +37,12 @@ export const WEAPONS = {
   crossbow: { name: 'Tichá kuše',      cat: 'speciální', price: 650, kind: 'projectile', dmg: 120, head: 1.8, rpm: 60, auto: false, mag: 1, reserve: 18, reload: 1.5, pellets: 1, spread: 0.6, aimSpread: 0.05, recoil: [1.2, 0.2], falloff: [999, 999, 1], zoom: 1.8, move: 0.97, silent: true, proj: { speed: 75, gravity: 9, radius: 0, fuse: 5, impact: true, direct: true, bounce: 0, model: 'bolt' } },
   lmg:      { name: 'Pan Kulomet',     cat: 'těžké',    price: 1800, kind: 'hitscan', dmg: 28, head: 2.1, rpm: 700, auto: true,  mag: 100, reserve: 100, reload: 4.6, pellets: 1, spread: 3.0, aimSpread: 1.0, recoil: [0.9, 0.6], falloff: [40, 100, 0.65], zoom: 1.3, move: 0.8 },
   railgun:  { name: 'Bleskovod',       cat: 'speciální', price: 2300, kind: 'hitscan', dmg: 150, head: 1.6, rpm: 45, auto: false, mag: 3, reserve: 12, reload: 3.2, pellets: 1, spread: 0.3, aimSpread: 0.0, recoil: [4.5, 0.5], falloff: [300, 400, 1], zoom: 2.0, move: 0.88, pierce: true, beam: true }, // pierces actors
+  lever:    { name: 'Kovbojka',        cat: 'pušky',    price: 750,  kind: 'hitscan', dmg: 62, head: 2.3, rpm: 130, auto: false, mag: 8, reserve: 40, reload: 2.8, pellets: 1, spread: 1.5, aimSpread: 0.2, recoil: [2.6, 0.5], falloff: [45, 110, 0.7], zoom: 1.5, move: 0.96 },
+  tommy:    { name: 'Mafián 1928',     cat: 'samopaly', price: 850,  kind: 'hitscan', dmg: 22, head: 1.9, rpm: 720, auto: true, mag: 50, reserve: 150, reload: 2.7, pellets: 1, spread: 2.3, aimSpread: 1.2, recoil: [0.75, 0.45], falloff: [20, 55, 0.5], zoom: 1.2, move: 0.93 },
+  musket:   { name: 'Mušketa po prapradědovi', cat: 'speciální', price: 550, kind: 'hitscan', dmg: 165, head: 1.6, rpm: 60, auto: false, mag: 1, reserve: 14, reload: 3.6, pellets: 1, spread: 2.0, aimSpread: 0.5, recoil: [6, 1], falloff: [35, 90, 0.5], zoom: 1.5, move: 0.95 },
+  flamer:   { name: 'Rožnič',          cat: 'těžké',    price: 1700, kind: 'hitscan', dmg: 6, head: 1, rpm: 600, auto: true, mag: 80, reserve: 160, reload: 3.4, pellets: 1, spread: 5, aimSpread: 4, recoil: [0.1, 0.1], falloff: [8, 13, 0.3], range: 13, zoom: 1.05, move: 0.88, flame: true, burn: { dps: 12, time: 3 } }, // a cone of fire, sets animals alight; water puts it out
+  harpoon:  { name: 'Harpuna na velryby', cat: 'speciální', price: 900, kind: 'projectile', dmg: 70, head: 1.4, rpm: 50, auto: false, mag: 1, reserve: 12, reload: 2.2, pellets: 1, spread: 0.5, aimSpread: 0.1, recoil: [2.5, 0.4], falloff: [999, 999, 1], zoom: 1.4, move: 0.94, proj: { speed: 55, gravity: 8, radius: 0, fuse: 1.2, impact: true, direct: true, pull: 16, bounce: 0, model: 'harpoon' } }, // drags the animal towards the shooter
+  netgun:   { name: 'Síťomet',         cat: 'speciální', price: 700, kind: 'projectile', dmg: 5, head: 1, rpm: 45, auto: false, mag: 1, reserve: 8, reload: 2.6, pellets: 1, spread: 0.6, aimSpread: 0.3, recoil: [2, 0.4], falloff: [999, 999, 1], zoom: 1.2, move: 0.96, proj: { speed: 32, gravity: 9, radius: 0, fuse: 2, impact: true, direct: true, root: 2, bounce: 0, model: 'net' } }, // the animal cannot move for root seconds, ducks fall down
   // Explosives. mag 1 = thrown by hand. sticky = stays where it lands.
   egg:      { name: 'Výbušné vejce',   cat: 'výbušniny', price: 200, kind: 'projectile', dmg: 95, head: 1, rpm: 80, auto: false, mag: 1, reserve: 4, reload: 0.6, pellets: 1, spread: 0, aimSpread: 0, recoil: [0, 0], falloff: [999, 999, 1], zoom: 1, move: 1.0, proj: { speed: 22, gravity: 18, radius: 5, fuse: 5, impact: true, bounce: 0, model: 'egg' } },
   mine:     { name: 'Kravinec s překvapením', cat: 'výbušniny', price: 300, kind: 'projectile', dmg: 150, head: 1, rpm: 50, auto: false, mag: 1, reserve: 2, reload: 0.9, pellets: 1, spread: 0, aimSpread: 0, recoil: [0, 0], falloff: [999, 999, 1], zoom: 1, move: 1.0, proj: { speed: 6, gravity: 20, radius: 5.5, fuse: 90, impact: false, bounce: 0, sticky: true, arm: 1.2, trigger: 2.2, model: 'mine' } }, // explodes when an animal or wildlife comes within trigger metres
@@ -85,6 +91,31 @@ export const ANIMALS = {
             desc: 'Pomalý tank. Převrátí auto a řevem zpomalí lovce.' },
 };
 export const ANIMAL_IDS = Object.keys(ANIMALS); // index is sent over the network
+
+/** The rare boss of the wildlife: a huge bear. `scale` is for the picture; reward is shared by the hunters, points go to their team. */
+export const BOSS = { ...ANIMALS.bear, name: 'Brumla, král lesa', hp: 900, scale: 1.35, radius: 1.1, height: 2.6, eye: 2.4, walk: 4.5, sprint: 8,
+  atk: { ...ANIMALS.bear.atk, dmg: 75, range: 3.6 }, reward: 600, points: 4, value: 2, chance: 0.4 }; // value = factor of the sale price
+
+/** What the computer-controlled animals do. Metres, seconds; dmg is what they really deal. */
+export const WILD = {
+  mix: [['duck', 3], ['rabbit', 2], ['wolf', 2], ['boar', 1]], // how many live at once; a missing one comes back after respawn
+  respawn: 15, sight: 15, noise: 28, biteScale: 0.6, howlRadius: 45, moods: ['alert', 'warn', 'flee', 'howl', 'charge', 'stun', 'steal', 'rage'],
+  rabbit: { dig: 2.4, digEvery: 12, warn: 25, thiefEvery: 30, loot: 0.3 },
+  duck: { alt: 9, bombEvery: 2.6, bombs: 4, bombDmg: 25, bombRadius: 3 },
+  wolf: { stalk: 18, retreat: 0.35, pounce: { dmg: 22, forward: 13, up: 4, cooldown: 4.5 }, eat: 9 },
+  boar: { guard: 11, warn: 1.3, speed: 16, time: 1.3, dmg: 34, force: 14, truckDmg: 90, stun: 2.6, rest: 2.2 },
+  bear: { smell: 60, roarEvery: 13, truckDmg: 110, rip: 2 },
+};
+
+/** Players controlled by the server. react = seconds before the first shot, err = aiming error in degrees, turn = degrees per second. */
+export const BOT = {
+  names: ['Franta', 'Pepa', 'Mařka', 'Lojza', 'Božena', 'Venca', 'Jarda', 'Květa', 'Standa', 'Blažena', 'Vašek', 'Růža'],
+  levels: {
+    easy: { name: 'Lehcí', react: 0.85, err: 4.6, turn: 200, gap: 0.17, bold: 0.5 },
+    normal: { name: 'Normální', react: 0.5, err: 2.7, turn: 320, gap: 0.12, bold: 0.75 },
+    hard: { name: 'Těžcí', react: 0.28, err: 1.5, turn: 480, gap: 0.08, bold: 1 },
+  },
+};
 
 export const TRUCK = {
   name: 'Kachnomobil', hp: 600, length: 5.2, width: 2.2, height: 1.9, wheelBase: 3.1, wheelRadius: 0.45,
@@ -137,7 +168,7 @@ export const TEAM_MODE = {
   id: 'teams', name: 'Lovci proti zvěři', roundsPerHalf: 3, roundTime: 120, prepTime: 15, roundEndTime: 6,
   halftime: 12, matchEndTime: 25, animalLives: 5, respawnTime: 4, startMoney: 500, roundMoney: 400,
   killMoney: 100, assistMoney: 50, assistTime: 10, wildKillMoney: 30, killPoints: 2, wildKillPoints: 0, salePoints: 3, wildSalePoints: 1, wipeBonus: 5,
-  wildlife: 6, eatTime: 5, // an animal carrying a carcass for eatTime seconds eats it and gains a life
+  wildlife: 8, eatTime: 5, // an animal carrying a carcass for eatTime seconds eats it and gains a life
 };
 
 export const MODES = { teams: { name: TEAM_MODE.name, desc: 'Dva poločasy, týmy si prohodí role.' } };

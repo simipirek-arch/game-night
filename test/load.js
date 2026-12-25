@@ -1,5 +1,6 @@
 // Load test with a throttled server process (Linux, root, cgroup v1 or v2 cpu controller).
-// node test/load.js [map=city] [seconds=60] [cpu=0.1] [bots=8] [brawl]     cpu=0 means no limit
+// node test/load.js [map=city] [seconds=60] [cpu=0.1] [clients=8] [brawl|-] [bots=0]     cpu=0 means no limit
+// bots: players controlled by the server, on top of the clients, e.g. `node test/load.js jungle 60 0.1 2 - 6`
 // brawl: animals are dropped next to a hunter every 4 s, so that blades, chainsaws and pitchforks never rest
 // The server runs with a small harness that keeps hunters alive and the round going, so the fighting never stops,
 // and reports its own event loop delay.
@@ -54,14 +55,14 @@ async function serve() {
   });
 }
 
-async function main([map = 'city', seconds = '60', cpu = '0.1', count = '8', brawl = '']) {
+async function main([map = 'city', seconds = '60', cpu = '0.1', count = '8', brawl = '', inner = '0']) {
   const { Bot } = await import('./bot.js');
   const { buildMap } = await import('../shared/maps/index.js');
   const port = await new Promise((r) => { const s = createServer().listen(0, () => { const { port: p } = s.address(); s.close(() => r(p)); }); });
   const group = Number(cpu) > 0 ? limit(Number(cpu)) : null;
   const entry = fileURLToPath(new URL('./load.js', import.meta.url));
   const t0 = performance.now();
-  const server = spawn('sh', ['-c', `${group ? `echo $$ > ${group.dir}/cgroup.procs; ` : ''}exec "$0" "$@"`, process.execPath, entry, 'serve'], { env: { ...process.env, PORT: String(port), BRAWL: brawl }, stdio: ['ignore', 'inherit', 'inherit'] });
+  const server = spawn('sh', ['-c', `${group ? `echo $$ > ${group.dir}/cgroup.procs; ` : ''}exec "$0" "$@"`, process.execPath, entry, 'serve'], { env: { ...process.env, PORT: String(port), BRAWL: brawl === '-' ? '' : brawl }, stdio: ['ignore', 'inherit', 'inherit'] });
   const url = `http://127.0.0.1:${port}`, bots = [];
   const usage = () => { const f = readFileSync(`/proc/${server.pid}/stat`, 'utf8').split(' '); return (Number(f[13]) + Number(f[14])) * 10; }; // ms of CPU
   const rss = () => Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${server.pid}/status`, 'utf8'))[1]) / 1024;
@@ -75,6 +76,8 @@ async function main([map = 'city', seconds = '60', cpu = '0.1', count = '8', bra
     for (let i = 2; i <= Number(count); i++) bots.push(new Bot({ url, room: bots[0].room, name: `Bot ${i}`, buildMap }));
     await Promise.all(bots.map((b) => b.ready));
     bots[0].send({ t: 'settings', map });
+    for (let i = 0; i < Number(inner); i++) bots[0].send({ t: 'bot', team: i % 2 ? 'A' : 'B', add: true });
+    await sleep(300);
     const t1 = performance.now();
     bots[0].send({ t: 'start' });
     while (!bots[0].arrivals.length) await sleep(2);

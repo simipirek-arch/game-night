@@ -12,6 +12,8 @@ import { onAttack, onAttackHit, onShoot, regenerate } from './combat.js';
 import { stepWildlife, wildList, wildRow } from './ai.js';
 import { cancelHold, onHold, stepHolds } from './holds.js';
 import { buy, sell, sellArm } from './economy.js';
+import { freshEffects, stepEffects } from './effects.js';
+import { stepBots } from './bots.js';
 import { endSpecial, specialFlags, stepSpecials } from './specials.js';
 
 const CLIENT_FLAGS = 0x3fff & ~(F.CARRY | F.SEATED); // the server knows these two itself
@@ -25,7 +27,7 @@ export function freshPlayerState() {
     carry: null, carrySince: 0, eating: false, seat: null, exitAt: -1e9, downUntil: null, downedBy: null, respawnAt: null,
     pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, flags: 0, w: 0,
     hurtAt: 0, fire: {}, hold: null, moveHit: null, special: null, placedUntil: 0,
-    arms: [], fork: null, sawDry: false, ...freshArmState(), assists: 0, sales: 0, hurtBy: new Map(), spawnedAt: -1e9,
+    arms: [], fork: null, sawDry: false, ...freshArmState(), ...freshEffects(), assists: 0, sales: 0, hurtBy: new Map(), spawnedAt: -1e9,
   };
 }
 
@@ -87,6 +89,14 @@ export class Game {
     if (p.seat !== null) exitTruck(this, p);
     detachPlayer(this, p);
     this.dirtyR = true;
+  }
+  /** A person takes a bot over: whatever it was in the middle of ends. */
+  release(p) {
+    cancelHold(this, p);
+    endSpecial(this, p);
+    endArms(this, p);
+    p.w = 0;
+    p.moveHit = null;
   }
   /** Everybody was away and the clock went on: move the deadlines, or the round would end at once. */
   resume(now) {
@@ -204,6 +214,7 @@ export class Game {
     this.dt = Math.min(0.25, Math.max(0, (now - this.now) / 1000));
     this.now = now;
     this.tick++;
+    stepBots(this);
     stepTruck(this);
     for (const p of this.players.values()) {
       if (p.seat !== null) { p.pos = seatPos(this.truck, p.seat); p.vel = [...this.truck.vel]; }
@@ -214,6 +225,7 @@ export class Game {
     stepCarcasses(this);
     stepHolds(this);
     stepSpecials(this);
+    stepEffects(this);
     regenerate(this);
     this.mode.tick(this);
     this.flush();
@@ -257,7 +269,7 @@ export class Game {
       t: 'R', phase: m.phase, half: m.half, round: m.round, endsAt: Math.round(m.endsAt), hunters: m.hunters, score: m.score,
       reason: m.reason, winner: m.winner, event: m.event,
       players: [...this.players.values()].map((p) => ({
-        id: p.id, name: p.name, team: p.team, role: p.role, species: p.species, st: p.st, lives: p.lives, money: p.money,
+        id: p.id, name: p.name, bot: p.bot || undefined, team: p.team, role: p.role, species: p.species, st: p.st, lives: p.lives, money: p.money,
         guns: p.guns, slots: p.slots, arms: p.arms, up: p.up, hp: Math.ceil(p.hp), maxHp: p.maxHp, kills: p.kills, deaths: p.deaths, assists: p.assists, bounty: this.mode.bountyOf(this, p), pts: p.pts, sold: p.sold,
         carry: p.carry, seat: p.seat, downUntil: p.downUntil && Math.round(p.downUntil), respawnAt: p.respawnAt && Math.round(p.respawnAt), ping: p.ping,
       })),

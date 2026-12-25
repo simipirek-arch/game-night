@@ -13,6 +13,8 @@ import { createHunterState, leanOffset, resetHunter, stepHunter } from './player
 import { createInteract } from './interact.js';
 import { createShooting } from './shooting.js';
 import { createFeel } from './feel.js';
+import { createMoods } from './moods.js';
+import './looks.js';
 import { createKillcam } from './killcam.js';
 import { createMelee } from './melee.js';
 import { createPace } from './pace.js';
@@ -62,6 +64,7 @@ export function createGame(ctx) {
   const projectiles = createProjectiles({ scene, models, world, fx });
   const shooting = createShooting({ world, actors, vehicle, fx, audio, viewModel, net, camera });
   const melee = createMelee({ world, actors, vehicle }), feel = createFeel(), sfx = createSfx(audio), pace = createPace(net, SEND_MS);
+  const moods = createMoods({ scene, actors, fx, camera });
   const killcam = createKillcam({ ui, rig, actors, vehicle, world });
   const interact = createInteract({ vehicle, carcasses, actors });
   const freeCam = createFreeCam(map);
@@ -98,6 +101,7 @@ export function createGame(ctx) {
 
   let R = null, me = null, body = hunter, spec = HUNTER;
   let accumulator = 0, time = 0, lastSend = 0, lastTruck = 0, prevYaw = 0, stride = 0, riding = false;
+  let rootUntil = 0;
   let slowUntil = 0, slowFactor = 1, chase = false, holding = null, prompt = null, dashHits = new Set();
   let toughUntil = 0, hasteUntil = 0, revealUntil = 0, howlTime = 1, hintAt = -9;
   let seatedAt = 0, leftSeatAt = -9, holdAgain = 0, unlockedFor = 0, atLeash = -9, seatExit = null, wanted = null, spectated = null, deathAt = 0, deathPos = null, paused = false, disposed = false, lastTick = 0, scoreShown = false, scoreAt = 0;
@@ -116,14 +120,14 @@ export function createGame(ctx) {
       fx.shake(Math.min(0.4, def.recoil[0] * 0.035));
       if (def.recoil[0] > 2) feel.kick(def.recoil[0] * 0.05, 0, (Math.random() - 0.5) * def.recoil[0] * 0.12);
     },
-    reload(id, seconds) { net.send({ t: 'reload', w: id }); viewModel.trigger('reload', seconds); audio.play('reload', { vol: 0.6 }); },
+    reload(id, seconds) { net.send({ t: 'reload', w: id }); viewModel.trigger('reload', seconds); audio.play('reload', { vol: 0.6, weapon: id }); },
     empty() { audio.play('empty', { vol: 0.6 }); },
     equip(id) { aimOn = false; viewModel.setWeapon(id, weapons.ammo > 0); },
     detonate() { net.send({ t: 'detonate' }); viewModel.trigger('attack'); audio.play('click'); },
   });
 
   const game = {
-    world, scene, camera, fx, vehicle, actors, carcasses, projectiles, weapons, shooting, mapView, delay, predicted, feel, melee, sfx,
+    world, scene, camera, fx, vehicle, actors, carcasses, projectiles, weapons, shooting, mapView, delay, predicted, feel, melee, sfx, moods,
     /** For blows of any weapon: contacts(range, cone) in view direction, feedback for them in this frame. */
     blow, landed, foresee, damageNumber, stopHands: (after = 0) => { stopIn = after; hitStop = HIT_STOP; },
     onShots, killedBy,
@@ -139,7 +143,7 @@ export function createGame(ctx) {
       if (stepsOut) body.pitch = pitch;
       if (me?.role === 'animal') resetAnimal(animal, spec); else resetHunter(hunter);
       arms.reset();
-      toughUntil = hasteUntil = 0;
+      toughUntil = hasteUntil = rootUntil = 0; moods.burn(net.id, 0);
       body.onTruck = riding = false;
       prevYaw = vehicle.view.yaw;
       accumulator = 0; deathPos = null; crouchOn = aimOn = false; chooseAt = 0;
@@ -162,6 +166,8 @@ export function createGame(ctx) {
       hurt = Math.min(1, hurt + 0.25 + amount / 60);
       if (from) feel.blast(camera.position.x - from[0], camera.position.z - from[2], body.yaw, Math.min(1, 0.25 + amount / 70));
     },
+    /** A net: no steps, no flying, no charging. */
+    root(seconds) { rootUntil = time + seconds; body.v[0] = body.v[2] = 0; },
     slow(seconds, factor) { slowUntil = time + seconds; slowFactor = factor; },
     look(yaw, pitch) { body.yaw = yaw; body.pitch = clamp(pitch, -PITCH_LIMIT, PITCH_LIMIT); },
     onR, onS, frame, heartbeat, toggleShop, toggleSpecies,
@@ -414,7 +420,7 @@ export function createGame(ctx) {
       cooldowns.ability = spec.ability.cooldown; want.ability = 0;
       attack('ability');
       dashHits = new Set();
-      if (startAbility(animal, spec)) audio.play(spec.ability.type === 'leap' ? 'jump' : 'growl');
+      if (startAbility(animal, spec)) audio.play(spec.ability.type === 'leap' ? 'jump' : 'growl', { species: me.species });
     }
   }
 
@@ -435,7 +441,7 @@ export function createGame(ctx) {
     attack('special');
     if (sp.type === 'tough') toughUntil = time + sp.time;
     if (sp.type === 'burrow') fx.dig(body.p, 5, true);
-    if (SPECIAL_SOUNDS[sp.type]) audio.play(SPECIAL_SOUNDS[sp.type], { vol: 0.8 });
+    if (SPECIAL_SOUNDS[sp.type]) audio.play(SPECIAL_SOUNDS[sp.type], { vol: 0.8, species: me.species });
   }
 
   const TRIGGERS = { primary: 'attack', ability: 'ability', special: 'special', kick: 'kick' };
@@ -533,7 +539,8 @@ export function createGame(ctx) {
       mods.leash = live && me.role === 'hunter' && R.phase === 'prep' ? leash : null;
       mods.speed = (me.role === 'hunter' && weapons.def ? weapons.def.move : 1) * (me.carry != null ? CARRY_SPEED : 1) * (time < slowUntil ? slowFactor : 1) * (me.role === 'animal' ? arms.move * (time < hasteUntil ? HASTE : 1) : 1);
       mods.aim = me.role === 'hunter' && weapons.aim > 0.5;
-      const k = active && live ? keys : idle;
+      const rooted = time < rootUntil && me.role === 'animal', k = active && live && !rooted ? keys : idle;
+      if (rooted) { stopDash(animal); animal.fly = false; body.v[0] = body.v[2] = 0; }
       if (me.role === 'hunter') { stepHunter(hunter, k, STEP, world, mods, emit); if (hunter.leashed) atLeash = time; }
       else { stepAnimal(animal, spec, k, STEP, world, mods, emit); if (animal.dash) dashContacts(); }
       if (vehicle.ready && !vehicle.flipped) {
@@ -598,6 +605,7 @@ export function createGame(ctx) {
     const renderTime = net.now() - delay.value;
     actors.update(dt, renderTime, time, camera.position);
     runLater(renderTime);
+    moods.update(dt, net.id, body.p);
     if (animal.burrow > 0 && me?.role === 'animal') digging(dt);
     projectiles.update(dt);
     for (const k in cooldowns) cooldowns[k] = Math.max(0, cooldowns[k] - dt);
@@ -787,6 +795,8 @@ export function createGame(ctx) {
   function ownStatus() {
     const show = (label, left, total) => { status.label = label; status.left = left; status.total = total; return status; };
     if (!game.alive) return null;
+    if (time < rootUntil) return show('Jsi v síti!', rootUntil - time, WEAPONS.netgun.proj.root);
+    if (moods.burns(net.id) > 0) return show('Hoříš! Voda tě uhasí', moods.burns(net.id), WEAPONS.flamer.burn.time);
     if (animal.burrow > 0) return show('Jsi pod zemí · E = vylézt', animal.burrow, ANIMALS.rabbit.special.time);
     if (time < toughUntil) return show('Tlustá kůže · −60 % poškození', toughUntil - time, ANIMALS.boar.special.time);
     if (time < revealUntil) return show(time < hasteUntil ? 'Vytí · vidíš lovce, +20 % rychlost' : 'Vytí · vidíš lovce', revealUntil - time, howlTime);
@@ -865,7 +875,7 @@ export function createGame(ctx) {
     renderer.onResize = null;
     killcam.stop(); later.length = 0; arms.clear();
     renderer.setFx?.(NO_FX); audio.heartbeat?.(0);
-    actors.clear(); carcasses.clear(); projectiles.clear(); vehicle.dispose(); mapView.dispose();
+    moods.clear(); actors.clear(); carcasses.clear(); projectiles.clear(); vehicle.dispose(); mapView.dispose();
     audio.setAmbient(null);
     fx.dispose();
     // Model geometry is shared by all matches; the bone textures belong to this one.

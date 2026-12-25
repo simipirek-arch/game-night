@@ -1,5 +1,5 @@
 // Everybody else on the map: interpolated players and wildlife with their models and footsteps.
-import { ANIMALS, ANIMAL_IDS, ANIMAL_WEAPON_IDS, F, HUNTER, TEAM_COLORS, TRUCK, WEAPON_IDS } from '../../shared/defs.js';
+import { ANIMALS, ANIMAL_IDS, ANIMAL_WEAPON_IDS, BOSS, F, HUNTER, TEAM_COLORS, TRUCK, WEAPON_IDS } from '../../shared/defs.js';
 import { angleDiff } from './math.js';
 import { createHistory } from './history.js';
 import { toTruckLocal, truckPoint } from './truck.js';
@@ -16,22 +16,24 @@ export function createActors({ scene, models, world, vehicle, audio, fx }) {
   const list = new Map();
   const dying = []; // {a, age, v, side, y}: models that fall over; no longer in the list
   const gold = new Set(); // wildlife with a price on its head: the golden duck
+  const bosses = new Set();
   let roster = new Map(), myId = 0, newest = 0, revealed = false;
   const read = { p: [0, 0, 0], a: [0, 0], v: [0, 0, 0] }, local = [0, 0, 0], eye = [0, 0, 0];
 
   function describe(id, w) {
     const p = roster.get(id);
     if (p) return { kind: p.role, species: p.species, team: p.team, name: p.name };
-    return { kind: 'animal', species: ANIMAL_IDS[w] ?? ANIMAL_IDS[0], team: null, name: null, gold: gold.has(id) };
+    return { kind: 'animal', species: ANIMAL_IDS[w] ?? ANIMAL_IDS[0], team: null, name: null, gold: gold.has(id), boss: bosses.has(id) };
   }
 
   function create(id, info) {
     const color = info.team ? TEAM_COLORS[info.team] : info.gold ? GOLD_COLOR : WILD_COLOR;
     const model = info.kind === 'hunter' ? models.createHunter({ color, name: info.name }) : models.createAnimal(info.species, { color, name: info.name, gold: info.gold });
     model.group.rotation.order = 'YXZ';
+    if (info.boss) model.group.scale.setScalar(BOSS.scale);
     scene.add(model.group);
     return {
-      id, ...info, model, spec: info.kind === 'hunter' ? HUNTER : ANIMALS[info.species],
+      id, ...info, model, spec: info.kind === 'hunter' ? HUNTER : info.boss ? BOSS : ANIMALS[info.species],
       history: createHistory(), pos: [0, 0, 0, 0], v: [0, 0, 0], pitch: 0, flags: 0, w: 0, hp: 1,
       seat: null, st: 'alive', visible: false, seen: performance.now(), stride: 0, speed: 0, placed: false, mound: null, digAt: 0, diving: false,
     };
@@ -44,7 +46,7 @@ export function createActors({ scene, models, world, vehicle, audio, fx }) {
     if (list.get(a.id) === a) list.delete(a.id);
   }
 
-  const same = (a, info) => a.kind === info.kind && a.species === info.species && a.team === info.team && a.name === info.name && !a.gold === !info.gold;
+  const same = (a, info) => a.kind === info.kind && a.species === info.species && a.team === info.team && a.name === info.name && !a.gold === !info.gold && !a.boss === !info.boss;
   const state = { speed: 0, vy: 0, flags: 0, pitch: 0, weapon: null, dt: 0, dead: false, down: false, time: 0, move: 0, seat: 0 };
 
   const api = {
@@ -56,7 +58,7 @@ export function createActors({ scene, models, world, vehicle, audio, fx }) {
       for (const a of [...list.values()]) if (a.id < WILD_ID && !roster.has(a.id)) remove(a);
     },
     /** Wildlife roster `W`. */
-    setWild(rows) { gold.clear(); for (const w of rows) if (w.gold) gold.add(w.id); },
+    setWild(rows) { gold.clear(); bosses.clear(); for (const w of rows) { if (w.gold) gold.add(w.id); if (w.boss) bosses.add(w.id); } },
     /** rows = everybody on the map (wildlife only in every other snapshot), gone = ids that left it. */
     snapshot(ts, rows, gone) {
       newest = Math.max(newest, ts);
@@ -95,7 +97,7 @@ export function createActors({ scene, models, world, vehicle, audio, fx }) {
     teleport(id) { const a = list.get(id); if (a) { a.history.clear(); a.placed = false; } },
     trigger(id, name, options) { list.get(id)?.model.trigger(name, options); },
     flash(id) { list.get(id)?.model.flash(); },
-    nameOf(id) { const p = roster.get(id); return p ? p.name : ANIMALS[list.get(id)?.species]?.name ?? 'Zvíře'; },
+    nameOf(id) { const p = roster.get(id); return p ? p.name : list.get(id)?.spec.name ?? 'Zvíře'; },
     /** After a howl the animals see hunters through walls. */
     set revealed(on) { revealed = on; },
     /** Eye position of an actor as drawn. */
