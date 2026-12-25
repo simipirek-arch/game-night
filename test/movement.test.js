@@ -245,3 +245,22 @@ test('people stand on the bed, ride along and get pushed out of the cabin', () =
   assert.ok(Math.abs(rayTruck({ ...pose, yaw: 0 }, [5, 1, -0.5], [-1, 0, 0], 50) - 3.9) < 1e-6);
   assert.equal(rayTruck({ ...pose, yaw: 0 }, [5, 3, 0], [-1, 0, 0], 50), Infinity);
 });
+
+test('the prep zone holds a hunter without jitter and pulls a distant one in smoothly', () => {
+  const leash = { x: 0, z: 0, r: 5 };
+  const { s, run } = hunter([0, 0, 0]);
+  run(1.5, keys({ forward: 1, sprint: true }), mods({ leash }));
+  let low = Infinity, high = 0;
+  for (let i = 0; i < 60; i++) {
+    stepHunter(s, keys({ forward: 1, right: 1, sprint: true }), DT, world, mods({ leash }), () => {});
+    const d = Math.hypot(s.p[0], s.p[2]);
+    low = Math.min(low, d); high = Math.max(high, d);
+    assert.ok(s.leashed);
+  }
+  assert.ok(high <= 5 + 1e-9 && high - low < 0.01, `${low} .. ${high}`);
+  const far = hunter([0, 0, 12]);
+  far.run(DT, keys(), mods({ leash }));
+  assert.ok(far.s.p[2] > 11.5, 'no jump');
+  far.run(1, keys(), mods({ leash }));
+  assert.ok(far.s.p[2] < 5.01);
+});

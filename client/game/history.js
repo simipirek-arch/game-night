@@ -3,6 +3,7 @@ import { angleDiff, lerp } from './math.js';
 
 const KEEP = 24;
 const MAX_EXTRAPOLATE = 150; // ms
+const MAX_LATE = 265;        // ms; the largest delay is not exceeded anyway
 const SNAP = 6;              // metres between samples that count as a teleport
 
 export function createHistory() {
@@ -51,7 +52,7 @@ export function createDelay() {
     /** late = local estimate of server time at arrival minus the snapshot's time, in ms. */
     arrived(late) {
       if (late > 1000 || late < -1000) return; // stalled tab or clock not settled
-      worst = Math.max(late, worst - 1.2);     // forgets a spike of 100 ms in about 4 s
+      worst = Math.min(MAX_LATE, Math.max(late, worst - 1.2)); // forgets a spike of 100 ms in about 4 s, the worst one in 10 s
     },
     update(dt) {
       const goal = Math.min(320, Math.max(100, worst + 55));

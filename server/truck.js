@@ -8,6 +8,11 @@ import { damage, push } from './combat.js';
 
 const OWNER_TIMEOUT = 1000; // ms without `tr` before the server takes over
 const RUNOVER_COOLDOWN = 700;
+const STALE_REPEATS = 3;    // identical positions in a row: the driver's tab sleeps and repeats its last message
+const STUCK_TIME = 3000;    // ms without moving before the truck may be pulled out
+const LOST_TIME = 4000;     // ms inside a wall or under the ground before the server pulls it out by itself
+const HANDOVER = 500;       // ms without an owner after a teleport, so that the driver's client takes the new position
+const ROADS = new Set(['asphalt', 'dirt']);
 
 export function createTruck(map, world) {
   const t = { up: { engine: 0, armor: 0, rails: 0 }, seats: [null, null, null, null] };
@@ -19,7 +24,7 @@ export function resetTruck(t, map, world) {
   const { x, z, yaw } = map.truck;
   Object.assign(t, {
     pos: [x, world.groundAt(x, z), z], vel: [0, 0, 0], yaw, pitch: 0, roll: 0, steer: 0,
-    owner: null, ownerAt: 0, flipped: false, maxHp: maxHp(t), hp: maxHp(t), hitAt: new Map(),
+    owner: null, ownerAt: 0, holdUntil: 0, repeats: 0, anchor: null, movedAt: 0, flipped: false, maxHp: maxHp(t), hp: maxHp(t), hitAt: new Map(),
   });
   t.seats.fill(null);
   updateMatrix(t);
@@ -80,6 +85,10 @@ export function onTruckState(g, p, m) {
   const pos = vec(m.p, 500), vel = vec(m.v, 80);
   const yaw = num(m.y, -1e4, 1e4), pitch = num(m.x, -7, 7), roll = num(m.r, -7, 7);
   if (!pos || !vel || yaw !== yaw || pitch !== pitch || roll !== roll) return;
+  const half = g.map.half;
+  pos[0] = num(pos[0], -half, half); pos[2] = num(pos[2], -half, half);
+  t.repeats = dist(pos, t.pos) < 0.005 ? t.repeats + 1 : 0;
+  if (t.repeats >= STALE_REPEATS) vel.fill(0); // otherwise a frozen truck would run people over
   t.pos = pos; t.vel = vel; t.yaw = yaw; t.pitch = pitch; t.roll = roll;
   t.steer = num(m.st, -2, 2) || 0;
   t.ownerAt = g.now;
@@ -87,6 +96,9 @@ export function onTruckState(g, p, m) {
   const bump = Math.abs(num(m.b, -100, 100)) || 0;
   if (bump > TRUCK.bumpEject && !t.up.rails) ejectFromBed(g, 1 + Math.floor((bump - TRUCK.bumpEject) / 4), bump);
 }
+
+/** In prep people may take their seats, but nobody drives off. */
+const mayDrive = (g) => g.match.phase !== 'prep' && g.now >= g.truck.holdUntil;
 
 export function enterTruck(g, p, seat) {
   const t = g.truck;
@@ -98,7 +110,7 @@ export function enterTruck(g, p, seat) {
   if (p.carry !== null) stowCarried(g, p);
   p.seat = i;
   t.seats[i] = p.id;
-  if (i === 0) { t.owner = p.id; t.ownerAt = g.now; }
+  if (i === 0 && mayDrive(g)) { t.owner = p.id; t.ownerAt = g.now; }
   g.dirtyR = true;
 }
 
@@ -161,14 +173,53 @@ export function rightTruck(g) {
 
 export function stepTruck(g) {
   const t = g.truck, dt = g.dt;
-  if (t.owner !== null) {
-    const stopped = Math.hypot(t.vel[0], t.vel[1], t.vel[2]) < 0.3;
-    if (g.now - t.ownerAt > OWNER_TIMEOUT || (stopped && t.seats[0] !== t.owner)) { t.owner = null; g.dirtyR = true; }
-  } else {
-    if (t.seats[0] !== null) { t.owner = t.seats[0]; t.ownerAt = g.now; g.dirtyR = true; } // driver's packets resumed or are late
-    coast(g, t, dt);
-  }
+  const silent = g.now - t.ownerAt > OWNER_TIMEOUT, stopped = Math.hypot(t.vel[0], t.vel[1], t.vel[2]) < 0.3;
+  if (t.owner !== null && t.owner !== t.seats[0] && (silent || stopped)) { t.owner = null; g.dirtyR = true; }
+  if (t.owner === null && t.seats[0] !== null && mayDrive(g)) { t.owner = t.seats[0]; t.ownerAt = g.now; g.dirtyR = true; }
+  else if (t.owner === null || silent) coast(g, t, dt); // a silent driver keeps the wheel, but the truck rolls out
+  watchTruck(g, t);
   runOver(g, t);
+}
+
+/** Keeps the time since the truck last got anywhere and rescues it from places it cannot leave. */
+function watchTruck(g, t) {
+  if (!t.anchor || dist(t.pos, t.anchor) > 1.5) { t.anchor = [...t.pos]; t.movedAt = g.now; return; }
+  if (g.tick % 10 || g.now - t.movedAt < LOST_TIME) return;
+  const [x, y, z] = t.pos;
+  const [dx, dz] = g.world.collideCircle(x, z, 0.6, y + 0.7, y + 1.5);
+  if (Math.hypot(dx, dz) > 0.3 || y < g.map.heightAt(x, z) - 1) moveToOpenSpot(g);
+}
+export const canUnstick = (g) => !g.truck.flipped && g.match.phase === 'live' && g.now - g.truck.movedAt >= STUCK_TIME;
+
+/** Is there room for the truck at (x, z) under the open sky, on fairly level dry ground? */
+function isOpenSpot(g, x, z) {
+  const { half, heightAt, waterLevel } = g.map, y = heightAt(x, z);
+  if (Math.abs(x) > half - 5 || Math.abs(z) > half - 5 || (waterLevel !== null && y < waterLevel)) return false;
+  for (const [dx, dz] of [[0, 0], [1.6, 0], [-1.6, 0], [0, 1.6], [0, -1.6]]) {
+    if (Math.abs(g.world.groundAt(x + dx, z + dz) - y) > 0.5) return false;
+  }
+  if (g.world.collideCircle(x, z, 3, y + 0.5, y + TRUCK.height)[2]) return false;
+  let free = true;
+  g.eachActor((a) => { if (inPlay(a) && a.seat == null && dist(a.pos, [x, y, z]) < 3) free = false; });
+  return free;
+}
+
+/** Puts the truck with its crew and cargo on the nearest road, or on any open ground, or back at its spawn. */
+export function moveToOpenSpot(g) {
+  const t = g.truck, [x0, , z0] = t.pos, { groundType, truck: home } = g.map;
+  let spot = null, any = null;
+  for (let r = 4; r <= 48 && !spot; r += 4) {
+    for (let i = 0; i < 16 && !spot; i++) {
+      const a = i / 16 * Math.PI * 2, x = x0 + Math.cos(a) * r, z = z0 + Math.sin(a) * r, road = ROADS.has(groundType(x, z));
+      if ((road || !any) && isOpenSpot(g, x, z)) { if (road) spot = [x, z]; else any = [x, z]; }
+    }
+  }
+  const [x, z] = spot ?? any ?? [home.x, home.z];
+  if (!spot && !any) t.yaw = home.yaw;
+  Object.assign(t, { pos: [x, g.world.groundAt(x, z), z], vel: [0, 0, 0], pitch: 0, roll: 0, steer: 0, owner: null, holdUntil: g.now + HANDOVER, repeats: 0, anchor: null });
+  updateMatrix(t);
+  g.dirtyR = true;
+  g.emit({ t: 'righted' });
 }
 
 function coast(g, t, dt) {

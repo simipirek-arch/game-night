@@ -1,9 +1,15 @@
 // Headless bot client. CLI: node test/bot.js <url> <room> <count>   e.g. node test/bot.js http://localhost:3000 ABCDE 5
-// Bots walk around, shoot or bite the nearest enemy, buy guns and pick a random species.
+// Bots walk around, shoot or bite the nearest enemy, buy guns and explosives, fly, drive the truck, haul carcasses
+// to the shop and measure the connection: a realistic load, not good players.
 import { pathToFileURL } from 'node:url';
 import WebSocket from 'ws';
 import { ANIMALS, ANIMAL_IDS, F, HUNTER, NET_HZ, WEAPONS, WEAPON_IDS } from '../shared/defs.js';
 import { createWorld } from '../shared/world.js';
+import { createTruckState, setTruckPose, stepTruck } from '../client/game/truck.js';
+
+const worlds = new Map(); // bots of one process share the maps
+const worldOf = (id, buildMap) => { if (!worlds.has(id)) worlds.set(id, createWorld(buildMap(id))); return worlds.get(id); };
+const DRIVE_STEPS = 6; // of 1/120 s per tick, like the client
 
 const pick = (list) => list[Math.floor(Math.random() * list.length)];
 
@@ -13,6 +19,8 @@ export class Bot {
     Object.assign(this, { name, buildMap, room });
     this.pos = [0, 0, 0]; this.vel = [0, 0, 0]; this.yaw = 0; this.grounded = true;
     this.placed = false; this.others = []; this.bytes = 0; this.nextFire = 0; this.nextTurn = 0; this.errors = [];
+    this.truck = createTruckState(); this.driving = false; this.nextAct = 0; this.nextAbility = 0; this.nextPing = 0; this.reverseUntil = 0;
+    this.carcasses = []; this.arrivals = []; this.rtts = []; this.stats = { shots: 0, throws: 0, poops: 0, drove: 0, sold: 0, kills: 0, downs: 0, booms: 0 };
     this.ws = new WebSocket(url.replace(/^http/, 'ws').replace(/\/$/, '') + '/ws');
     this.ws.on('open', () => this.send({ t: 'hello', name, room, token: null }));
     this.ws.on('message', (d) => { this.bytes += d.length; this.receive(JSON.parse(d)); });
@@ -28,26 +36,37 @@ export class Bot {
   receive(m) {
     if (m.t === 'welcome') { this.id = m.id; this.room = m.room; this.onReady(this); }
     else if (m.t === 'err') this.errors.push(m.m);
-    else if (m.t === 'game') this.world = createWorld(this.buildMap(m.map));
+    else if (m.t === 'game') { this.world = worldOf(m.map, this.buildMap); this.arrivals.length = 0; }
     else if (m.t === 'lobby' && m.state === 'lobby') { this.world = null; this.placed = false; }
     else if (m.t === 'R') this.onRound(m);
-    else if (m.t === 'S') this.others = m.a;
+    else if (m.t === 'S') { this.others = m.a; this.tr = m.tr; this.arrivals.push([performance.now(), m.ts]); }
+    else if (m.t === 'C') this.carcasses = m.list;
+    else if (m.t === 'pong') this.rtts.push(performance.now() - m.c);
     else if (m.t === 'ev') for (const e of m.l) this.onEvent(e);
   }
 
   onRound(R) {
-    const before = this.R;
+    const before = this.R, was = this.me;
     this.R = R;
     this.me = R.players.find((p) => p.id === this.id);
+    if (this.me && R.truck.owner === this.id !== this.driving) {
+      this.driving = !this.driving;
+      if (this.driving && this.tr) setTruckPose(this.truck, { p: this.tr.slice(0, 3), yaw: this.tr[3], pitch: this.tr[4], roll: this.tr[5], steer: 0 });
+    }
+    if (was?.st === 'alive' && this.me.st === 'dead') this.send({ t: 'species', s: Math.random() < 0.4 ? 'duck' : pick(ANIMAL_IDS) });
     if (R.phase !== 'prep' || before?.phase === 'prep') return;
     this.send({ t: 'species', s: pick(ANIMAL_IDS) });
     if (this.me.role === 'hunter') {
-      const affordable = WEAPON_IDS.filter((id) => WEAPONS[id].price <= this.me.money && WEAPONS[id].kind === 'hitscan' && !this.me.guns.includes(id));
+      const affordable = WEAPON_IDS.filter((id) => WEAPONS[id].price <= this.me.money && !this.me.guns.includes(id));
       if (affordable.length) this.send({ t: 'buy', kind: 'weapon', id: pick(affordable) });
     }
   }
 
   onEvent(e) {
+    if (e.t === 'sold') this.stats.sold++;
+    else if (e.t === 'kill') this.stats.kills++;
+    else if (e.t === 'down') this.stats.downs++;
+    else if (e.t === 'boom') this.stats.booms++;
     if (e.id !== this.id) return;
     if (e.t === 'spawn') { this.pos = [...e.p]; this.vel = [0, 0, 0]; this.yaw = e.yaw; this.placed = true; }
     else if (e.t === 'push') for (let i = 0; i < 3; i++) this.vel[i] += e.v[i];
@@ -66,25 +85,77 @@ export class Bot {
     return best && { id: best[0], pos: [best[1], best[2], best[3]], dist };
   }
 
+  /** Hunters with work to do near the truck and the carcasses. Returns a place to walk to or null. */
+  errand(now) {
+    const act = (m) => { if (now > this.nextAct) { this.nextAct = now + 1000; this.send({ t: 'act', ...m }); } };
+    const { shop } = this.world.map, t = this.tr;
+    if (this.me.carry != null) return [shop.x, 0, shop.z];
+    const near = (p) => Math.hypot(p[0] - this.pos[0], p[2] - this.pos[2]);
+    const c = this.carcasses.filter((x) => x.where === 'ground' && near(x.p) < 25).sort((a, b) => near(a.p) - near(b.p))[0];
+    if (c) { if (near(c.p) < 2.5) act({ a: 'pickup', id: c.id }); return c.p; }
+    if (t && !this.R.truck.flipped && this.id % 2 && this.R.truck.seats.includes(null) && near(t) < 30) {
+      if (near(t) < 4) act({ a: 'enter', seat: this.R.truck.seats.indexOf(null) });
+      return t;
+    }
+    return null;
+  }
+
+  drive(now) {
+    const s = this.truck, { shop } = this.world.map, target = this.enemy();
+    const to = this.carcasses.some((c) => c.where === 'bed') || !target ? [shop.x, 0, shop.z] : target.pos;
+    let turn = Math.atan2(s.p[0] - to[0], s.p[2] - to[2]) - s.yaw;
+    turn = Math.atan2(Math.sin(turn), Math.cos(turn));
+    if (Math.abs(s.speed) < 0.5 && now > this.reverseUntil + 1500) this.reverseUntil = now + 900;
+    const back = now < this.reverseUntil;
+    const input = this.me.seat === 0 ? { throttle: back ? -1 : 1, steer: Math.max(-1, Math.min(1, turn * 2)) * (back ? -1 : 1), handbrake: false } : null;
+    for (let i = 0; i < DRIVE_STEPS; i++) stepTruck(s, input, 1 / 120, this.world, { engine: this.R.truck.up.engine, flipped: this.R.truck.flipped }, () => {});
+    this.send({ t: 'tr', p: s.p, y: s.yaw, x: s.pitch, r: s.roll, v: s.v, st: s.steer, b: s.bump });
+    s.bump = 0;
+    this.stats.drove++;
+  }
+
   tick(dt) {
+    if (performance.now() > this.nextPing) { this.nextPing = performance.now() + 500; this.send({ t: 'ping', c: performance.now() }); }
+    if (this.world && this.driving) this.drive(performance.now());
     if (!this.world || !this.placed || !this.me || (this.me.st !== 'alive' && this.me.st !== 'down')) return;
     const hunter = this.me.role === 'hunter', spec = hunter ? HUNTER : ANIMALS[this.me.species];
     const now = performance.now(), target = this.enemy();
     const frozen = this.me.st === 'down' || (hunter && this.R.phase === 'prep');
-    if (target && target.dist < 60) this.yaw = Math.atan2(this.pos[0] - target.pos[0], this.pos[2] - target.pos[2]) + (target.dist < 12 && hunter ? 1.2 : 0);
+    const goal = hunter && this.R.phase === 'live' && this.me.seat == null ? this.errand(now) : null;
+    if (goal) this.yaw = Math.atan2(this.pos[0] - goal[0], this.pos[2] - goal[2]);
+    else if (target && target.dist < 60) this.yaw = Math.atan2(this.pos[0] - target.pos[0], this.pos[2] - target.pos[2]) + (target.dist < 12 && hunter ? 1.2 : 0);
     else if (now > this.nextTurn) { this.yaw += (Math.random() - 0.5) * 2; this.nextTurn = now + 1500; }
 
     const speed = frozen ? 0 : spec.walk, k = this.grounded ? 0.4 : 0.05;
     this.vel[0] += (-Math.sin(this.yaw) * speed - this.vel[0]) * k;
     this.vel[2] += (-Math.cos(this.yaw) * speed - this.vel[2]) * k;
     this.vel[1] -= spec.gravity * dt;
-    const res = this.world.moveCapsule(this.pos, this.vel, dt, spec);
+    const flying = !hunter && spec.fly && this.R.phase === 'live';
+    if (flying) {
+      this.vel[1] = Math.max(-4, Math.min(4, 7 - (this.pos[1] - this.world.groundAt(this.pos[0], this.pos[2], this.pos[1]))));
+      if (target && target.dist < 10 && now > this.nextAbility) this.ability(now);
+    } else if (!hunter && target && target.dist < 14 && target.dist > 3 && now > this.nextAbility && this.R.phase === 'live') this.ability(now);
+    if (this.me.seat != null) {
+      this.pos = this.tr.slice(0, 3); this.pos[1] += 1;
+      if (now > this.nextAct && Math.random() < 0.002) { this.nextAct = now + 1000; this.send({ t: 'act', a: 'exit' }); }
+    }
+    const res = this.me.seat != null ? { ground: true, wall: null } : this.world.moveCapsule(this.pos, this.vel, dt, spec);
     this.grounded = res.ground;
     if (res.wall && res.ground) { this.vel[1] = spec.jump; if (Math.random() < 0.1) this.yaw += 1.5; }
 
     let w = 0;
     if (this.R.phase === 'live' && this.me.st === 'alive' && target && now > this.nextFire) w = this.attack(target, hunter, now);
-    this.send({ t: 's', p: this.pos, v: this.vel, y: this.yaw, x: 0, f: this.grounded ? F.GROUND : 0, w });
+    this.send({ t: 's', p: this.pos, v: this.vel, y: this.yaw, x: 0, f: this.grounded ? F.GROUND : flying ? F.FLY : 0, w });
+  }
+
+  ability(now) {
+    const { ability } = ANIMALS[this.me.species];
+    this.nextAbility = now + ability.cooldown * 1000;
+    this.send({ t: 'atk', k: 'ability', o: this.pos, d: [-Math.sin(this.yaw), 0, -Math.cos(this.yaw)] });
+    if (ability.type === 'poop') this.stats.poops++;
+    if (ability.forward) { this.vel[0] = -Math.sin(this.yaw) * ability.forward; this.vel[2] = -Math.cos(this.yaw) * ability.forward; this.vel[1] = ability.up; this.grounded = false; }
+    const t = this.enemy();
+    if (ability.dmg && ability.type !== 'poop' && t) setTimeout(() => this.send({ t: 'atkhit', k: ability.type, id: this.R.truck.seats.includes(t.id) ? 'truck' : t.id }), 300);
   }
 
   attack(target, hunter, now) {
@@ -96,9 +167,18 @@ export class Bot {
       this.nextFire = now + 700;
       return 0;
     }
-    const id = this.me.guns.at(-1), w = WEAPONS[id];
-    if (target.dist > 45 || this.world.blocked(o, [target.pos[0], target.pos[1] + 0.6, target.pos[2]])) return WEAPON_IDS.indexOf(id);
-    const hits = Math.random() < 0.25 ? [{ id: target.id, part: 'body', n: Math.ceil(w.pellets / 2) }] : [];
+    if (this.me.seat === 0) return 0;
+    const boom = Math.random() < 0.05;
+    const guns = this.me.guns.filter((g) => (WEAPONS[g].cat === 'výbušniny') === boom), id = guns.at(-1) ?? this.me.guns.at(-1), w = WEAPONS[id];
+    if (w.kind === 'projectile') {
+      this.send({ t: 'shoot', w: id, o, d: [[d[0], d[1] + 0.25, d[2]]] });
+      if (w.proj.remote) setTimeout(() => this.send({ t: 'detonate' }), 3000);
+      this.nextFire = now + 1500; this.stats.throws++;
+      return WEAPON_IDS.indexOf(id);
+    }
+    if (target.dist > 60) return WEAPON_IDS.indexOf(id); // sprays at walls too: load, not skill
+    const hits = Math.random() < 0.15 && !this.world.blocked(o, [target.pos[0], target.pos[1] + 0.6, target.pos[2]]) ? [{ id: target.id, part: 'body', n: Math.ceil(w.pellets / 2) }] : [];
+    this.stats.shots++;
     this.send({ t: 'shoot', w: id, o, d: Array.from({ length: w.pellets }, () => d.map((x) => x + (Math.random() - 0.5) * 0.05)), hits });
     this.nextFire = now + Math.max(60000 / w.rpm, 60) * (w.auto ? 1.2 : 2);
     return WEAPON_IDS.indexOf(id);

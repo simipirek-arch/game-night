@@ -1,6 +1,7 @@
 // WebSocket connection: hello, reconnect with backoff, server clock and round-trip estimation.
 const TOKEN_KEY = 'bgn.token';
 const PING_FAST = 700, PING_SLOW = 2500;
+const CONNECT_MS = 10000; // give up on a connection attempt that hangs
 
 function store(value) {
   try {
@@ -43,7 +44,7 @@ export function createNet(handlers) {
         nextPing = t + (pings++ < 6 ? PING_FAST : PING_SLOW);
         net.send({ t: 'ping', c: t });
       }
-      if (t - lastMessage > 12000) ws.close(); // half-open connection
+      if (t - lastMessage > 8000) ws.close(); // half-open connection
     },
     samples,
   };
@@ -52,6 +53,7 @@ export function createNet(handlers) {
     const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
     const socket = new WebSocket(`${scheme}://${location.host}/ws`);
     ws = socket;
+    setTimeout(() => { if (socket.readyState === 0) socket.close(); }, CONNECT_MS);
     socket.onopen = () => {
       if (ws !== socket) return;
       net.connected = true; nextPing = 0; pings = 0; samples.length = 0; lastMessage = performance.now();

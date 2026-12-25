@@ -32,7 +32,7 @@ export function build() {
   const heightAt = heightGrid(HALF, height);
   k.setHeight(heightAt);
 
-  const hunters = [[-6, 9.6], [-2, 9.8], [2, 9.8], [6, 9.6], [-8, 11.2], [-4, 11.4], [0, 11.4], [4, 11.4]].map(([x, z]) => ({ x: SHOP.x + x, z: SHOP.z + z, yaw: PI }));
+  const hunters = [[-6, 9.6], [-2, 9.8], [2, 9.8], [6, 9.6], [-8, 11.2], [-4, 11.4], [0, 11.4], [4, 11.4]].map(([x, z]) => ({ x: SHOP.x + x, z: SHOP.z + z, yaw: Math.atan2(x, z) })); // facing the shop and the truck
   const animals = [
     [-49, -35], [-36, -28], [-70, -44], [-70, -8], [-38, -8], [-50, 14], [-70, 36], [-39.5, 38], [-26, 36], [-16, 48], [-70, 70], [-24, 70],
     [9.5, 35], [22.7, 51], [10, 69], [34, 50], [50, 50], [46, 28], [70, 40], [70, 66], [-26, -52], [-4, 26],

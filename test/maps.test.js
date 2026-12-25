@@ -69,6 +69,13 @@ for (const id of Object.keys(MAPS)) {
     for (const h of hunters) for (const a of animals) assert.ok(Math.hypot(h.x - a.x, h.z - a.z) > 45, `${h.x},${h.z} - ${a.x},${a.z}`);
   });
 
+  test(`${id}: hunters start with the shop in view`, () => {
+    for (const h of hunters) {
+      const dx = map.shop.x - h.x, dz = map.shop.z - h.z;
+      assert.ok((-Math.sin(h.yaw) * dx - Math.cos(h.yaw) * dz) / Math.hypot(dx, dz) > 0.9, `${h.x},${h.z}`);
+    }
+  });
+
   test(`${id}: shop and truck spawn are clear`, () => {
     const { shop, truck } = map;
     for (let a = 0; a < 6.28; a += 0.3) for (let r = 0; r <= shop.r; r += 1) {

@@ -77,15 +77,29 @@ export class Game {
     detachPlayer(this, p);
     this.dirtyR = true;
   }
+  /** Everybody was away and the clock went on: move the deadlines, or the round would end at once. */
+  resume(now) {
+    const away = now - this.now;
+    this.now = now;
+    this.match.endsAt += away;
+    this.truck.movedAt += away;
+    this.wildQueue = this.wildQueue.map((t) => t + away);
+    for (const p of this.players.values()) {
+      if (p.downUntil !== null) p.downUntil += away;
+      if (p.respawnAt !== null) p.respawnAt += away;
+    }
+    this.dirtyR = true;
+  }
   /** The slot is gone for good. The room has already removed the player. */
   leave(p) {
     this.disconnect(p);
     this.mode.leave(this, p);
   }
+  sendCarcasses(p) { this.io.send(p, { t: 'C', list: carcassList(this) }); }
   /** Everything a (re)joining client needs. */
   sendAll(p) {
     this.io.send(p, this.stateR());
-    this.io.send(p, { t: 'C', list: carcassList(this) });
+    this.sendCarcasses(p);
     this.io.send(p, { t: 'W', list: wildList(this) });
     const l = [...this.projectiles.values()].filter((x) => x.stuck)
       .flatMap((x) => [{ t: 'proj', id: x.id, w: x.w, o: rv(x.pos), v: [0, 0, 0], by: x.by.id }, { t: 'stick', id: x.id, p: rv(x.pos) }]);

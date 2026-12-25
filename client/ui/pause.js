@@ -48,6 +48,16 @@ export function createPause(settings, emit, close) {
     invert.blur();
   });
 
+  // A single stray click must not throw anybody out of the match.
+  let armed = 0;
+  const disarm = () => { clearTimeout(armed); armed = 0; setText(leave, 'Opustit hru'); };
+  const leave = button('btn-ghost', '', () => {
+    if (armed) { disarm(); emit('leave'); return; }
+    setText(leave, 'Opravdu odejít? Klikni znovu');
+    armed = setTimeout(disarm, 3000);
+  });
+  disarm();
+
   const node = el('div', 'modal pause',
     el('div', 'pause-window',
       el('div', 'pause-settings',
@@ -61,7 +71,7 @@ export function createPause(settings, emit, close) {
           close();
           emit('resume');
         }),
-        button('btn-ghost', 'Opustit hru', () => emit('leave')),
+        leave,
       ),
       el('div', 'pause-controls', el('h2', null, 'Ovládání'), controlsList()),
     ),

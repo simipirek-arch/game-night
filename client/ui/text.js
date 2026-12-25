@@ -53,9 +53,15 @@ export const CONTROLS = {
   ],
   hunter: [
     ['LMB', 'střelba'], ['RMB', 'míření'], ['R', 'přebít'], ['1–5 / kolečko', 'zbraně'],
-    ['B', 'obchod'], ['G', 'hodit úlovek'],
+    ['B', 'obchod'], ['G', 'hodit úlovek'], ['X', 'auto: pohled zvenku'],
   ],
   animal: [['LMB', 'útok'], ['RMB', 'schopnost'], ['N', 'vybrat zvíře']],
+};
+
+/** Shown at the start of the first round of each half. */
+export const GOALS = {
+  hunter: ['B: nakup zbraně', 'F: nasedni do auta a najdi zvěř', 'F: seber úlovek, G: hoď ho na korbu', 'Odvez ho do kruhu VÝKUP: body a peníze', 'Kámoš leží? Drž u něj F'],
+  animal: ['N: vyber si zvíře', 'C: přikrč se a schovej se v zeleni', 'LMB: útok, RMB: schopnost', 'Zabíjej lovce, máš víc životů', 'Vlk, divočák a medvěd: F krade z korby'],
 };
 
 const KILL_CAUSES = { kick: 'kopanec', runover: 'kola od auta', poop: 'bombička', truck: 'Kachnomobil', fall: 'gravitace' };

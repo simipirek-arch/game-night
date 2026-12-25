@@ -106,8 +106,10 @@ export function onAttack(g, p, m) {
   if (!d || !isAlive(p) || p.seat !== null) return;
   const hunter = isHunter(p), spec = specOf(p);
   const move = m.k === 'kick' && hunter ? spec.kick : m.k === 'primary' && !hunter ? spec.atk : m.k === 'ability' && !hunter ? spec.ability : null;
-  if (!move || !takeToken(p.fire[m.k] ??= {}, g.now, RATE_SLACK / move.cooldown, 1)) return;
+  // Quick attacks may save up half a use: packets arrive bunched together.
+  if (!move || !takeToken(p.fire[m.k] ??= {}, g.now, RATE_SLACK / move.cooldown, m.k === 'ability' ? 1 : 1.5)) return;
   g.emit({ t: 'atk', id: p.id, k: m.k });
+  if (!hunter && g.match.phase !== 'live') return; // no shoving and slowing of hunters locked in at the shop
   if (m.k === 'kick') kick(g, p, d, move);
   else if (m.k === 'primary') bite(g, p, d, move);
   else ability(g, p, move);

@@ -92,8 +92,14 @@ function release(g, p) {
   const c = g.carcasses.get(p.carry);
   p.carry = null;
   g.dirtyR = true;
-  if (p.eating) { p.eating = false; g.emit({ t: 'hold', id: p.id, k: 'eat', pct: 0, target: null }); }
+  stopEating(g, p);
   return c;
+}
+/** Hides the progress bar. Also needed when the round ends in the middle of a meal. */
+export function stopEating(g, p) {
+  if (!p.eating) return;
+  p.eating = false;
+  g.emit({ t: 'hold', id: p.id, k: 'eat', pct: 0, target: null });
 }
 export function dropCarried(g, p) {
   if (p.carry === null) return;
@@ -162,7 +168,8 @@ function roll(g, c) {
 }
 
 function sell(g, c, byId) {
-  const by = g.players.get(byId) ?? null;
+  let by = g.players.get(byId) ?? null;
+  if (by && !isHunter(by)) by = null; // ids of players who left are used again
   if (c.where === 'carried') release(g, by);
   g.carcasses.delete(c.id);
   g.dirtyC = true;

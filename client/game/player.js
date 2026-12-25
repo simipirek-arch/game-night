@@ -165,7 +165,7 @@ export function stepHunter(s, input, dt, world, mods, emit) {
   s.ground = world.moveCapsule(s.p, v, dt, capsule).ground;
   if (s.ground && !wasGround) s.landed = true;
   if (s.ground) s.wall = null;
-  applyLeash(s, mods.leash);
+  s.leashed = applyLeash(s, mods.leash, dt);
   afterMove(s, world, dt, wasGround, oldY, fall, emit);
 
   // Camera helpers

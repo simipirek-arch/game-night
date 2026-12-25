@@ -66,7 +66,7 @@ export function createGame(ctx) {
   let R = null, me = null, body = hunter, spec = HUNTER;
   let accumulator = 0, time = 0, lastSend = 0, lastTruck = 0, prevYaw = 0, stride = 0, riding = false;
   let slowUntil = 0, slowFactor = 1, chase = false, holding = null, prompt = null, dashHits = new Set();
-  let seatedAt = 0, seatExit = null, wanted = null, spectated = null, deathAt = 0, deathPos = null, paused = false, disposed = false, lastTick = 0, scoreShown = false, scoreAt = 0;
+  let seatedAt = 0, leftSeatAt = -9, holdAgain = 0, unlockedFor = 0, atLeash = -9, seatExit = null, wanted = null, spectated = null, deathAt = 0, deathPos = null, paused = false, disposed = false, lastTick = 0, scoreShown = false, scoreAt = 0;
 
   const weapons = createWeapons({
     fire(id, def, spread) {
@@ -94,7 +94,11 @@ export function createGame(ctx) {
     /** Own actor was moved by the server. */
     place(p, yaw) {
       if (me?.seat != null) seatExit = { p, yaw, at: time }; // the matching `R` is still on its way
-      resetState(body, p, yaw);
+      // Stepping out of the truck keeps the view; a respawn turns it.
+      const v = vehicle.view.p, stepsOut = (me?.seat != null || time - leftSeatAt < 0.6) && Math.hypot(p[0] - v[0], p[2] - v[2]) < 6;
+      const pitch = body.pitch;
+      resetState(body, p, stepsOut ? body.yaw : yaw);
+      if (stepsOut) body.pitch = pitch;
       if (me?.role === 'animal') resetAnimal(animal, spec); else resetHunter(hunter);
       body.onTruck = riding = false;
       prevYaw = vehicle.view.yaw;
@@ -141,15 +145,19 @@ export function createGame(ctx) {
       if (wanted && weapons.has(wanted)) { weapons.equip(wanted); wanted = null; }
     }
     const newRound = !before || before.round !== R.round || before.half !== R.half;
-    if (newRound) { weapons.refill(); projectiles.clear(); slowUntil = 0; holding = null; }
+    if (newRound) { leftSeatAt = -9; weapons.refill(); projectiles.clear(); slowUntil = 0; holding = null; }
     if (was && was.seat !== me.seat) changeSeat(was.seat);
     if (was?.st === 'alive' && me.st !== 'alive') {
       deathAt = time; deathPos = [...body.p]; spectated = null; freeCam.startAt(body.p);
-      stopHold(); ui.shop(false); weapons.aim = 0;
+      stopHold(); weapons.aim = 0;
+      if (ui.isShopOpen()) { ui.shop(false); relock(); }
       if (me.role === 'animal' && me.lives > 0) openSpecies(true);
     }
     if (me.st === 'alive' && was && was.st !== 'alive') { spectated = null; if (R.phase !== 'prep') openSpecies(false); }
     if (before?.phase !== R.phase) changePhase(before);
+    // Overlays of the other role could not be closed with their own key.
+    if (me.role !== 'animal') openSpecies(false);
+    else if (ui.isShopOpen()) { ui.shop(false); relock(); }
     if (ui.isShopOpen()) ui.shop(true, shopState());
     if (ui.isSpeciesOpen()) ui.species(true, speciesState());
   }
@@ -174,9 +182,10 @@ export function createGame(ctx) {
       body.v.fill(0);
     } else {
       // A `spawn` event comes just before or after this; without it stand where the seat was.
-      const known = seatExit && time - seatExit.at < 0.6;
+      const known = seatExit && time - seatExit.at < 0.6, pitch = body.pitch;
       resetState(body, known ? seatExit.p : vehicle.seat(oldSeat, [0, 0, 0]), body.yaw); resetHunter(hunter);
-      seatExit = null;
+      body.pitch = pitch;
+      leftSeatAt = time; seatExit = null;
       chase = false;
     }
   }
@@ -185,7 +194,7 @@ export function createGame(ctx) {
     if (R.phase === 'prep') {
       if (me.role === 'animal') openSpecies(true);
       ui.matchEnd(null);
-    } else if (R.phase === 'live') { ui.species(false); audio.play('round_start'); relock(); }
+    } else if (R.phase === 'live') { openSpecies(false); audio.play('round_start'); relock(); }
     else if (R.phase === 'roundEnd' || R.phase === 'halftime') { if (before) audio.play('round_end'); }
     else if (R.phase === 'matchEnd') {
       input.unlock();
@@ -302,6 +311,7 @@ export function createGame(ctx) {
 
   function startHold(h) {
     if (holding && holding.k === h.k && holding.id === h.id) return;
+    if (time < holdAgain) return;
     stopHold();
     holding = { ...h, pct: 0, since: time };
     net.send({ t: 'hold', k: h.k, id: h.id, on: true });
@@ -340,7 +350,7 @@ export function createGame(ctx) {
       mods.speed = (me.role === 'hunter' && weapons.def ? weapons.def.move : 1) * (me.carry != null ? CARRY_SPEED : 1) * (time < slowUntil ? slowFactor : 1);
       mods.aim = me.role === 'hunter' && weapons.aim > 0.5;
       const k = active && live ? keys : idle;
-      if (me.role === 'hunter') stepHunter(hunter, k, STEP, world, mods, emit);
+      if (me.role === 'hunter') { stepHunter(hunter, k, STEP, world, mods, emit); if (hunter.leashed) atLeash = time; }
       else { stepAnimal(animal, spec, k, STEP, world, mods, emit); if (animal.dash) dashContacts(); }
       if (vehicle.ready && !vehicle.flipped) {
         const on = resolveOnTruck(body, spec.radius, body.crouch && spec === HUNTER ? HUNTER.crouchHeight : spec.height, pose, last, vehicle.own ? vehicle.sim.v : vehicle.v) === 'stand';
@@ -411,6 +421,9 @@ export function createGame(ctx) {
     ownSteps(dt);
     countdown();
     if (me) updateHud();
+    // Without the pointer lock the mouse does nothing; browsers sometimes grant it only after a click.
+    unlockedFor = input.active() || menuOpen() ? 0 : unlockedFor + dt;
+    ui.clickHint(unlockedFor > 0.35);
     if (performance.now() - lastSend >= SEND_MS - 4) sendState();
     if (draw) renderer.gl.render(scene, camera);
   }
@@ -435,7 +448,7 @@ export function createGame(ctx) {
       truckPoint(v, target, eye);
       if (chase && me.seat === 0) {
         target[0] = v.p[0]; target[1] = v.p[1] + 1; target[2] = v.p[2];
-        rig.orbit(target, body.yaw, body.pitch - 0.12, dt, rig.CHASE, shake);
+        rig.orbit(target, body.yaw, body.pitch - 0.2, dt, rig.CHASE, shake);
       } else {
         const rel = angleDiff(v.yaw, body.yaw);
         const tilt = v.roll * Math.cos(rel) + v.pitch * Math.sin(rel), nod = v.pitch * Math.cos(rel) - v.roll * Math.sin(rel);
@@ -549,7 +562,12 @@ export function createGame(ctx) {
     hud.hp = me.hp; hud.maxHp = me.maxHp;
     hud.stamina = spec.fly ? animal.stamina / spec.fly.stamina : 1;
     hud.speed = me.seat != null ? vehicle.speed : Math.hypot(body.v[0], body.v[2]);
-    hud.prompt = prompt ?? (isHunter && R.phase === 'prep' && game.alive && !ui.isShopOpen() && me.seat == null ? 'B – obchod' : null);
+    hud.prompt = prompt;
+    if (isHunter && R.phase === 'prep' && game.alive && !ui.isShopOpen()) {
+      if (me.seat === 0 && keys.forward) atLeash = time; // the server holds the truck until the hunt starts
+      if (time - atLeash < 0.5) hud.prompt = `Počkej u obchodu, lov začne za ${Math.max(1, Math.ceil((R.endsAt - hud.now) / 1000))} s`;
+      else if (me.seat == null) hud.prompt ??= 'B – obchod';
+    }
     hud.hold = null;
     if (holding) { hold.label = holding.label; hold.pct = holding.pct; hud.hold = hold; }
     else if (game.eating > 0) { hold.label = 'Žereš úlovek'; hold.pct = game.eating; hud.hold = hold; }
@@ -558,7 +576,10 @@ export function createGame(ctx) {
   }
   /** Progress of a held action from the server. */
   game.holdProgress = (e) => {
-    if (e.k === 'eat') { if (e.id === net.id) game.eating = e.pct; } else if (holding && e.id === net.id && e.k === holding.k) holding.pct = e.pct;
+    if (e.k === 'eat') { if (e.id === net.id) game.eating = e.pct; } else if (holding && e.id === net.id && e.k === holding.k) {
+      holding.pct = e.pct;
+      if (!e.pct) { holding = null; holdAgain = time + 0.4; } // cancelled by the server: F still held starts it again
+    }
   };
   game.eating = 0;
 
@@ -580,7 +601,13 @@ export function createGame(ctx) {
   }
 
   /** Runs on a timer: keeps the connection alive while the tab is in the background. */
-  function heartbeat() { if (performance.now() - lastSend > 200) sendState(); }
+  function heartbeat() {
+    const late = performance.now() - lastSend;
+    if (late <= 200) return;
+    // A hidden tab draws no frames: let the player fall to the ground and the truck roll to a stop.
+    if (document.hidden && R) { readKeys(false); for (let t = Math.min(late / 1000, 1); t > 0; t -= STEP) step(false); }
+    sendState();
+  }
 
   function dispose() {
     if (disposed) return;
@@ -589,7 +616,9 @@ export function createGame(ctx) {
     renderer.onResize = null;
     actors.clear(); carcasses.clear(); projectiles.clear(); vehicle.dispose(); mapView.dispose();
     audio.setAmbient(null);
-    scene.traverse((o) => { if (o.isInstancedMesh) o.dispose(); });
+    fx.dispose();
+    // Model geometry is shared by all matches; the bone textures belong to this one.
+    scene.traverse((o) => { if (o.isInstancedMesh) o.dispose(); else if (o.isSkinnedMesh) o.skeleton.dispose(); });
     scene.clear();
   }
   return game;

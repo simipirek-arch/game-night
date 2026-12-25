@@ -49,8 +49,10 @@ function paintGround(map, N) {
   }
   if (map.id === 'city') {
     // Slush and drifts on the paved parts, darker wheel tracks in the lanes
-    blur(0.5);
-    for (let i = 0; i < 420; i++) { const x = r() * S - map.half, z = r() * S - map.half, t = map.groundType(x, z); if (t === 'snow') continue; g.fillStyle = `rgba(230,237,247,${t === 'asphalt' ? 0.16 : 0.38})`; g.beginPath(); g.ellipse(X(x), X(z), (0.5 + r() * 2) * k, (0.3 + r() * 0.9) * k, r() * 3, 0, 7); g.fill(); }
+    // Collected in a small layer and blurred once: a blur per ellipse would block the graphics process for seconds.
+    const L = 1024, [lc, l] = canvas(L), e = L / S, E = (v) => (v + map.half) * e;
+    for (let i = 0; i < 420; i++) { const x = r() * S - map.half, z = r() * S - map.half, t = map.groundType(x, z); if (t === 'snow') continue; l.fillStyle = `rgba(230,237,247,${t === 'asphalt' ? 0.16 : 0.38})`; l.beginPath(); l.ellipse(E(x), E(z), (0.5 + r() * 2) * e, (0.3 + r() * 0.9) * e, r() * 3, 0, 7); l.fill(); }
+    blur(0.5); g.drawImage(lc, 0, 0, N, N);
     blur(0.25); g.strokeStyle = 'rgba(30,32,38,.14)'; g.lineWidth = 0.5 * k;
     for (const v of [-60, 60]) for (const l of [-2.8, -1.3, 1.3, 2.8]) { trace([[-60, v + l], [60, v + l]]); g.stroke(); trace([[v + l, -60], [v + l, 60]]); g.stroke(); }
     blur(0);

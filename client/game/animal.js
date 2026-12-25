@@ -118,7 +118,7 @@ export function stepAnimal(s, spec, input, dt, world, mods, emit) {
     v[0] = hit.wall[0] * 4; v[2] = hit.wall[2] * 4;
     emit('crash');
   }
-  applyLeash(s, mods.leash);
+  applyLeash(s, mods.leash, dt);
   afterMove(s, world, dt, wasGround, oldY, fall, emit);
 
   s.eye += (spec.eye * (s.crouch ? 0.7 : 1) - s.eye) * damp(16, dt);

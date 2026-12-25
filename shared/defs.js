@@ -19,7 +19,7 @@ export const WEAPONS = {
   deagle:   { name: 'Pouštní kvákal',  cat: 'pistole',  price: 350,  kind: 'hitscan', dmg: 58, head: 2.3, rpm: 170, auto: false, mag: 7,  reserve: 35,  reload: 1.8, pellets: 1, spread: 1.5, aimSpread: 0.25, recoil: [3.0, 0.8], falloff: [30, 80, 0.6],  zoom: 1.3,  move: 0.97 },
   smg:      { name: 'Hadice 90',       cat: 'samopaly', price: 600,  kind: 'hitscan', dmg: 17, head: 1.9, rpm: 850, auto: true,  mag: 50, reserve: 150, reload: 2.2, pellets: 1, spread: 2.2, aimSpread: 1.1,  recoil: [0.5, 0.35], falloff: [18, 50, 0.5], zoom: 1.2,  move: 0.98 },
   double:   { name: 'Dědova dvojka',   cat: 'brokovnice', price: 450, kind: 'hitscan', dmg: 13, head: 1.4, rpm: 280, auto: false, mag: 2, reserve: 40,  reload: 1.9, pellets: 12, spread: 5.0, aimSpread: 4.0, recoil: [5.5, 1.2], falloff: [9, 32, 0.2],  zoom: 1.1,  move: 0.97, shoveSelf: 5 },
-  pump:     { name: 'Pumpička 8',      cat: 'brokovnice', price: 700, kind: 'hitscan', dmg: 11, head: 1.4, rpm: 75,  auto: false, mag: 7, reserve: 35,  reload: 2.8, pellets: 10, spread: 3.4, aimSpread: 2.6, recoil: [3.6, 0.8], falloff: [13, 42, 0.25], zoom: 1.15, move: 0.95 },
+  pump:     { name: 'Pumpička 8',      cat: 'brokovnice', price: 700, kind: 'hitscan', dmg: 12, head: 1.4, rpm: 75,  auto: false, mag: 7, reserve: 35,  reload: 2.8, pellets: 10, spread: 3.4, aimSpread: 2.6, recoil: [3.6, 0.8], falloff: [13, 42, 0.25], zoom: 1.15, move: 0.95 },
   ak:       { name: 'Vodka 47',        cat: 'pušky',    price: 1100, kind: 'hitscan', dmg: 33, head: 2.5, rpm: 600, auto: true,  mag: 30, reserve: 90,  reload: 2.3, pellets: 1, spread: 1.6, aimSpread: 0.45, recoil: [1.15, 0.5], falloff: [40, 100, 0.7], zoom: 1.35, move: 0.93 },
   m4:       { name: 'Tichošlápek',     cat: 'pušky',    price: 1100, kind: 'hitscan', dmg: 27, head: 2.5, rpm: 680, auto: true,  mag: 25, reserve: 100, reload: 2.1, pellets: 1, spread: 1.2, aimSpread: 0.3,  recoil: [0.8, 0.3], falloff: [40, 100, 0.7], zoom: 1.4,  move: 0.94, silent: true },
   hunting:  { name: 'Myslivecká kulovnice', cat: 'odstřelovačky', price: 800, kind: 'hitscan', dmg: 85, head: 2.2, rpm: 50, auto: false, mag: 5, reserve: 25, reload: 2.7, pellets: 1, spread: 3.0, aimSpread: 0.05, recoil: [3.4, 0.6], falloff: [100, 200, 0.8], zoom: 3.2, scope: true, move: 0.94 },
@@ -108,7 +108,7 @@ export const AMMO_PRICE = 60; // refills everything
 
 export const TEAM_MODE = {
   id: 'teams', name: 'Lovci proti zvěři', roundsPerHalf: 3, roundTime: 120, prepTime: 15, roundEndTime: 6,
-  halftime: 12, matchEndTime: 25, animalLives: 5, respawnTime: 4, startMoney: 300, roundMoney: 200,
+  halftime: 12, matchEndTime: 25, animalLives: 5, respawnTime: 4, startMoney: 500, roundMoney: 400,
   killMoney: 100, wildKillMoney: 30, killPoints: 2, wildKillPoints: 0, salePoints: 3, wildSalePoints: 1, wipeBonus: 5,
   wildlife: 6, eatTime: 5, // an animal carrying a carcass for eatTime seconds eats it and gains a life
 };

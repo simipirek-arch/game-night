@@ -80,8 +80,9 @@ function createSellZone(map) {
   disc.position.set(x, y + 0.03, z); disc.renderOrder = 1; group.add(disc);
   const uT = { value: 0 }, beamMat = (h, a) => new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uT },
-    vertexShader: 'varying float vY; void main(){ vY = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: `varying float vY; uniform float uT; void main(){ float k = 1. - vY / ${h.toFixed(1)}; gl_FragColor = vec4(1., .66, .16, k * k * ${a.toFixed(2)} * (.85 + .15 * sin(uT * 2. - vY * .8))); }`,
+    vertexShader: 'varying float vY, vFar; void main(){ vY = position.y; vFar = smoothstep(4., 22., length((modelMatrix * vec4(position, 1.)).xz - cameraPosition.xz)); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+    // Faint from close by, so that it does not hide what happens at the shop.
+    fragmentShader: `varying float vY, vFar; uniform float uT; void main(){ float k = 1. - vY / ${h.toFixed(1)}; gl_FragColor = vec4(1., .66, .16, k * k * ${a.toFixed(2)} * (.15 + .85 * vFar) * (.85 + .15 * sin(uT * 2. - vY * .8))); }`,
   });
   for (const [rad, h, a] of [[r, 1.6, 0.4], [0.9, 60, 0.42]]) { const cg = new THREE.CylinderGeometry(rad, rad, h, 40, 1, true).translate(0, h / 2, 0), cm = beamMat(h, a), m = new THREE.Mesh(cg, cm); m.position.set(x, y, z); m.renderOrder = 3; group.add(m); trash.push(cg, cm); }
   const [sc, s] = canvas(512, 192);

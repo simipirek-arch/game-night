@@ -52,7 +52,7 @@ export function build() {
   k.fill(-HALF, -HALF, HALF, HALF, 'water', (x, z) => heightAt(x, z) < WATER && Math.abs(x - riverX(z)) < 11);
   k.paint.push({ k: 'raster', types: ['water'] });
 
-  const hunters = [[-9.6, 6], [-9.8, 2], [-9.8, -2], [-9.6, -6], [-11.3, 4], [-11.5, 0], [-11.3, -4], [-6, 9.6]].map(([x, z]) => ({ x: SHOP.x + x, z: SHOP.z + z, yaw: PI / 2 }));
+  const hunters = [[-9.6, 6], [-9.8, 2], [-9.8, -2], [-9.6, -6], [-11.3, 4], [-11.5, 0], [-11.3, -4], [-6, 9.6]].map(([x, z]) => ({ x: SHOP.x + x, z: SHOP.z + z, yaw: Math.atan2(x, z) })); // facing the shop and the truck
   const animals = [
     [-73, 20], [-70, 48], [-34, 40], [-10, 40], [6, 46], [36, 48], [52, 34], [72, 60], [40, 73], [-10, 70], [-44, 66], [-70, 68],
     [-70, -8], [-70, -34], [-68, -64], [-40, -66], [-22, -34], [-14, -66], [-14, -6], [38, 26], [-46, -4], [72, 18],

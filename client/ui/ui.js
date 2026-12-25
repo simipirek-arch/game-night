@@ -1,5 +1,5 @@
 // UI entry point. See docs/CONTRACT.md for the interface.
-import { el } from './dom.js';
+import { el, setShown } from './dom.js';
 import { duckArt } from './art.js';
 import { loadSettings } from './settings.js';
 import { createHome } from './home.js';
@@ -43,8 +43,11 @@ export function createUI(root) {
   const pause = createPause(settings, emit, () => { pause.node.hidden = true; });
   const loading = el('section', 'screen loading', duckArt('loading-duck'), el('p', null, 'Nabíjíme brokovnice…'));
 
+  const clickHint = el('div', 'click-hint', 'Klikni a hraj', el('small', null, 'Esc = menu'));
+  clickHint.hidden = true;
+
   const game = el('section', 'screen game',
-    hud.node, feed.kills, feed.popups, feed.banner, feed.chat,
+    hud.node, clickHint, feed.kills, feed.popups, feed.banner, feed.chat,
     shop.node, species.node, scoreboard.node, matchEnd.node, pause.node);
   const screens = { home: home.node, lobby: lobby.node, game, loading };
   root.append(...Object.values(screens), feed.toasts);
@@ -140,6 +143,8 @@ export function createUI(root) {
       feed.banner.hidden = true;
       matchEnd.node.hidden = false;
     },
+    /** The mouse is free although the match runs. */
+    clickHint: (on) => setShown(clickHint, on),
     isTyping: () => isTextField(document.activeElement),
     openChat: feed.openChat,
   };

@@ -1,10 +1,12 @@
 // The in-game overlay. update() runs every frame and only writes to the DOM when a value changes.
 import { ANIMALS, HUNTER, TEAM_COLORS, TEAM_MODE, TRUCK, WEAPONS } from '../../shared/defs.js';
 import { el, setText, setShown, setClass, setTransform } from './dom.js';
-import { TEAM_NAMES, SEAT_NAMES, clock, money, plural } from './text.js';
+import { GOALS, TEAM_NAMES, SEAT_NAMES, clock, money, plural } from './text.js';
 
 const COMPASS_ICONS = { shop: '🏪', truck: '🛻', mate: '▲', down: '✚' };
+const GOALS_TIME = 30; // seconds of the first hunt with the list of goals
 const COMPASS_RANGE = Math.PI / 2; // bearing shown at the ends of the strip
+const LABEL_WIDTH = 3.4; // rem
 const clamp01 = (v) => Math.min(1, Math.max(0, v));
 const scaleX = (node, fraction) => setTransform(node, `scaleX(${Math.round(clamp01(fraction) * 200) / 200})`);
 const otherTeam = (team) => (team === 'A' ? 'B' : 'A');
@@ -73,7 +75,17 @@ export function createHud(crosshair) {
   const bleed = createBar('bleed-bar');
   const stateBox = el('div', 'state-box', stateTitle, stateSub, bleed.node);
 
-  const node = el('div', 'hud', crosshair.node, topbar, compass, net, vitals, arsenal, abilityRow, staminaBox, truckPanel, carry, stateBox);
+  const goalLists = Object.entries(GOALS).map(([role, lines]) => [role, el('ol', null, ...lines.map((line) => el('li', null, line)))]);
+  const goals = el('div', 'goals', el('b', null, 'Co dělat'), ...goalLists.map(([, list]) => list));
+  let huntSince = null;
+  function updateGoals(R, me, now) {
+    if (R.phase !== 'live') huntSince = null; else huntSince ??= now;
+    const shown = R.round === 1 && (R.phase === 'prep' || R.phase === 'live' && now - huntSince < GOALS_TIME * 1000);
+    setShown(goals, shown);
+    if (shown) for (const [role, list] of goalLists) setShown(list, role === me.role);
+  }
+
+  const node = el('div', 'hud', crosshair.node, topbar, compass, net, goals, vitals, arsenal, abilityRow, staminaBox, truckPanel, carry, stateBox);
 
   function updateTop(R, me, now) {
     for (const team of ['A', 'B']) {
@@ -90,7 +102,7 @@ export function createHud(crosshair) {
   }
 
   function updateCompass(items) {
-    const seen = new Set();
+    const seen = new Set(), labelled = [];
     for (const item of items) {
       const key = `${item.kind}:${item.name ?? ''}`;
       seen.add(key);
@@ -110,6 +122,10 @@ export function createHud(crosshair) {
       const x = Math.round(Math.max(-1, Math.min(1, angle / COMPASS_RANGE)) * 190) / 10;
       setTransform(mark.root, `translateX(${x}rem) translateX(-50%)`);
       setClass(mark.root, 'edge', Math.abs(angle) > COMPASS_RANGE);
+      // Labels would lie on top of each other: the first one wins, the others keep only their icon.
+      const bare = labelled.some((other) => Math.abs(other - x) < LABEL_WIDTH);
+      setClass(mark.root, 'bare', bare);
+      if (!bare) labelled.push(x);
       setText(mark.dist, `${Math.round(item.dist)} m`);
     }
     for (const [key, mark] of marks) {
@@ -129,11 +145,11 @@ export function createHud(crosshair) {
       title = 'Ležíš na zemi!';
       sub = `Vykrvácíš za ${seconds(me.downUntil)} s. Ať tě někdo oživí.`;
       bleeding = (me.downUntil - now) / 1000 / HUNTER.bleedTime;
-    } else if (me.st === 'dead' && me.respawnAt > now) {
+    } else if (me.st === 'dead' && me.respawnAt > now && R.phase === 'live') {
       title = `Oživneš za ${seconds(me.respawnAt)}`;
       sub = 'N = vybrat jiné zvíře';
     } else if (me.st === 'dead') {
-      title = me.role === 'animal' ? 'Došly ti životy' : 'Ulovili tě';
+      title = me.role !== 'animal' ? 'Ulovili tě' : me.lives > 0 ? 'Kolo skončilo' : 'Došly ti životy';
       sub = 'Sleduj ostatní, vrátíš se v příštím kole.';
     } else if (me.st === 'spectate') {
       title = 'Sleduješ';
@@ -159,6 +175,7 @@ export function createHud(crosshair) {
   function update(s) {
     const { me, R, now } = s;
     updateTop(R, me, now);
+    updateGoals(R, me, now);
 
     const animal = me.role === 'animal' ? ANIMALS[me.species] : null;
     const alive = me.st === 'alive';

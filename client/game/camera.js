@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { DEG, clamp, damp, lookDir } from './math.js';
 
-const CHASE = { back: 7.5, up: 2.6 };
+const CHASE = { back: 7.5, up: 1.7 };
 const FOLLOW = { back: 4.2, up: 0.7 };
 
 export function createCameraRig(world) {

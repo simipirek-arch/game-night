@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -108,4 +110,63 @@ test('8 bots at 20 Hz for 5 s', async () => {
     for (const b of bots) b.close();
     await s.close();
   }
+});
+
+test('fuzzed messages, a flooding socket and a client that stops reading do not disturb the others', async () => {
+  const errors = [];
+  const s = await start({ port: 0, host: '127.0.0.1', buildMap: testMap, distDir: '/nonexistent', log: (...a) => errors.push(a) });
+  const bots = [];
+  try {
+    const url = `http://127.0.0.1:${s.port}`;
+    bots.push(new Bot({ url, name: 'Bot 1', buildMap: testMap }));
+    await bots[0].ready;
+    bots.push(new Bot({ url, room: bots[0].room, name: 'Bot 2', buildMap: testMap }));
+    const join = async (name) => { const c = await connect(s.port); c.send({ t: 'hello', name, room: bots[0].room, token: null }); await c.wait('welcome'); return c; };
+    const [f1, f2, stalled, flood] = [await join('F1'), await join('F2'), await join('Slow'), await join('Flood')];
+    const room = s.rooms.get(bots[0].room);
+    bots[0].send({ t: 'start' });
+    while (!room.game) await sleep(10);
+    room.game.match.endsAt = room.clock();
+    stalled.ws.pause();
+
+    const r = (list) => list[Math.floor(Math.random() * list.length)];
+    const n = () => r([0, 1, -1, 5, 100, 1e9, 0.5, null, 'x', -0, Math.random() * 60]);
+    const v = () => r([[n(), n(), n()], [Math.random() * 40, 0, Math.random() * 40], [0, 0, -1], [], null, {}]);
+    const value = () => r([n(), v(), [v(), v()], r(['ak', 'c4', 'bear', 'primary', 'ability', 'kick', 'truck', 'pounce', 'right', 'unstick', 'revive', 'enter', 'exit', 'pickup', 'throw', 'steal', 'weapon', 'upgrade', 'vest', 'A', '__proto__']), [{ id: 1, part: 'head', n: 1 }], true]);
+    const types = ['s', 'tr', 'shoot', 'detonate', 'reload', 'atk', 'atkhit', 'act', 'hold', 'buy', 'species', 'quack', 'chat', 'ping', 'team', 'settings', 'hello', 'start', 'end'];
+    const until = performance.now() + 2500;
+    while (performance.now() < until) {
+      for (const c of [f1, f2]) for (let i = 0; i < 5; i++) c.send({ t: r(types), ...Object.fromEntries(['p', 'v', 'y', 'x', 'r', 'f', 'w', 'o', 'd', 'hits', 'k', 'id', 'a', 'seat', 'on', 'kind', 's', 'st', 'b', 'm', 'c'].map((k) => [k, value()])) });
+      if (flood.ws.readyState === 1) for (let i = 0; i < 80; i++) flood.send('{"t":"quack"}');
+      await sleep(20);
+    }
+    const last = bots[1].arrivals.length;
+    await sleep(500);
+    assert.ok(bots[1].arrivals.length - last >= 7, 'snapshots go on');
+    assert.notEqual(flood.ws.readyState, 1, 'the flood was cut off');
+    assert.ok(room.game);
+    assert.deepEqual(errors, []);
+  } finally {
+    for (const b of bots) b.close();
+    await s.close();
+  }
+});
+
+test('the real entry point starts, answers behind a proxy and leaves on SIGTERM', async () => {
+  const child = spawn(process.execPath, [fileURLToPath(new URL('../server/index.js', import.meta.url))], { env: { ...process.env, PORT: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
+  try {
+    const port = await new Promise((resolve, reject) => {
+      child.stdout.on('data', (d) => { const m = /port (\d+)/.exec(d); if (m) resolve(m[1]); });
+      child.once('exit', () => reject(new Error('exited')));
+    });
+    const headers = { 'x-forwarded-for': '1.2.3.4', 'x-forwarded-proto': 'https' };
+    assert.equal((await fetch(`http://127.0.0.1:${port}/healthz`, { headers })).status, 200);
+    for (const path of ['/..%2fpackage.json', '/%2e%2e/server/index.js', '//etc/passwd', '/constructor']) assert.notEqual((await fetch(`http://127.0.0.1:${port}${path}`)).status, 200, path);
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, { headers });
+    await new Promise((r) => { ws.on('open', r); });
+    ws.on('error', () => {});
+    const gone = new Promise((r) => { child.once('exit', r); });
+    child.kill('SIGTERM');
+    assert.equal(await gone, 0);
+  } finally { child.kill('SIGKILL'); }
 });

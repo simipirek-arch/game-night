@@ -11,7 +11,8 @@ const MIN_SCALE = 0.6, WINDOW = 2;
 export function createRenderer(canvas) {
   const gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   gl.shadowMap.type = THREE.PCFShadowMap;
-  let level = LEVELS.high, scale = 1, frames = 0, time = 0, calm = 0;
+  let level = LEVELS.high, scale = 1, time = 0, calm = 0, patience = 2, raised = false;
+  const times = [];
 
   const r = {
     gl, fps: 60,
@@ -19,19 +20,29 @@ export function createRenderer(canvas) {
     setQuality(q) {
       level = LEVELS[q] ?? LEVELS.medium;
       gl.shadowMap.enabled = level.shadows;
-      scale = 1;
+      scale = 1; calm = 0; patience = 2; raised = false; times.length = time = 0;
       resize();
     },
-    /** Call once per frame. Lowers the resolution below 55 fps, raises it slowly above 100 fps. */
+    /**
+     * Call once per frame. Lowers the resolution below 55 fps and tries a higher one after some calm time.
+     * The median frame decides, so a single hitch costs nothing. With vertical sync the spare power is unknown:
+     * a rise that turns out too slow is taken back and the next try waits twice as long.
+     */
     measure(dt) {
-      if (dt > 0.5) { frames = time = 0; return; } // returning from a background tab
-      frames++; time += dt;
+      if (dt > 0.5) { times.length = time = 0; return; } // returning from a background tab
+      times.push(dt); time += dt;
       if (time < WINDOW) return;
-      r.fps = frames / time;
-      frames = time = 0;
-      if (r.fps < 55) { calm = 0; apply(scale * (r.fps < 35 ? 0.8 : 0.9)); }
-      else if (r.fps > 100 && scale < 1) { if (++calm >= 2) { calm = 0; apply(scale * 1.08); } }
-      else calm = 0;
+      r.fps = times.length / time;
+      const typical = 1 / times.sort((a, b) => a - b)[times.length >> 1];
+      times.length = time = 0;
+      if (typical < 55) {
+        if (raised) patience = Math.min(64, patience * 2);
+        calm = 0; raised = false;
+        apply(scale * (typical < 35 ? 0.8 : 0.9));
+      } else {
+        raised = false;
+        if (scale < 1 && ++calm >= patience) { calm = 0; raised = true; apply(scale * 1.12); }
+      }
     },
   };
   function apply(next) {
@@ -43,6 +54,7 @@ export function createRenderer(canvas) {
   }
   const baseRatio = () => Math.min(window.devicePixelRatio || 1, level.ratio);
   function resize() {
+    if (!window.innerWidth || !window.innerHeight) return; // minimised
     gl.setPixelRatio(baseRatio() * scale);
     gl.setSize(window.innerWidth, window.innerHeight, false);
     r.onResize?.(window.innerWidth / window.innerHeight);

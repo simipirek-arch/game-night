@@ -141,10 +141,15 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0 0.35em; border: 0.1rem
 .mark span { font-size: 0.68rem; max-width: 7rem; overflow: hidden; text-overflow: ellipsis; }
 .mark small { font-size: 0.65rem; }
 .mark.edge { opacity: 0.6; }
+.mark.bare :is(span, small) { visibility: hidden; }
 .mark-mate b { color: var(--moss); }
 .mark-down b { color: var(--rust); font-size: 1.5rem; }
 
 .net { position: absolute; top: 0.4rem; left: 0.6rem; font-size: 0.7rem; text-shadow: var(--outline); opacity: 0.85; }
+
+.goals { position: absolute; top: 2rem; left: 1rem; padding: 0.5rem 0.9rem 0.6rem; background: rgb(27 19 13 / 0.8); border-left: 0.3rem solid var(--sun); border-radius: 0.3rem; font-size: 0.85rem; }
+.goals b { font: 1.15rem var(--display); color: var(--sun); }
+.goals ol { list-style: decimal; padding-left: 1.2rem; }
 
 .vitals, .arsenal { position: absolute; bottom: 0.9rem; padding: 0.5rem 0.9rem; background: rgb(27 19 13 / 0.88); border: 0.16rem solid var(--line); box-shadow: var(--drop); }
 .vitals { left: 1rem; width: 19rem; border-radius: 0.3rem 1.4rem 0.3rem 0.3rem; }
@@ -193,6 +198,9 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0 0.35em; border: 0.1rem
 .state-title { font: 2rem var(--display); color: var(--sun); }
 .bleed-bar { height: 0.6rem; margin-top: 0.4rem; }
 .bleed-bar i { background: var(--rust); }
+
+.click-hint { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font: 3rem var(--display); color: var(--sun); text-shadow: var(--outline); background: rgb(13 9 6 / 0.45); }
+.click-hint small { font: 600 1rem var(--body); color: var(--cream); }
 
 /* Crosshair and screen centre */
 .crosshair, .hitmarker { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }

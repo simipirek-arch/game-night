@@ -309,7 +309,7 @@ test('truck: seats, driving, cargo, bumps, running over, flip and righting', () 
   // Running over
   b.st = 'alive'; b.hp = b.maxHp = 1000;
   h.put(b, 0, -3);
-  drive([0, 0, 0], [0, 0, -16]);
+  drive([0, 0, 0.1], [0, 0, -16]);
   h.step(0.05);
   assert.equal(b.hp, 1000 - 10 * TRUCK.runoverDmg);
   assert.deepEqual([a.hp, c.hp], [100, 100]);

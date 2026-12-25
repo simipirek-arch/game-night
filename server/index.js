@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { randomInt } from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
-import { NET_HZ } from '../shared/defs.js';
+import { MAPS, NET_HZ } from '../shared/defs.js';
 import { createWorld } from '../shared/world.js';
 import { isObj, takeToken, text } from './protocol.js';
 import { Room } from './room.js';
@@ -16,12 +16,16 @@ const HELLO_TIME = 10_000;
 const HEARTBEAT = 5_000;
 const MAX_MISSED = 3;
 const MSG_RATE = 150, MSG_BURST = 400; // messages per second and socket
+const MAX_DROPPED = 3000;              // messages over the limit before a flooding socket is closed
+const PREBUILD_PAUSE = 1500;           // ms
+const PROXY_IDLE = 120_000;            // keep-alive longer than the hosting proxy's, or it answers 502 now and then
 
 /**
- * Options: port, host, distDir, buildMap (id -> map data; tests inject their own), log.
+ * Options: port, host, distDir, buildMap (id -> map data; tests inject their own), log,
+ * prebuild (build all maps soon after listening, so that `start` does not stall a slow host).
  * Resolves to {port, rooms, close()}.
  */
-export async function start({ port = 3000, host = '0.0.0.0', distDir = fileURLToPath(new URL('../dist', import.meta.url)), buildMap, log = console.error } = {}) {
+export async function start({ port = 3000, host = '0.0.0.0', distDir = fileURLToPath(new URL('../dist', import.meta.url)), buildMap, log = console.error, prebuild = false } = {}) {
   buildMap ??= (await import('../shared/maps/index.js')).buildMap;
   const worlds = new Map(); // maps never change, so all rooms share one world per map
   const getWorld = (id) => {
@@ -40,6 +44,8 @@ export async function start({ port = 3000, host = '0.0.0.0', distDir = fileURLTo
     }
     serve(req, res);
   });
+  http.keepAliveTimeout = PROXY_IDLE;
+  http.headersTimeout = PROXY_IDLE + 5000;
   const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 16 * 1024, perMessageDeflate: false });
 
   function newRoom() {
@@ -75,12 +81,16 @@ export async function start({ port = 3000, host = '0.0.0.0', distDir = fileURLTo
     ws.on('error', () => {}); // `close` always follows
     if (wss.clients.size > MAX_SOCKETS) { fatal(ws, 'Server je plný, zkus to za chvíli.'); return; }
     ws.room = ws.player = null;
-    ws.missed = 0;
+    ws.missed = ws.dropped = 0;
     ws.bucket = {};
     const helloTimer = setTimeout(() => { if (!ws.room) ws.terminate(); }, HELLO_TIME);
 
     ws.on('message', (data, binary) => {
-      if (binary || !takeToken(ws.bucket, now(), MSG_RATE, MSG_BURST)) return;
+      if (!takeToken(ws.bucket, now(), MSG_RATE, MSG_BURST)) {
+        if (++ws.dropped > MAX_DROPPED) ws.terminate();
+        return;
+      }
+      if (binary) return;
       try {
         const m = JSON.parse(data);
         if (!isObj(m)) return;
@@ -117,6 +127,16 @@ export async function start({ port = 3000, host = '0.0.0.0', distDir = fileURLTo
     http.once('error', reject);
     http.listen(port, host, resolve);
   });
+  if (prebuild) {
+    // One at a time with pauses: a build blocks a slow host for seconds and the page has to be served meanwhile.
+    const queue = Object.keys(MAPS);
+    const next = () => {
+      const id = queue.shift();
+      try { getWorld(id); } catch (e) { log(`map ${id} failed`, e); }
+      if (queue.length) setTimeout(next, PREBUILD_PAUSE).unref();
+    };
+    setTimeout(next, PREBUILD_PAUSE).unref();
+  }
 
   return {
     port: http.address().port,
@@ -133,7 +153,16 @@ export async function start({ port = 3000, host = '0.0.0.0', distDir = fileURLTo
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const server = await start({ port: Number(process.env.PORT) || 3000 });
+  // One process holds everybody's match: a stray error is logged, not fatal.
+  process.on('uncaughtException', (e) => console.error('uncaught', e));
+  process.on('unhandledRejection', (e) => console.error('unhandled', e));
+  let server;
+  try { server = await start({ port: Number(process.env.PORT) || 3000, prebuild: true }); } catch (e) { console.error('cannot start', e); process.exit(1); }
   console.log(`Listening on port ${server.port}`);
-  for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, async () => { await server.close(); process.exit(0); });
+  for (const signal of ['SIGINT', 'SIGTERM']) {
+    process.once(signal, () => {
+      setTimeout(() => process.exit(0), 2000).unref();
+      server.close().finally(() => process.exit(0));
+    });
+  }
 }

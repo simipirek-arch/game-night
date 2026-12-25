@@ -58,14 +58,18 @@ export function afterMove(s, world, dt, wasGround, oldY, fallSpeed, emit) {
   }
 }
 
-/** Keeps the actor inside a circle (prep phase at the shop). leash = {x, z, r} or null. */
-export function applyLeash(s, leash) {
-  if (!leash) return;
+const LEASH_PULL = 24; // m/s; faster than anything moves, yet no jump for somebody who starts outside
+
+/** Keeps the actor inside a circle (prep phase at the shop). leash = {x, z, r} or null. Returns true at the edge. */
+export function applyLeash(s, leash, dt) {
+  if (!leash) return false;
   const dx = s.p[0] - leash.x, dz = s.p[2] - leash.z, d = Math.hypot(dx, dz);
-  if (d <= leash.r) return;
-  s.p[0] = leash.x + dx / d * leash.r; s.p[2] = leash.z + dz / d * leash.r;
+  if (d <= leash.r) return false;
+  const k = Math.max(leash.r, d - LEASH_PULL * dt) / d;
+  s.p[0] = leash.x + dx * k; s.p[2] = leash.z + dz * k;
   const out = (s.v[0] * dx + s.v[2] * dz) / d;
   if (out > 0) { s.v[0] -= dx / d * out; s.v[2] -= dz / d * out; }
+  return true;
 }
 
 export function waterFactor(map, p) {

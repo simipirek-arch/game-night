@@ -7,7 +7,8 @@ import { MODE_IMPL } from './modes/index.js';
 
 export const SLOT_TIME = 60_000;   // a dropped player can come back for this long
 export const EMPTY_TIME = 120_000; // an empty room lives for this long
-const MAX_BUFFER = 128 * 1024;     // skip snapshots for a client that cannot keep up
+const MAX_BUFFER = 32 * 1024;      // bytes waiting (about 2 s of traffic): skip snapshots for a client that cannot keep up
+const DEAD_BUFFER = 1024 * 1024;   // give the connection up; the client comes back with its token
 const MAX_ERRORS = 20;             // consecutive failed ticks before the match is stopped
 
 export class Room {
@@ -24,12 +25,19 @@ export class Room {
 
   // --- output ---
   send(p, obj) { if (p.sock?.readyState === 1) p.sock.send(JSON.stringify(obj)); }
-  /** Stringified once for everybody. skippable = snapshots, dropped for congested clients. */
+  /** Encoded once for everybody. skippable = snapshots, dropped for congested clients. */
   broadcast(obj, skippable = false) {
-    const s = JSON.stringify(obj);
+    const data = Buffer.from(JSON.stringify(obj));
     for (const p of this.players.values()) {
-      if (p.sock?.readyState !== 1 || (skippable && p.sock.bufferedAmount > MAX_BUFFER)) continue;
-      p.sock.send(s);
+      if (p.sock?.readyState !== 1) continue;
+      const waiting = p.sock.bufferedAmount;
+      if (waiting > DEAD_BUFFER) { p.sock.terminate(); continue; }
+      if (skippable) {
+        if (waiting > MAX_BUFFER) { p.missedSnapshot = true; continue; }
+        // Carcasses are in snapshots only while they move, so a client that missed some needs the whole list.
+        if (p.missedSnapshot) { p.missedSnapshot = false; this.game?.sendCarcasses(p); }
+      }
+      p.sock.send(data, { binary: false });
     }
   }
   /** Events that also exist outside a match (chat, quack, system text). */
@@ -47,7 +55,7 @@ export class Room {
 
   /** Returns {player} or {error} (Czech). */
   join(sock, name, token) {
-    if (this.game && !this.online.length) this.game.now = this.clock(); // it was paused
+    if (this.game && !this.online.length) this.game.resume(this.clock()); // it was paused
     const back = typeof token === 'string' && token ? [...this.players.values()].find((p) => p.token === token) : null;
     if (back) return { player: this.rejoin(back, sock) };
     if (this.players.size >= MAX_PLAYERS) {
@@ -186,6 +194,8 @@ export class Room {
     this.errors = 0;
     this.sendLobby();
     this.broadcast(this.gameState());
+    const count = (team) => this.online.filter((q) => q.team === team).length;
+    if (this.online.length > 1 && Math.abs(count('A') - count('B')) > 1) this.emit({ t: 'msg', m: `Pozor, týmy jsou nevyrovnané (${count('A')} proti ${count('B')}). Hostitel může hru ukončit a tým si změníte v lobby.` });
     this.game.flush(); // R, C, W and the spawns arrive right after `game`
   }
 

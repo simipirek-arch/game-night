@@ -39,6 +39,7 @@ export const testWorld = () => (world ??= createWorld(testMap()));
 /** Fake socket: collects parsed messages. */
 export class FakeSocket {
   constructor() { this.msgs = []; this.readyState = 1; this.bufferedAmount = 0; }
+  terminate() { this.readyState = 3; }
   send(s) { this.msgs.push(JSON.parse(s)); }
   close() { this.readyState = 3; }
   last(t) { return this.msgs.findLast((m) => m.t === t); }

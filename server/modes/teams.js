@@ -1,7 +1,7 @@
 // Hunters against animals: two halves, the teams swap roles in between.
 import { ANIMALS, HUNTER, TEAM_MODE } from '../../shared/defs.js';
 import { isAlive, isHunter, nameOf } from '../actors.js';
-import { spawnCarcass, dropCarried } from '../carcasses.js';
+import { spawnCarcass, dropCarried, stopEating } from '../carcasses.js';
 import { knockDown } from '../combat.js';
 import { cancelHold, isBeingRevived } from '../holds.js';
 import { maxHpOf, refillAmmo, resetEconomy } from '../economy.js';
@@ -10,6 +10,7 @@ import { resetTruck } from '../truck.js';
 
 const T = TEAM_MODE;
 const FRIENDLY_FIRE = 0.5;
+const DROP_GRACE = 10_000; // ms in which a lost connection does not decide the round
 const other = (team) => (team === 'A' ? 'B' : 'A');
 const side = (g, role) => [...g.players.values()].filter((p) => p.role === role);
 
@@ -69,7 +70,7 @@ function spawnAnimal(g, p) {
 }
 
 function endRound(g, reason, winner) {
-  for (const p of g.players.values()) cancelHold(g, p);
+  for (const p of g.players.values()) { cancelHold(g, p); stopEating(g, p); }
   setPhase(g, 'roundEnd', T.roundEndTime, { reason, winner });
 }
 
@@ -79,14 +80,15 @@ function checkLive(g) {
   for (const p of animals) if (p.st === 'dead' && p.respawnAt !== null && g.now >= p.respawnAt) spawnAnimal(g, p);
 
   const m = g.match;
-  // Players who joined late or dropped out do not decide the round.
-  const fielded = hunters.filter((p) => p.st !== 'spectate' && p.online);
-  if (fielded.length && !fielded.some(isAlive)) {
+  // Players who joined late or dropped out do not decide the round; a short dropout changes nothing.
+  const around = (p) => p.online || g.now - p.goneAt < DROP_GRACE;
+  const fielded = hunters.filter((p) => p.st !== 'spectate' && around(p));
+  if (fielded.length && !fielded.some((p) => p.st === 'alive')) {
     for (const p of fielded) if (p.st === 'down') killHunter(g, p);
     endRound(g, 'Všichni lovci jsou vyřízení!', other(m.hunters));
     return;
   }
-  const prey = animals.filter((p) => p.online);
+  const prey = animals.filter(around);
   if (prey.length && prey.every((p) => p.lives <= 0)) {
     m.score[m.hunters] += T.wipeBonus;
     endRound(g, `Zvěř je vyhubená! Bonus ${T.wipeBonus} bodů.`, m.hunters);

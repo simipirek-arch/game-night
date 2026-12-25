@@ -2,7 +2,7 @@
 import { ANIMALS, TRUCK } from '../../shared/defs.js';
 import { toTruckLocal } from './truck.js';
 
-const REACH = 2.6, REVIVE_REACH = 2.4, RIGHT_REACH = 4.5, STEAL_REACH = 3;
+const REACH = 2.6, REVIVE_REACH = 2.4, RIGHT_REACH = 2.2, STEAL_REACH = 3;
 const SEAT_LABELS = ['za volant', 'vedle řidiče', 'na korbu vlevo', 'na korbu vpravo'];
 
 export function createInteract({ vehicle, carcasses, actors }) {
@@ -56,7 +56,7 @@ export function createInteract({ vehicle, carcasses, actors }) {
         }
       }
       const reach = truck && vehicle.ready ? truckDistance(p) : Infinity;
-      if (hunter && truck?.flipped && reach < RIGHT_REACH - 2) {
+      if (hunter && truck?.flipped && reach < RIGHT_REACH) {
         return { prompt: 'Podrž F – postavit auto na kola', press: null, hold: { k: 'right', id: undefined, label: 'Zvedáš auto' } };
       }
       const canCarry = me.carry == null && (hunter || ANIMALS[me.species].carry);

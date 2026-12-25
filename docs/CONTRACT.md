@@ -58,7 +58,7 @@ Uses a spatial hash grid. Hot path: no allocation where avoidable. Fast objects 
 - `reload {w}` informs the others and refills on the server after the reload time (server keeps ammo loosely; the client is the source of ammo in the magazine)
 - `atk {k:'primary'|'ability'|'kick', o, d}`; `atkhit {k:'pounce'|'charge', id}` when a moving ability touches someone (id may be 'truck')
 - `act {a, id?, seat?}`: a = `pickup`(carcass id) `drop` `throw`(with d) `enter`(seat index) `exit` `steal`(carcass from the bed)
-- `hold {k:'revive'|'right', id?, on:true|false}`: F held; the server tracks progress
+- `hold {k:'revive'|'right'|'unstick', id?, on:true|false}`: key held; the server tracks progress. `unstick` (hunter at the wheel or within 5 m, live phase, truck upright and moved less than 1.5 m for 3 s) takes TRUCK.rightTime and moves the truck with crew and cargo to the nearest road; `righted` follows
 - `buy {kind:'weapon'|'upgrade'|'ammo', id}`; `species {s}` next/current species; `quack`; `chat {m}`; `ping {c:clientTime}`
 - `tr {p, y:yaw, x:pitch, r:roll, v:[x,y,z], st:steer, b:bump}` 20 Hz from the truck owner; b = vertical speed change if there was a hard landing, else 0
 ### Server -> client
@@ -119,6 +119,7 @@ Data in `TEAM_MODE`. Two halves; team A hunts first, then swap. Each half: round
 Hunters: one life per round. hp 0 -> `down` for bleedTime; a teammate holds F for reviveTime; otherwise dead until the next round. Animals: animalLives per round, respawn after respawnTime, choosing any species.
 A dead animal (player or wildlife) leaves a carcass. Carcasses inside the sell zone (in the bed, on the ground or carried) are sold: sale money is split equally among the hunters, points go to the hunter team.
 A round ends when time runs out, all hunters are down/dead, or all player animals are out of lives (wipeBonus). With no players on one side the round simply runs its time (solo practice must work with 1 player).
-Money, guns and upgrades last for the half. Friendly fire is on for hunters at 50 %. Animals do not hurt each other. The truck resets to its spawn at each round.
+Money, guns and upgrades last for the half. Friendly fire is on for hunters at 50 %. Animals do not hurt each other. The truck resets to its spawn at each round. Seats can be taken in prep, but it has no owner (cannot be driven) until live. A truck inside a wall or under the ground is moved to the nearest road by the server.
+A player who loses the connection counts as still playing for 10 s, so a short dropout does not end a round.
 The truck at 0 hp flips: everybody and the cargo is thrown out; hunters hold F to right it.
 Modes are `server/modes/<id>.js` objects with hooks, so free-for-all and co-op can be added later.

@@ -26,7 +26,7 @@ let game = null, gameMap = null, lobby = null, lastFrame = performance.now(), no
 const input = createInput(canvas, {
   autotest,
   isTyping: () => ui.isTyping(),
-  wantsLock: () => game !== null && !game.menuOpen,
+  wantsLock: () => game !== null && !game.menuOpen && !document.hidden,
   onLockLost: () => { if (game && !game.menuOpen) game.setPaused(true); },
 });
 
@@ -79,7 +79,7 @@ const net = createNet({
       for (const m of mine.queue) route(m);
       ui.screen('game');
       input.clearPresses(); // mouse movement from the lobby must not turn the view
-      input.lock();
+      if (!game.menuOpen) input.lock();
     }, 30);
   },
   R: route, C: route, W: route, S: route, ev: route,
@@ -130,7 +130,7 @@ ui.on('leave', () => { net.leave(); net.forget(); goHome(); });
 ui.on('buy', ({ kind, id }) => net.send({ t: 'buy', kind, id }));
 ui.on('species', ({ s }) => net.send({ t: 'species', s }));
 ui.on('chat', ({ m }) => net.send({ t: 'chat', m }));
-ui.on('resume', () => { game?.setPaused(false); input.lock(); });
+ui.on('resume', () => { if (!game) return; game.setPaused(false); if (!game.menuOpen) input.lock(); });
 ui.on('setting', ({ key, value }) => {
   if (key === 'volume') audio.setVolume(value);
   if (key === 'quality') { renderer.setQuality(value); game?.mapView.setQuality(value); }
@@ -146,7 +146,8 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'Escape' && game && !input.locked && !ui.isTyping()) {
     if (ui.isShopOpen()) game.toggleShop();
     else if (ui.isSpeciesOpen()) game.toggleSpecies();
-    else if (game.paused || autotest) { game.setPaused(!game.paused); if (!game.paused) input.lock(); }
+    // Some browsers also deliver the Escape that ended the lock; it must not close the menu it has just opened.
+    else if (game.R?.phase !== 'matchEnd' && performance.now() - input.lostAt > 300) { game.setPaused(!game.paused); if (!game.paused) input.lock(); }
   }
 });
 window.addEventListener('click', () => { if (game && !game.menuOpen) input.lock(); });
