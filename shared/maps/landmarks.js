@@ -1024,8 +1024,8 @@ function buildHut(k, x, z, q, y) {
   const L = landmarkFrame(k, x, z, q, y);
   const LOG = 0x8f5f36, DARK = 0x5c3c24, STONE = 0x88847c, ROOF = 0xdbe6f2;
 
-  // Ground wooden plank floor (visual) & sunny south terrace deck (y = 0..0.28 <= 0.45 m)
-  L.box(-7.8, 0.0, -6.6, 7.8, 0.03, 5.1, 'wood', 0x7a5230, { noCol: true });
+  // Ground wooden plank floor (visual, bright warm honey pine) & sunny south terrace deck (y = 0..0.28 <= 0.45 m)
+  L.box(-7.8, 0.0, -6.6, 7.8, 0.03, 5.1, 'wood', 0xb07f4c, { noCol: true });
   L.box(-8.2, 0, 5.5, 8.2, 0.28, 9.6, 'wood', 0x9c6e42);
   L.ramp(-2.2, 0, 9.6, 2.2, 0.28, 10.4, 'z-', 'wood', 0x8a5e38);
   // Terrace railings leaving central 4.4 m approach open
@@ -1046,8 +1046,8 @@ function buildHut(k, x, z, q, y) {
   L.box(-8.2, 3.4, -6.6, -7.8, 6.4, 5.1, 'logs', 0x9c6b3f);
   L.box(7.8, 3.4, -6.6, 8.2, 6.4, 5.1, 'logs', 0x9c6b3f);
 
-  // Warm dark-wood wainscot & honey log cladding on ALL tap room & bunk room walls (authentic cabin interior!)
-  const logWall = { bandH: 1.15, lowMat: 'wood', hiMat: 'logs', lowC: 0x6b4528, hiC: 0xab7848, stripeC: DARK };
+  // Bright warm honey-pine wood wainscot & light spruce log cladding on ALL tap room & bunk room walls!
+  const logWall = { bandH: 1.15, lowMat: 'wood', hiMat: 'logs', lowC: 0xc4935e, hiC: 0xdcae74, stripeC: 0x8a5b32 };
   L.prop('lm_stairwell_wall', -4.5, 0, 5.08, 0, { w: 6.4, h: 3.15, ...logWall });
   L.prop('lm_stairwell_wall', 4.5, 0, 5.08, 0, { w: 6.4, h: 3.15, ...logWall });
   L.prop('lm_stairwell_wall', -4.5, 0, -6.58, 2, { w: 6.4, h: 3.15, ...logWall });
@@ -1127,6 +1127,12 @@ function buildHut(k, x, z, q, y) {
   L.prop('lm_painting', 2.6, 1.45, 5.04, 0, { w: 1.3, h: 1.05, c: 0x3b5870, theme: 'landscape' });
   L.prop('lm_chandelier', -0.4, 3.15, -0.4, 0, { r: 0.95, drop: 0.75 });
   L.prop('lm_lantern', 3.4, 3.15, 2.2, 0, { style: 'pendant', drop: 0.5 });
+  // Extra warm interior wall sconces brightening the ground tap room (clear of windows & doors!)
+  L.prop('lm_lantern', -1.85, 2.2, 5.04, 0, { style: 'sconce' });
+  L.prop('lm_lantern', 1.85, 2.2, 5.04, 0, { style: 'sconce' });
+  L.prop('lm_lantern', -1.85, 2.2, -6.54, 2, { style: 'sconce' });
+  L.prop('lm_lantern', 1.85, 2.2, -6.54, 2, { style: 'sconce' });
+  L.prop('lm_lantern', -7.72, 2.2, 3.4, 3, { style: 'sconce' });
 
   // 2nd Floor Bunk Room (*Noclehárna*): 4 Bunk Beds (clear of all windows!), Reading Desk, Bookshelf & Truss Lamps!
   L.thing('lm_bunk_bed', -6.2, 3.4, -5.2, 2, [2.0, 2.05, 1.0], 'wood', { c: 0x9c2c28 });
@@ -2927,6 +2933,571 @@ function buildVet(k, x, z, q, y) {
   L.sign(0, 7.35, 4.06, 2, 5.6, 0.56, 'STŘEŠNÍ REKONVALESCENCE – SLUNĚNÍ NA PŘEDPIS', '#4a3525', '#ffd24a');
 }
 
+// ===========================================================================
+// BATCH 5 — THE BAY (maps: ['bay']) — Seaside wood, ropes, rust, sand, ZERO snow!
+// ===========================================================================
+
+// ---------------------------------------------------------------------------
+// 21. BAY — Coastal Red-and-White Round Lighthouse & Keeper's House (w: 26, d: 28, h: 24)
+// ---------------------------------------------------------------------------
+function buildLighthouse(k, x, z, q, y) {
+  const L = landmarkFrame(k, x, z, q, y);
+  const CREAM = 0xf4efe3, RED = 0xc9382e, BLUE = 0x3b6e8c, WOOD = 0xb8844c, DARK = 0x5c3c24, STONE = 0x8f8a7e;
+
+  // Sandy coastal cobble apron & interior floors (visual)
+  L.box(-11.4, 0.0, -7.4, 9.6, 0.025, 8.8, 'stone', 0xc9bea6, { noCol: true });
+  L.box(-10.0, 0.0, -5.2, -2.4, 0.03, 5.2, 'wood', 0xb6824d, { noCol: true });
+  L.box(0.1, 0.0, -3.1, 6.3, 0.03, 3.1, 'stone', 0x9b968a, { noCol: true });
+
+  // TALL TAPERED ROUND RED/WHITE LIGHTHOUSE TOWER (center at x = 3.2, z = 0, h = 22.8 m!)
+  L.prop('lm_lighthouse_tower', 3.2, 0, 0, 0);
+  // Fitted invisible inner tower shell walls around the 6.2 x 6.2 m spiral stairwell (x in [0.1, 6.3], z in [-3.1, 3.1])
+  // Leaves South portico opening (x in [2.0, 4.4], y = 0..2.55) & West breezeway opening (z in [-1.1, 1.1], y = 0..2.55)
+  L.solid(6.3, 0, -3.5, 6.8, 10.8, 3.5, 'stone');                                   // East inner wall
+  L.solid(-0.3, 0, -3.5, 6.8, 10.8, -3.1, 'stone');                                 // North inner wall
+  L.solid(-0.3, 0, 3.1, 2.0, 10.8, 3.5, 'stone');                                   // South-West wall
+  L.solid(4.4, 0, 3.1, 6.8, 10.8, 3.5, 'stone');                                    // South-East wall
+  L.solid(2.0, 2.55, 3.1, 4.4, 10.8, 3.5, 'stone');                                 // Above South portal
+  L.solid(-0.3, 0, -3.1, 0.1, 10.8, -1.1, 'stone');                                 // West-North wall
+  L.solid(-0.3, 0, 1.1, 0.1, 10.8, 3.1, 'stone');                                   // West-South wall
+  L.solid(-0.3, 2.55, -1.1, 0.1, 10.8, 1.1, 'stone');                               // Above West breezeway
+  // Covered Masonry South Tower Entrance Portico (x in [1.4, 5.0], z in [3.1, 6.2], y = 0..3.3 -> Entrance 2!)
+  L.box(1.4, 0, 3.1, 1.85, 3.3, 6.2, 'plaster', CREAM);
+  L.box(4.55, 0, 3.1, 5.0, 3.3, 6.2, 'plaster', CREAM);
+  L.box(1.3, 3.05, 3.0, 5.1, 3.35, 6.3, 'wood', RED);
+  L.prop('lm_lantern', 3.2, 3.04, 4.6, 0, { style: 'pendant', drop: 0.3 });
+
+  // 6-FLIGHT COUNTER-CLOCKWISE SPIRAL INNER STAIR ALL THE WAY UP TO GALLERY (y = 0 -> 10.8 m, slope 0.5625!)
+  // Flight 1 (East: z 1.6 -> -1.6, y 0 -> 1.8) + NE Landing 1
+  L.ramp(4.8, 0, -1.6, 6.3, 1.8, 1.6, 'z-', 'wood', WOOD, { steps: true });
+  L.prop('lm_ramp_underside', 5.55, 0, 0, 0, { w: 1.5, l: 3.2, h: 1.8, mat: 'wood', c: DARK, elevated: false });
+  L.box(4.8, 1.55, -3.1, 6.3, 1.8, -1.6, 'wood', WOOD);
+  // Flight 2 (North: x 4.8 -> 1.6, y 1.8 -> 3.6) + NW Landing 2
+  L.ramp(1.6, 1.8, -3.1, 4.8, 3.6, -1.6, 'x-', 'wood', WOOD, { steps: true });
+  L.prop('lm_ramp_underside', 3.2, 1.8, -2.35, 1, { w: 1.5, l: 3.2, h: 1.8, mat: 'wood', c: DARK, elevated: true });
+  L.box(0.1, 3.35, -3.1, 1.6, 3.6, -1.6, 'wood', WOOD);
+  // Flight 3 (West: z -1.6 -> 1.6, y 3.6 -> 5.4) + SW Landing 3 (3.6 m clear above West breezeway!)
+  L.ramp(0.1, 3.6, -1.6, 1.6, 5.4, 1.6, 'z+', 'wood', WOOD, { steps: true });
+  L.prop('lm_ramp_underside', 0.85, 3.6, 0, 2, { w: 1.5, l: 3.2, h: 1.8, mat: 'wood', c: DARK, elevated: true });
+  L.box(0.1, 5.15, 1.6, 1.6, 5.4, 3.1, 'wood', WOOD);
+  // Flight 4 (South: x 1.6 -> 4.8, y 5.4 -> 7.2) + SE Landing 4 (5.4 m clear above South door!)
+  L.ramp(1.6, 5.4, 1.6, 4.8, 7.2, 3.1, 'x+', 'wood', WOOD, { steps: true });
+  L.prop('lm_ramp_underside', 3.2, 5.4, 2.35, 3, { w: 1.5, l: 3.2, h: 1.8, mat: 'wood', c: DARK, elevated: true });
+  L.box(4.8, 6.95, 1.6, 6.3, 7.2, 3.1, 'wood', WOOD);
+  // Flight 5 (East: z 1.6 -> -1.6, y 7.2 -> 9.0) + NE Landing 5
+  L.ramp(4.8, 7.2, -1.6, 6.3, 9.0, 1.6, 'z-', 'wood', WOOD, { steps: true });
+  L.prop('lm_ramp_underside', 5.55, 7.2, 0, 0, { w: 1.5, l: 3.2, h: 1.8, mat: 'wood', c: DARK, elevated: true });
+  L.box(4.8, 8.75, -3.1, 6.3, 9.0, -1.6, 'wood', WOOD);
+  // Flight 6 (North: x 4.8 -> 1.6, y 9.0 -> 10.8) -> emerges directly onto Gallery & Lantern Room Deck!
+  L.ramp(1.6, 9.0, -3.1, 4.8, 10.8, -1.6, 'x-', 'wood', WOOD, { steps: true });
+  L.prop('lm_ramp_underside', 3.2, 9.0, -2.35, 1, { w: 1.5, l: 3.2, h: 1.8, mat: 'wood', c: DARK, elevated: true });
+
+  // Tower Ground Floor Furnishing (strictly clear of S door x in [2.0, 4.4], W door z in [-1.1, 1.1] & Flight 1 East!)
+  L.barrel(1.0, 0, -2.2, 0x8c3b28);
+  L.barrel(2.0, 0, -2.2, 0x2f6d84);
+  L.crate(3.4, 0, -2.2, 0.9);
+  L.prop('lm_life_ring', 3.2, 1.75, -3.05, 2);
+  L.prop('lm_lantern', 0.2, 2.2, -2.0, 3, { style: 'sconce' });
+  L.prop('lm_lantern', 6.2, 5.2, 0, 1, { style: 'sconce' });
+  L.prop('lm_lantern', 0.2, 8.2, 0, 3, { style: 'sconce' });
+
+  // UPPER GALLERY & GLOWING LANTERN ROOM DECK (y = 10.8 m) WITH L-SHAPED STAIR HOLE (full >= 2.56 m headroom on Flight 5 & 6!)
+  L.box(0.1, 10.55, -3.1, 1.6, 10.8, 3.1, 'wood', WOOD);   // West Lantern deck (Flight 6 arrival -> South door!)
+  L.box(1.6, 10.55, -1.5, 4.7, 10.8, 3.1, 'wood', WOOD);   // Central Lantern deck supporting Fresnel Lens!
+  L.box(4.7, 10.55, 0.2, 6.3, 10.8, 3.1, 'wood', WOOD);    // SE Lantern deck (strictly z >= 0.2 -> 2.56 m above Flight 5!)
+  // Stairwell safety guardrail on Lantern Deck (strictly clear of West arrival x <= 1.6!)
+  L.box(1.6, 10.8, -1.5, 4.7, 11.8, -1.32, 'metal', 0x383e46);
+  L.box(4.52, 10.8, -1.32, 4.7, 11.8, 0.2, 'metal', 0x383e46);
+  // Glowing Fresnel Lighthouse Beacon Lens in center of Lantern Room (radius 0.7 m -> walkable all around!)
+  L.thing('lm_fresnel_lens', 3.2, 10.8, 0.5, 0, [1.2, 2.8, 1.2], 'metal', {});
+  // Walkable 360-degree Cantilevered Gallery Balcony collider ring (around r = 3.2..5.45 m, y = 10.8) + perimeter railings!
+  L.solid(-2.0, 10.55, 3.1, 8.4, 10.8, 5.2, 'stone');      // South balcony deck (outside South Lantern door!)
+  L.solid(-2.0, 10.55, -5.2, 8.4, 10.8, -3.1, 'stone');    // North balcony deck
+  L.solid(-2.0, 10.55, -3.1, 0.1, 10.8, 3.1, 'stone');     // West balcony deck
+  L.solid(6.3, 10.55, -3.1, 8.4, 10.8, 3.1, 'stone');      // East balcony deck
+  L.solid(-2.0, 10.8, 5.05, 8.4, 11.85, 5.25, 'metal');    // South balcony rail
+  L.solid(-2.0, 10.8, -5.25, 8.4, 11.85, -5.05, 'metal');  // North balcony rail
+  L.solid(-2.05, 10.8, -5.2, -1.85, 11.85, 5.2, 'metal');  // West balcony rail
+  L.solid(8.25, 10.8, -5.2, 8.45, 11.85, 5.2, 'metal');    // East balcony rail
+  // Lantern Room glass drum colliders (leaving South doorway x in [2.0, 4.4] open onto Gallery Balcony!)
+  L.solid(0.0, 10.8, 3.1, 2.0, 15.2, 3.4, 'metal');
+  L.solid(4.4, 10.8, 3.1, 6.4, 15.2, 3.4, 'metal');
+  L.solid(0.0, 10.8, -3.4, 6.4, 15.2, -3.1, 'metal');
+  L.solid(-0.2, 10.8, -3.1, 0.1, 15.2, 3.1, 'metal');
+  L.solid(6.3, 10.8, -3.1, 6.6, 15.2, 3.1, 'metal');
+
+  // ATTACHED KEEPER'S COTTAGE (x in [-10.2, -2.2], z in [-5.4, 5.4], y = 0..4.0) + COVERED BREEZEWAY TO TOWER!
+  L.wallX(-10.2, -2.2, 5.2, 0, 4.0, 0.4, [[-7.5, -4.9, 0, 2.55]], 'plaster', CREAM);  // South Cottage entrance 0
+  L.wallX(-10.2, -2.2, -5.2, 0, 4.0, 0.4, [[-7.5, -4.9, 0, 2.55]], 'plaster', CREAM); // North Cottage entrance 1
+  L.box(-10.2, 0, -5.0, -9.8, 4.0, 5.0, 'plaster', CREAM);                            // West Cottage wall
+  L.wallZ(-2.4, -5.0, 5.0, 0, 4.0, 0.4, [[-1.1, 1.1, 0, 2.55]], 'plaster', CREAM);    // East wall -> Tower breezeway!
+  // Covered Breezeway linking Cottage East door (x = -2.4) to Tower West door (x = 0.1)
+  L.box(-2.4, 0, -1.65, 0.2, 3.25, -1.25, 'plaster', CREAM);
+  L.box(-2.4, 0, 1.25, 0.2, 3.25, 1.65, 'plaster', CREAM);
+  L.box(-2.4, 3.0, -1.65, 0.25, 3.3, 1.65, 'wood', RED);
+  // Steep Double-Sided Weathered Coastal Roof over Keeper's Cottage (mat: 'wood' -> ZERO snow!)
+  L.ramp(-10.6, 4.0, -5.8, -6.2, 6.4, 5.8, 'x+', 'wood', BLUE, { side: ['plaster', CREAM] });
+  L.ramp(-6.2, 4.0, -5.8, -1.8, 6.4, 5.8, 'x-', 'wood', BLUE, { side: ['plaster', CREAM] });
+  L.prop('lm_roof_underside', -6.2, 3.94, 0, 0, { w: 8.4, l: 11.2, h: 2.34, ridge: 'z', c: DARK, gableC: CREAM, beamC: 0x4b2f1c, trusses: 3 });
+  // Clean Coastal Two-Tone Wainscoting + Matching Interior & Exterior Windows on Cottage!
+  const cWall = { bandH: 1.15, lowC: 0x5c8ea8, hiC: CREAM, stripeC: BLUE, lowMat: 'wood', hiMat: 'plain' };
+  L.prop('lm_stairwell_wall', -9.78, 0.03, 0, 3, { w: 9.8, h: 3.9, ...cWall });
+  L.prop('lm_stairwell_wall', -2.62, 0.03, -3.1, 1, { w: 3.7, h: 3.9, ...cWall });
+  L.prop('lm_stairwell_wall', -2.62, 0.03, 3.1, 1, { w: 3.7, h: 3.9, ...cWall });
+  for (const wz of [-2.8, 2.8]) {
+    L.prop('lm_window', -10.22, 1.2, wz, 1, { w: 1.6, h: 1.45, d: 0.16, lit: true, c: BLUE });
+    L.prop('lm_window', -9.74, 1.2, wz, 3, { w: 1.6, h: 1.45, d: 0.12, lit: true, c: BLUE });
+  }
+  for (const wx of [-8.8, -3.6]) {
+    L.prop('lm_window', wx, 1.2, 5.42, 2, { w: 1.5, h: 1.45, d: 0.16, lit: true, c: BLUE });
+    L.prop('lm_window', wx, 1.2, 4.98, 0, { w: 1.5, h: 1.45, d: 0.12, lit: true, c: BLUE });
+    L.prop('lm_window', wx, 1.2, -5.42, 0, { w: 1.5, h: 1.45, d: 0.16, lit: true, c: BLUE });
+    L.prop('lm_window', wx, 1.2, -4.98, 2, { w: 1.5, h: 1.45, d: 0.12, lit: true, c: BLUE });
+  }
+  // Keeper's Cottage Interior (strictly clear of N/S x in [-7.5, -4.9] & East z in [-1.1, 1.1] breezeway!)
+  L.thing('lm_furniture', -8.8, 0, 0, 3, [2.1, 0.95, 0.78], 'wood', { kind: 'desk', c: WOOD });
+  L.thing('lm_bunk_bed', -8.6, 0, -3.6, 2, [2.0, 2.05, 1.0], 'wood', { c: BLUE });
+  L.thing('lm_furniture', -8.6, 0, 3.4, 0, [1.5, 0.82, 1.5], 'wood', { kind: 'cafe_table' });
+  L.thing('lm_bookshelf', -3.0, 0, -3.2, 1, [1.8, 1.6, 0.48], 'wood', { w: 1.8, h: 1.6 });
+  L.thing('lm_radiator', -3.2, 0, 3.4, 0, [0.9, 1.4, 0.9], 'metal', { stove: true });
+  L.prop('lm_poster', -9.74, 1.5, 0, 3, { w: 1.1, h: 1.35, c: BLUE, c2: 0xf2c144, v: 0 });
+  L.prop('lm_life_ring', -2.66, 1.9, 2.2, 1);
+  L.prop('lm_lantern', -6.2, 3.92, 2.4, 0, { style: 'pendant', drop: 0.55 });
+  L.prop('lm_lantern', -6.2, 3.92, -2.4, 0, { style: 'pendant', drop: 0.55 });
+
+  // Seaside Exterior Dress (clear of all 3 doors!)
+  L.thing('lm_lobster_pot', -11.4, 0, 3.2, 0, [1.05, 0.65, 0.75], 'wood', { buoy: RED });
+  L.thing('lm_lobster_pot', -11.4, 0, -3.2, 1, [1.05, 0.65, 0.75], 'wood', { buoy: 0xf2c144 });
+  L.prop('lm_fish_net', 8.8, 0, 5.4, 1, { w: 3.4, h: 1.8 });
+  L.prop('lm_reeds', 9.6, 0, -4.8, 0, { s: 1.15 });
+  L.prop('lm_reeds', -11.2, 0, -6.4, 0, { s: 1.1 });
+  L.bench(-2.6, 0, 7.6, 2);
+  L.barrel(7.4, 0, 5.6, 0x8c3b28);
+  L.crate(8.2, 0, 4.4, 0.9);
+  L.prop('lm_life_ring', 1.4, 1.75, 6.24, 2);
+
+  // Original Czech Lighthouse Joke Signs
+  L.sign(3.2, 3.15, 6.34, 2, 4.8, 0.52, 'MAJÁK KVAKŮV ÚTES – SVÍTÍME I ZA MLHY', '#a82e26', '#fff4d8');
+  L.sign(-6.2, 3.65, 5.46, 2, 5.2, 0.54, 'STRÁŽCE MAJÁKU – NERUŠIT, LEŠTÍM ČOČKU', '#244b66', '#ffe49e');
+  L.sign(-6.2, 3.65, -5.46, 0, 4.8, 0.52, 'POZOR SCHODY – VÝTAH SEKL NEPTUN', '#4a3525', '#ffd24a');
+}
+
+// ---------------------------------------------------------------------------
+// 22. BAY — Fishing Harbour with Pier, Two Cranes & Fish Hall (w: 36, d: 28, h: 12.5)
+// ---------------------------------------------------------------------------
+function buildHarbour(k, x, z, q, y) {
+  const L = landmarkFrame(k, x, z, q, y);
+  const WOOD = 0x9b744b, DARK = 0x5c422a, TEAL = 0x2f7d84, RED = 0xb84232, CREAM = 0xf0e9d8, WATER = 0x2b6e82;
+
+  // Flat Shallow Harbour Basin Water Plate (noCol: true — wadeable, zero stuck spots!) & North Stone Quay Apron
+  L.box(-17.0, 0.0, -3.6, 17.0, 0.025, 13.4, 'plain', WATER, { noCol: true });
+  L.box(-17.0, 0.0, -13.6, 17.0, 0.03, -3.6, 'stone', 0xb8ad98, { noCol: true });
+
+  // TIMBER PIER ON PILES (y = 1.15..1.40) — Wide Quay Deck + South Finger Pier!
+  L.box(-15.4, 1.15, -10.0, 15.4, 1.4, 0.2, 'wood', WOOD);
+  L.box(-4.4, 1.15, 0.2, 4.4, 1.4, 11.4, 'wood', WOOD);
+  // Visible Pier Pilings underneath & Bollards along edges
+  for (const [px, pz] of [[-14.8, -0.4], [-9.6, -0.4], [-4.0, -0.4], [4.0, -0.4], [9.6, -0.4], [14.8, -0.4], [-4.0, 5.6], [4.0, 5.6], [-4.0, 10.8], [4.0, 10.8]]) {
+    L.box(px - 0.2, 0, pz - 0.2, px + 0.2, 1.15, pz + 0.2, 'wood', DARK);
+  }
+  for (const [bx, bz] of [[-4.1, 2.4], [4.1, 2.4], [-4.1, 7.6], [4.1, 7.6], [-13.6, -0.1], [13.6, -0.1]]) {
+    L.box(bx - 0.16, 1.4, bz - 0.16, bx + 0.16, 2.05, bz + 0.16, 'metal', 0x3b424a);
+  }
+  // Two Wide North Quay Access Ramps (y = 0 -> 1.4, slope = 0.389; East ramp aligns cleanly with Steel Crane Stair foot!)
+  L.ramp(-11.4, 0, -13.6, -7.8, 1.4, -10.0, 'z+', 'wood', WOOD);
+  L.prop('lm_ramp_underside', -9.6, 0, -11.8, 2, { w: 3.6, l: 3.6, h: 1.4, mat: 'wood', c: DARK, elevated: false });
+  L.ramp(-0.8, 0, -13.6, 2.8, 1.4, -10.0, 'z+', 'wood', WOOD);
+  L.prop('lm_ramp_underside', 1.0, 0, -11.8, 2, { w: 3.6, l: 3.6, h: 1.4, mat: 'wood', c: DARK, elevated: false });
+
+  // GABLED FISH HALL (*RYBÍ HALA*, x in [-13.0, -1.6], z in [-9.0, -2.4], y = 1.4..5.0, 3 pier doors!)
+  L.wallX(-13.0, -1.6, -2.58, 1.4, 5.0, 0.35, [[-8.7, -5.9, 1.4, 4.0]], 'wood', TEAL);   // South pier door 0
+  L.wallZ(-1.78, -8.82, -2.75, 1.4, 5.0, 0.35, [[-7.0, -4.4, 1.4, 4.0]], 'wood', TEAL);  // East pier door 1
+  L.wallZ(-12.82, -8.82, -2.75, 1.4, 5.0, 0.35, [[-7.0, -4.4, 1.4, 4.0]], 'wood', TEAL); // West pier door 2
+  L.box(-13.0, 1.4, -9.0, -1.6, 5.0, -8.65, 'wood', TEAL);                               // North hall wall
+  // Double-Sided Pitched Weathered-Wood Roof over Fish Hall (mat: 'wood' -> ZERO snow!)
+  L.ramp(-13.4, 5.0, -9.4, -1.2, 7.2, -5.7, 'z+', 'wood', RED, { side: ['wood', CREAM] });
+  L.ramp(-13.4, 5.0, -5.7, -1.2, 7.2, -2.0, 'z-', 'wood', RED, { side: ['wood', CREAM] });
+  L.prop('lm_roof_underside', -7.3, 4.94, -5.7, 0, { w: 11.8, l: 7.0, h: 2.15, ridge: 'x', c: DARK, gableC: CREAM, beamC: 0x422d1c, trusses: 3 });
+  // Clean Interior Coastal Wall Lining + Matching Exterior & Interior Windows on Fish Hall!
+  L.prop('lm_stairwell_wall', -7.3, 1.42, -8.62, 2, { w: 10.9, h: 3.5, bandH: 1.15, lowC: 0x6ea6ac, hiC: CREAM, stripeC: TEAL, lowMat: 'plain', hiMat: 'plain' });
+  for (const wx of [-10.6, -4.0]) {
+    L.prop('lm_window', wx, 2.55, -2.38, 2, { w: 1.7, h: 1.4, d: 0.14, lit: true, c: CREAM });
+    L.prop('lm_window', wx, 2.55, -2.78, 0, { w: 1.7, h: 1.4, d: 0.12, lit: true, c: CREAM });
+    L.prop('lm_window', wx, 2.55, -9.02, 0, { w: 1.7, h: 1.4, d: 0.14, lit: true, c: CREAM });
+    L.prop('lm_window', wx, 2.55, -8.58, 2, { w: 1.7, h: 1.4, d: 0.12, lit: true, c: CREAM });
+  }
+  // Fish Hall Interior Furnishing (strictly clear of S door x in [-8.7, -5.9] & E/W aisle z in [-7.0, -4.4]!)
+  L.thing('lm_fish_stall', -10.2, 1.4, -7.8, 2, [3.2, 2.4, 1.05], 'wood', { w: 3.2 });
+  L.thing('lm_fish_stall', -4.4, 1.4, -7.8, 2, [3.2, 2.4, 1.05], 'wood', { w: 3.2 });
+  L.thing('lm_vet_scale', -7.3, 1.4, -8.0, 2, [0.95, 1.38, 0.72], 'metal', {}); // fish weighing scale
+  L.thing('lm_lobster_pot', -10.8, 1.4, -3.4, 0, [1.05, 0.65, 0.75], 'wood', { buoy: RED });
+  L.thing('lm_lobster_pot', -3.8, 1.4, -3.4, 0, [1.05, 0.65, 0.75], 'wood', { buoy: 0xf2c144 });
+  L.barrel(-9.6, 1.4, -3.4, 0x3b6e8c);
+  L.barrel(-5.0, 1.4, -3.4, 0x8c3b28);
+  L.prop('lm_life_ring', -7.3, 3.0, -8.56, 2);
+  L.prop('lm_lantern', -10.0, 4.92, -5.7, 0, { style: 'pendant', drop: 0.55 });
+  L.prop('lm_lantern', -4.6, 4.92, -5.7, 0, { style: 'pendant', drop: 0.55 });
+
+  // TWO TALL HARBOUR CRANES + UPPER CRANE DECK & COVERED CONTROL SHELTER (y = 4.8 m!)
+  L.prop('lm_harbour_crane', 12.2, 1.4, -1.6, 0, { c: RED, cabC: TEAL });
+  L.solid(10.7, 1.4, -3.1, 13.7, 5.2, -0.1, 'metal');
+  L.prop('lm_harbour_crane', 0, 1.4, 8.6, 0, { c: 0x3b6e8c, cabC: RED });
+  L.solid(-1.5, 1.4, 7.1, 1.5, 5.2, 10.1, 'metal');
+  // Steel Stair climbing from Quay Deck (y = 1.4) up to Upper Crane Deck (y = 4.8, run = 6.2 m, slope = 0.548!)
+  L.ramp(1.6, 1.4, -9.4, 7.8, 4.8, -7.4, 'x+', 'metal', 0x626c76, { steps: true });
+  L.prop('lm_ramp_underside', 4.7, 1.4, -8.4, 3, { w: 2.0, l: 6.2, h: 3.4, mat: 'metal', c: 0x454c56, elevated: false });
+  // Upper Crane Deck (x in [7.8, 14.4], z in [-9.4, -3.4], y = 4.55..4.80) + Steel Support Columns + Guardrails
+  L.box(7.8, 4.55, -9.4, 14.4, 4.8, -3.4, 'metal', 0x5c6670);
+  for (const sx of [8.1, 14.1]) for (const sz of [-9.1, -3.7]) L.box(sx - 0.16, 1.4, sz - 0.16, sx + 0.16, 4.55, sz + 0.16, 'metal', 0x454c56);
+  L.box(7.8, 4.8, -9.4, 14.4, 5.85, -9.22, 'metal', RED);
+  L.box(14.22, 4.8, -9.22, 14.4, 5.85, -3.4, 'metal', RED);
+  L.box(7.8, 4.8, -3.58, 14.22, 5.85, -3.4, 'metal', RED);
+  // Covered Crane Operator / Harbourmaster Shelter on Upper Deck (x in [9.2, 14.0], z in [-7.2, -3.6], y = 4.8..7.8)
+  L.box(9.2, 4.8, -3.95, 14.0, 7.8, -3.6, 'wood', CREAM);
+  L.box(13.65, 4.8, -7.2, 14.0, 7.8, -3.95, 'wood', CREAM);
+  L.wallX(9.2, 14.0, -7.02, 4.8, 7.8, 0.35, [[9.6, 11.8, 4.8, 7.3]], 'wood', CREAM); // North arrival door!
+  L.box(9.2, 4.8, -6.85, 9.55, 5.85, -3.95, 'wood', CREAM);                          // Panoramic West viewing counter
+  L.ramp(8.8, 7.8, -7.6, 14.4, 9.0, -5.4, 'z+', 'wood', TEAL, { side: ['wood', CREAM] });
+  L.ramp(8.8, 7.8, -5.4, 14.4, 9.0, -3.2, 'z-', 'wood', TEAL, { side: ['wood', CREAM] });
+  L.prop('lm_roof_underside', 11.6, 7.74, -5.4, 0, { w: 5.2, l: 4.2, h: 1.18, ridge: 'x', c: DARK, gableC: CREAM, beamC: 0x422d1c, trusses: 2 });
+  L.thing('lm_furniture', 12.4, 4.8, -4.6, 0, [2.1, 0.95, 0.78], 'wood', { kind: 'desk', c: WOOD });
+  L.prop('lm_lantern', 11.6, 7.7, -5.4, 0, { style: 'pendant', drop: 0.36 });
+  L.prop('lm_poster', 13.6, 5.9, -5.4, 1, { w: 1.0, h: 1.25, c: TEAL, c2: 0xf2c144, v: 0 });
+
+  // MOORED FISHING BOATS, STACKS OF CRATES, NETS, LOBSTER POTS & HARBOUR LANTERNS!
+  L.thing('lm_park_boat', -9.2, 0.03, 5.6, 1, [3.2, 0.65, 1.3], 'wood', { c: RED });
+  L.thing('lm_park_boat', 9.2, 0.03, 5.6, 3, [3.2, 0.65, 1.3], 'wood', { c: TEAL });
+  // Pier Cargo Stacks & Nets (strictly clear of NE/NW ramps, Fish Hall doors & Steel Stair foot!)
+  L.crate(-2.6, 1.4, 3.6, 1.0);
+  L.crate(-2.6, 2.4, 3.6, 0.85);
+  L.crate(2.6, 1.4, 4.4, 1.0);
+  L.thing('lm_lobster_pot', 2.6, 1.4, 2.8, 1, [1.05, 0.65, 0.75], 'wood', { buoy: 0xf2c144 });
+  L.thing('lm_lobster_pot', 5.6, 1.4, -2.4, 0, [1.05, 0.65, 0.75], 'wood', { buoy: RED });
+  L.thing('lm_lobster_pot', 5.6, 2.0, -2.4, 2, [1.05, 0.65, 0.75], 'wood', { buoy: TEAL });
+  L.prop('lm_fish_net', -2.8, 1.4, 10.6, 0, { w: 3.2, h: 1.8 });
+  L.prop('lm_fish_net', 6.2, 1.4, -0.4, 0, { w: 3.4, h: 1.8 });
+  L.barrel(3.6, 1.4, -4.6, 0x8c3b28);
+  L.barrel(4.6, 1.4, -4.6, 0x2f6d84);
+  L.prop('lm_fishing_rack', 13.6, 1.4, -5.8, 1);
+  L.garland([-4.0, 3.4, 0.2], [-4.0, 3.4, 10.8], 0.55);
+  L.garland([4.0, 3.4, 0.2], [4.0, 3.4, 10.8], 0.55);
+
+  // Original Czech Harbour Joke Signs
+  L.sign(-7.3, 4.6, -2.32, 2, 6.2, 0.62, 'RYBÍ HALA U SLANÉ TRESKY – ČERSTVÉ OD VČERA', '#1f4e5c', '#ffe49e');
+  L.sign(-7.3, 4.6, -9.06, 0, 5.4, 0.56, 'VÝKUP KAPRŮ – ŽRALOKY NEBEREME', '#8c3528', '#fff4d8');
+  L.sign(11.6, 7.6, -3.54, 2, 4.4, 0.52, 'VELÍN JEŘÁBU – POZOR NA RACKY', '#4a3525', '#ffd24a');
+}
+
+// ---------------------------------------------------------------------------
+// 23. BAY — Stranded Coastal Cargo Ship on Sand (w: 36, d: 24, h: 12.5)
+// ---------------------------------------------------------------------------
+function buildShipwreck(k, x, z, q, y) {
+  const L = landmarkFrame(k, x, z, q, y);
+  const DECK = 0x8f6b46, RUST = 0x7c3a28, NAVY = 0x2f4b66, CREAM = 0xece6d6, DARK = 0x3b4248;
+
+  // Golden Beach Sand & Lapping Shallow Surf on East Bow (visual only, noCol: true)
+  L.box(-17.0, 0.0, -11.2, 17.0, 0.025, 11.2, 'plain', 0xe6d2a2, { noCol: true });
+  L.box(9.6, 0.025, -11.2, 17.0, 0.04, 11.2, 'plain', 0x4ca6ba, { noCol: true });
+  L.box(-11.4, 0.0, -4.1, 9.4, 0.03, 4.1, 'metal', 0x4b5258, { noCol: true });
+
+  // 30 m ORGANIC STRANDED TRAWLER HULL (sharp pointed bow +X, rusted bottom, torn hull breaches & 12.4 m mast!)
+  L.prop('lm_ship_hull', 0, 0, 0, 0);
+  // Fitted invisible hull colliders following the Cargo Hold (leaving N & S torn hull breaches x in [0.4, 3.6] & Stern hatch open!)
+  L.solid(-11.8, 0, 4.05, 0.4, 4.3, 4.55, 'metal');    // South aft hull
+  L.solid(3.6, 0, 4.05, 10.6, 4.3, 4.55, 'metal');     // South fwd hull
+  L.solid(-11.8, 0, -4.55, 0.4, 4.3, -4.05, 'metal');  // North aft hull
+  L.solid(3.6, 0, -4.55, 10.6, 4.3, -4.05, 'metal');   // North fwd hull
+  L.solid(-11.8, 0, -4.1, -11.3, 4.3, -1.4, 'metal');  // Stern transom North
+  L.solid(-11.8, 0, 1.4, -11.3, 4.3, 4.1, 'metal');    // Stern transom South
+  L.solid(-11.8, 2.75, -1.4, -11.3, 4.3, 1.4, 'metal');// Above stern cargo hatch
+  L.solid(9.6, 0, -3.8, 12.6, 4.6, 3.8, 'metal');      // Forward tapered bow bulkhead
+  L.solid(12.6, 0, -1.8, 15.6, 5.2, 1.8, 'metal');     // Pointed bow prow nose
+  L.cyl(5.4, 0, 3.6, 12.4, 0.28, 'metal');             // Towering steel mast collider
+
+  // MAIN WEATHER DECK SLAB (y = 3.35..3.60) WITH OPEN AFT-NORTH CARGO HATCH [-8.2, -3.6, -1.2, -1.6] (strictly clear of N breach!)
+  L.slab(-11.8, -4.4, 10.6, 4.4, 3.35, 3.6, [-8.2, -3.6, -1.2, -1.6], 'wood', DECK);
+  // Hold Companionway Stair up to Main Deck (x = -1.4 -> -8.0, z in [-3.4, -1.8], y = 0..3.6, slope = 0.545!)
+  L.ramp(-8.0, 0, -3.4, -1.4, 3.6, -1.8, 'x-', 'metal', 0x5c646c, { steps: true });
+  L.prop('lm_ramp_underside', -4.7, 0, -2.6, 1, { w: 1.6, l: 6.6, h: 3.6, mat: 'metal', c: DARK, elevated: false });
+  // Cargo Hold Interior Furnishing (strictly clear of N/S breach x in [0.4, 3.6], stern hatch z in [-1.4, 1.4] & Hold stair!)
+  L.crate(-5.8, 0, 2.6, 1.1);
+  L.crate(-4.5, 0, 2.6, 0.95);
+  L.crate(-5.8, 1.1, 2.6, 0.9);
+  L.crate(7.4, 0, 2.4, 1.1);
+  L.crate(7.4, 0, -2.6, 1.0);
+  L.barrel(-8.6, 0, 2.8, RUST);
+  L.barrel(5.8, 0, -2.8, NAVY);
+  L.barrel(8.2, 0, 0.6, RUST);
+  L.thing('lm_lobster_pot', 5.8, 0, 2.8, 0, [1.05, 0.65, 0.75], 'wood', { buoy: 0xf2c144 });
+  L.prop('lm_fish_net', -2.6, 0, 3.92, 0, { w: 3.4, h: 1.8 });
+  L.prop('lm_life_ring', -6.8, 1.8, -3.96, 2);
+  L.prop('lm_lantern', -4.6, 3.34, 0, 0, { style: 'strip', len: 1.8 });
+  L.prop('lm_lantern', 2.0, 3.34, 0.6, 0, { style: 'strip', len: 1.8 });
+  L.prop('lm_lantern', 6.8, 3.34, 0, 0, { style: 'strip', len: 1.8 });
+
+  // MAIN DECK COVER & STERN BRIDGE COMPANIONWAY STAIR (y = 3.6 -> 6.4, slope = 0.519!)
+  L.box(-8.2, 3.6, -1.6, -1.2, 4.55, -1.42, 'metal', RUST); // Cargo hatch south coaming rail
+  // Sturdy steel bridge support stanchions on Main Deck (leaves z in [-3.0, 1.4] wide open!)
+  L.box(-5.5, 3.6, -3.35, -5.2, 6.15, -3.05, 'metal', DARK);
+  L.box(-5.5, 3.6, 1.45, -5.2, 6.15, 1.75, 'metal', DARK);
+  L.ramp(-9.4, 3.6, 1.8, -4.0, 6.4, 3.6, 'x-', 'metal', 0x5c646c, { steps: true });
+  L.prop('lm_ramp_underside', -6.7, 3.6, 2.7, 1, { w: 1.8, l: 5.4, h: 2.8, mat: 'metal', c: DARK, elevated: false });
+  // Main Deck Cover Props (clear of Hold hatch exit x = -3.4 & Bridge stair foot (-3.4, 2.7)!)
+  L.crate(2.2, 3.6, 2.4, 1.0);
+  L.crate(7.8, 3.6, -2.2, 1.0);
+  L.barrel(7.8, 3.6, 2.4, RUST);
+  L.thing('lm_lobster_pot', -0.4, 3.6, 2.6, 0, [1.05, 0.65, 0.75], 'wood', { buoy: 0xd84c3e });
+
+  // CAPTAIN'S WHEELHOUSE / BRIDGE ON TOP (x in [-11.4, -5.2], z in [-3.4, 1.8], y = 6.4..9.4, double-sided roof!)
+  L.box(-11.4, 6.15, 1.8, -9.4, 6.4, 3.8, 'wood', DECK); // Bridge stair top arrival landing!
+  L.box(-11.4, 6.4, 3.62, -9.4, 7.45, 3.8, 'metal', RUST);
+  L.box(-11.4, 6.4, 1.8, -11.22, 7.45, 3.62, 'metal', RUST);
+  L.box(-11.4, 6.15, -3.4, -5.2, 6.4, 1.8, 'wood', DECK); // Bridge floor deck (bottom: true!)
+  // Bridge Walls (leaving South arrival door x in [-11.1, -9.3] open straight from stair landing!)
+  L.wallX(-11.4, -5.2, 1.62, 6.4, 9.2, 0.35, [[-11.1, -9.3, 6.4, 8.8]], 'metal', CREAM);
+  L.box(-11.4, 6.4, -3.4, -5.2, 9.2, -3.05, 'metal', CREAM);
+  L.box(-11.4, 6.4, -3.05, -11.05, 9.2, 1.45, 'metal', CREAM);
+  L.box(-5.55, 6.4, -3.05, -5.2, 9.2, 1.45, 'metal', CREAM);
+  // Double-Sided Flat Bridge Roof Slab (y = 9.15..9.45 -> bottom: true guarantees front-facing ceiling!)
+  L.box(-11.6, 9.15, -3.6, -5.0, 9.45, 2.0, 'metal', RUST);
+  // Matching Exterior & Interior Panoramic Bridge Windows on East, North & South!
+  for (const wz of [-1.8, 0.2]) {
+    L.prop('lm_window', -5.18, 7.45, wz, 3, { w: 1.5, h: 1.25, d: 0.14, lit: true, c: NAVY });
+    L.prop('lm_window', -5.58, 7.45, wz, 1, { w: 1.5, h: 1.25, d: 0.12, lit: true, c: NAVY });
+  }
+  L.prop('lm_window', -8.2, 7.45, -3.42, 0, { w: 2.2, h: 1.25, d: 0.14, lit: true, c: NAVY });
+  L.prop('lm_window', -8.2, 7.45, -3.02, 2, { w: 2.2, h: 1.25, d: 0.12, lit: true, c: NAVY });
+  // Wheelhouse Interior: Ship's Wooden Helm Wheel, Navigation Chart Desk, Life Ring & Warm Pendants!
+  L.thing('lm_ship_helm', -6.4, 6.4, -0.8, 3, [0.72, 1.4, 0.96], 'wood', {});
+  L.thing('lm_furniture', -8.2, 6.4, -2.5, 2, [2.1, 0.95, 0.78], 'wood', { kind: 'desk', c: DECK });
+  L.prop('lm_poster', -11.0, 7.5, -0.8, 3, { w: 1.1, h: 1.25, c: NAVY, c2: 0xf2c144, v: 0 });
+  L.prop('lm_life_ring', -7.2, 7.8, 1.42, 0);
+  L.prop('lm_lantern', -8.2, 9.14, -0.8, 0, { style: 'pendant', drop: 0.36 });
+
+  // Beach Sand Cover Outside Hull (strictly clear of N & S breaches x in [0.4, 3.6] & Stern hatch x = -11.4!)
+  L.crate(-5.6, 0, 7.6, 1.0);
+  L.crate(7.8, 0, 7.2, 1.0);
+  L.barrel(-4.4, 0, 7.8, RUST);
+  L.barrel(7.4, 0, -7.2, NAVY);
+  L.thing('lm_lobster_pot', -5.8, 0, -7.4, 0, [1.05, 0.65, 0.75], 'wood', { buoy: 0xd84c3e });
+  L.prop('lm_reeds', -14.2, 0, 8.2, 0, { s: 1.2 });
+  L.prop('lm_reeds', -14.2, 0, -8.2, 0, { s: 1.15 });
+
+  // Original Czech Shipwreck Joke Signs
+  L.sign(-8.2, 8.85, 1.86, 2, 4.8, 0.52, 'MS KVAK – KAPITÁN ŠEL PRO PIVO', '#1f364d', '#ffe49e');
+  L.sign(2.0, 3.85, 4.62, 2, 5.2, 0.54, 'VSTUP DÍROU – ZÁKAZ PARKOVÁNÍ NA PÍSKU', '#8c3528', '#fff4d8');
+  L.sign(2.0, 3.85, -4.62, 0, 4.8, 0.52, 'NÁKLADOVÝ PROSTOR – POSLEDNÍ RYBA 1998', '#2f4b66', '#ffd24a');
+}
+
+// ---------------------------------------------------------------------------
+// 24. BAY — Coastal River Mill with Giant Water Wheel & Bridge (w: 30, d: 24, h: 12.5)
+// ---------------------------------------------------------------------------
+function buildMill(k, x, z, q, y) {
+  const L = landmarkFrame(k, x, z, q, y);
+  const STONE = 0x9b9484, CREAM = 0xf2ead8, WOOD = 0x9c6b3f, DARK = 0x5c3c24, ROOF = 0x7c3e2c, WATER = 0x3b8ea6;
+
+  // Shimmering Millrace Stream on East (noCol: true — zero digging, wadeable!) & Stone Mill Floor
+  L.box(6.4, 0.0, -11.4, 13.8, 0.025, 11.4, 'plain', WATER, { noCol: true });
+  L.box(6.4, 0.0, -5.1, 13.8, 0.22, -4.5, 'stone', 0x7c7668, { noCol: true }); // visual low stone weir ripple bar
+  L.box(-7.2, 0.0, -5.8, 6.0, 0.03, 5.8, 'stone', 0xaca494, { noCol: true });
+
+  // MILL GROUND FLOOR STONE SHELL (x in [-7.6, 6.4], z in [-6.2, 6.2], y = 0..3.6, t = 0.4, 3 entrances!)
+  L.wallX(-7.6, 6.4, 6.0, 0, 3.6, 0.4, [[2.6, 5.4, 0, 2.55]], 'stone', STONE);    // South door 0 (x = 4.0)
+  L.wallX(-7.6, 6.4, -6.0, 0, 3.6, 0.4, [[2.7, 5.3, 0, 2.55]], 'stone', STONE);   // North door 2 (x = 4.0)
+  L.wallZ(-7.4, -5.8, 5.8, 0, 3.6, 0.4, [[-1.1, 1.5, 0, 2.55]], 'stone', STONE);  // West cart door 1 (z = 0.2)
+  L.box(6.0, 0, -5.8, 6.4, 3.6, 5.8, 'stone', STONE);                             // East millrace wall (holds water wheel!)
+
+  // UPPER GRAIN LOFT HALF-TIMBERED SHELL (y = 3.6..7.0) + STEEP DOUBLE-SIDED WOOD ROOF (y = 7.0..11.2!)
+  L.box(-7.6, 3.6, 5.8, 6.4, 7.0, 6.2, 'plaster', CREAM);
+  L.box(-7.6, 3.6, -6.2, 6.4, 7.0, -5.8, 'plaster', CREAM);
+  L.box(-7.6, 3.6, -5.8, -7.2, 7.0, 5.8, 'plaster', CREAM);
+  L.box(6.0, 3.6, -5.8, 6.4, 7.0, 5.8, 'plaster', CREAM);
+  L.prop('lm_trim', -0.6, 3.48, 0, 0, { w: 14.3, h: 0.24, d: 12.7, c: DARK });
+  L.ramp(-8.0, 7.0, -6.6, -0.6, 11.2, 6.6, 'x+', 'wood', ROOF, { side: ['plaster', CREAM] });
+  L.ramp(-0.6, 7.0, -6.6, 6.8, 11.2, 6.6, 'x-', 'wood', ROOF, { side: ['plaster', CREAM] });
+  L.prop('lm_roof_underside', -0.6, 6.94, 0, 0, { w: 14.4, l: 12.8, h: 4.15, ridge: 'z', c: DARK, gableC: CREAM, beamC: 0x3f2818, trusses: 4 });
+
+  // Clean Warm Interior Wall Cladding + Matching Exterior & Interior Windows on BOTH Floors!
+  const mWall = { bandH: 1.15, lowC: 0xc2935e, hiC: CREAM, stripeC: DARK, lowMat: 'wood', hiMat: 'plain' };
+  L.prop('lm_stairwell_wall', 5.98, 0.03, 0, 1, { w: 11.4, h: 3.3, ...mWall });
+  L.prop('lm_stairwell_wall', -2.5, 0.03, 5.78, 0, { w: 9.2, h: 3.3, ...mWall });
+  L.prop('lm_stairwell_wall', -0.6, 3.62, 5.78, 0, { w: 13.0, h: 3.3, ...mWall });
+  L.prop('lm_stairwell_wall', -0.6, 3.62, -5.78, 2, { w: 13.0, h: 3.3, ...mWall });
+  L.prop('lm_stairwell_wall', -7.18, 3.62, 0, 3, { w: 11.4, h: 3.3, ...mWall });
+  L.prop('lm_stairwell_wall', 5.98, 3.62, 0, 1, { w: 11.4, h: 3.3, ...mWall });
+  for (const wx of [-4.6, -0.4]) {
+    L.prop('lm_window', wx, 1.15, 6.22, 2, { w: 1.6, h: 1.45, d: 0.16, lit: true, c: DARK });
+    L.prop('lm_window', wx, 1.15, 5.74, 0, { w: 1.6, h: 1.45, d: 0.12, lit: true, c: DARK });
+    L.prop('lm_window', wx, 1.15, -6.22, 0, { w: 1.6, h: 1.45, d: 0.16, lit: true, c: DARK });
+    L.prop('lm_window', wx, 1.15, -5.74, 2, { w: 1.6, h: 1.45, d: 0.12, lit: true, c: DARK });
+  }
+  for (const wx of [-4.6, -0.6, 3.4]) {
+    L.prop('lm_window', wx, 4.65, 6.22, 2, { w: 1.6, h: 1.45, d: 0.16, lit: true, c: DARK });
+    L.prop('lm_window', wx, 4.65, 5.74, 0, { w: 1.6, h: 1.45, d: 0.12, lit: true, c: DARK });
+    L.prop('lm_window', wx, 4.65, -6.22, 0, { w: 1.6, h: 1.45, d: 0.16, lit: true, c: DARK });
+    L.prop('lm_window', wx, 4.65, -5.74, 2, { w: 1.6, h: 1.45, d: 0.12, lit: true, c: DARK });
+  }
+  for (const wz of [-3.4, 3.4]) {
+    L.prop('lm_window', -7.62, 1.15, wz, 1, { w: 1.5, h: 1.45, d: 0.16, lit: true, c: DARK });
+    L.prop('lm_window', -7.14, 1.15, wz, 3, { w: 1.5, h: 1.45, d: 0.12, lit: true, c: DARK });
+    L.prop('lm_window', -7.62, 4.65, wz, 1, { w: 1.5, h: 1.45, d: 0.16, lit: true, c: DARK });
+    L.prop('lm_window', -7.14, 4.65, wz, 3, { w: 1.5, h: 1.45, d: 0.12, lit: true, c: DARK });
+  }
+
+  // GRAIN LOFT SLAB (y = 3.35..3.60) WITH FULL STAIR HOLE [-4.8, -5.8, 2.0, -3.4] + INTERIOR TIMBER STAIR!
+  L.slab(-7.6, -6.2, 6.4, 6.2, 3.35, 3.6, [-4.8, -5.8, 2.0, -3.4], 'wood', WOOD);
+  L.ramp(-4.6, 0, -5.6, 2.0, 3.6, -3.6, 'x+', 'wood', 0xb6824d, { steps: true });
+  L.prop('lm_ramp_underside', -1.3, 0, -4.6, 3, { w: 2.0, l: 6.6, h: 3.6, mat: 'wood', c: DARK, elevated: false });
+  L.box(-4.8, 3.6, -3.4, 2.0, 4.65, -3.22, 'wood', DARK); // Grain loft stair safety rail
+
+  // GROUND GRINDING ROOM: Working Millstones, Flour Sacks, Miller's Desk & Barrels (clear of way[0] & all 3 doors!)
+  L.thing('lm_millstone', 2.4, 0, -0.6, 0, [2.6, 2.5, 2.6], 'stone', {});
+  L.thing('lm_flour_sacks', -1.6, 0, 4.8, 0, [1.5, 0.9, 1.2], 'cloth', {});
+  L.thing('lm_flour_sacks', -3.6, 0, 4.8, 2, [1.5, 0.9, 1.2], 'cloth', {});
+  L.thing('lm_flour_sacks', 4.8, 0, 1.2, 1, [1.5, 0.9, 1.2], 'cloth', {});
+  L.thing('lm_furniture', -1.4, 0, 0.2, 0, [2.1, 0.95, 0.78], 'wood', { kind: 'desk', c: WOOD });
+  L.barrel(-6.6, 0, 5.2, 0x7a4a2a);
+  L.barrel(-5.6, 0, 5.2, 0x6b3e24);
+  L.prop('lm_notice_board', 5.92, 1.55, 2.6, 1, { w: 1.5, h: 1.0, c: DARK });
+  L.prop('lm_poster', 5.92, 1.4, -3.0, 1, { w: 1.05, h: 1.3, c: ROOF, c2: 0xf2c144, v: 0 });
+  for (const [lx, lz] of [[0, 2.2], [-4.2, 1.2], [4.0, -3.6]]) L.prop('lm_lantern', lx, 3.34, lz, 0, { style: 'pendant', drop: 0.36 });
+
+  // UPPER GRAIN LOFT (y = 3.6): Flour Sack Stacks, Grain Crates, Bunk, Desk & Warm Pendants (clear of way[0]!)
+  L.thing('lm_flour_sacks', -4.8, 3.6, 4.4, 0, [1.5, 0.9, 1.2], 'cloth', {});
+  L.thing('lm_flour_sacks', -2.6, 3.6, 4.4, 2, [1.5, 0.9, 1.2], 'cloth', {});
+  L.thing('lm_flour_sacks', 4.6, 3.6, 4.4, 1, [1.5, 0.9, 1.2], 'cloth', {});
+  L.thing('lm_bunk_bed', -5.6, 3.6, -0.4, 3, [2.0, 2.05, 1.0], 'wood', { c: ROOF });
+  L.thing('lm_furniture', 1.4, 3.6, 4.8, 0, [2.1, 0.95, 0.78], 'wood', { kind: 'desk', c: WOOD });
+  L.crate(-2.4, 3.6, -1.6, 1.0);
+  L.crate(-2.4, 4.6, -1.6, 0.85);
+  L.barrel(4.8, 3.6, 2.2, 0x7a4a2a);
+  L.prop('lm_poster', 5.92, 5.0, -0.4, 1, { w: 1.1, h: 1.3, c: 0x3b6e8c, c2: 0xf2c144, v: 1 });
+  L.prop('lm_lantern', -2.8, 6.9, 1.6, 0, { style: 'pendant', drop: 0.75 });
+  L.prop('lm_lantern', 2.4, 6.9, 1.6, 0, { style: 'pendant', drop: 0.75 });
+
+  // GIANT 6.2 m WOODEN WATER WHEEL ON EAST WALL + WALKABLE TIMBER ARCH FOOTBRIDGE OVER MILLRACE!
+  L.prop('lm_water_wheel', 7.35, 0, -0.6, 0, { r: 3.1 });
+  L.solid(6.6, 0, -3.7, 8.1, 6.3, 2.5, 'wood'); // water wheel collider strictly clear of bridge at z = 3.2..5.8!
+  // Walkable Timber Arch Footbridge crossing the Millrace Stream (x = 6.2..13.8, z in [3.2, 5.8], y = 0 -> 0.95 -> 0!)
+  L.ramp(6.2, 0, 3.2, 9.0, 0.95, 5.8, 'x+', 'wood', WOOD);
+  L.box(9.0, 0.75, 3.2, 11.0, 0.95, 5.8, 'wood', WOOD);
+  L.ramp(11.0, 0, 3.2, 13.8, 0.95, 5.8, 'x-', 'wood', WOOD);
+  for (const sz of [3.2, 5.65]) L.box(9.0, 0.95, sz, 11.0, 1.9, sz + 0.15, 'wood', DARK);
+
+  // Exterior Mill Yard Dress (flour cart cover, reeds along stream, benches — strictly clear of all 3 doors!)
+  L.thing('lm_flour_sacks', -9.4, 0, 4.4, 0, [1.5, 0.9, 1.2], 'cloth', {});
+  L.crate(-9.4, 0, -4.4, 1.0);
+  L.bench(-4.2, 0, 8.4, 2);
+  for (const [rx, rz] of [[13.2, -9.2], [13.2, -1.8], [13.2, 9.2], [7.2, -9.6], [7.2, 9.6]]) {
+    L.prop('lm_reeds', rx, 0.02, rz, 0, { s: 1.15 });
+  }
+
+  // Original Czech Water-Mill Joke Signs
+  L.sign(-0.6, 6.6, 6.26, 2, 6.2, 0.64, 'VODNÍ MLÝN U KLAPAČKY – MOUKA BEZ PÍSKU', '#5c3c24', '#ffe49e');
+  L.sign(-0.6, 6.6, -6.26, 0, 5.4, 0.58, 'POZOR KOLO – VODNÍK MÁ PŘEDNOST', '#244b66', '#fff4d8');
+  L.sign(-7.66, 3.25, 0.2, 1, 4.6, 0.52, 'PŘÍJEM OBILÍ – KACHNY ZDARMA', '#7c3e2c', '#ffd24a');
+}
+
+// ---------------------------------------------------------------------------
+// 25. BAY — Straw-Roofed Beach Bar with Big Water Slide & Pool (w: 34, d: 28, h: 10.5)
+// ---------------------------------------------------------------------------
+function buildBeachBar(k, x, z, q, y) {
+  const L = landmarkFrame(k, x, z, q, y);
+  const WOOD = 0xc58a4b, DARK = 0x734a26, STRAW = 0xd6ab52, CORAL = 0xe85a4a, CYAN = 0x3ec4d6, CREAM = 0xf6f0de;
+
+  // Golden Beach Sand + Flat Shallow Turquoise Splash Pool (noCol: true — zero digging, nobody ever gets stuck!)
+  L.box(-16.2, 0.0, -13.2, 16.2, 0.025, 13.2, 'plain', 0xebd7a6, { noCol: true });
+  L.box(5.0, 0.025, -7.2, 15.6, 0.045, 4.4, 'plain', 0xf4f0e4, { noCol: true }); // bright pool tile rim (flat, walkable!)
+  L.box(5.4, 0.045, -6.8, 15.2, 0.06, 4.0, 'plain', CYAN, { noCol: true });      // shimmering shallow splash pool!
+  L.box(-10.8, 0.0, -5.2, 0.4, 0.035, 5.2, 'wood', 0xb6824d, { noCol: true });   // timber bar deck floor
+
+  // GROUND TIKI BEACH BAR PAVILION (x in [-11.0, 0.6], z in [-5.4, 5.4], y = 0..3.6, 3 wide beach entrances!)
+  L.wallX(-11.0, 0.6, 5.22, 0, 3.6, 0.35, [[-6.8, -3.6, 0, 2.7]], 'wood', WOOD);   // South beach entrance 0 (x = -5.2)
+  L.wallX(-11.0, 0.6, -5.22, 0, 3.6, 0.35, [[-6.8, -3.6, 0, 2.7]], 'wood', WOOD);  // North road entrance 1 (x = -5.2)
+  L.wallZ(0.42, -5.05, 5.05, 0, 3.6, 0.35, [[0.8, 3.6, 0, 2.7]], 'wood', WOOD);    // East poolside door 2 (z = 2.2)
+  L.box(-11.0, 0, -5.05, -10.65, 3.6, 5.05, 'wood', WOOD);                         // West bar back wall
+  // Upper Cocktail Terrace Deck Slab (y = 3.35..3.60, bottom: true -> crisp 3.35 m bar ceiling!)
+  L.box(-11.2, 3.35, -5.6, 0.8, 3.6, 5.6, 'wood', WOOD);
+  // Matching Exterior & Interior Tropical Bar Windows + Striped Sun Awnings
+  for (const wx of [-9.0, -1.6]) {
+    L.prop('lm_window', wx, 1.15, 5.42, 2, { w: 1.6, h: 1.4, d: 0.14, lit: true, c: CREAM });
+    L.prop('lm_window', wx, 1.15, 5.02, 0, { w: 1.6, h: 1.4, d: 0.12, lit: true, c: CREAM });
+    L.prop('lm_window', wx, 1.15, -5.42, 0, { w: 1.6, h: 1.4, d: 0.14, lit: true, c: CREAM });
+    L.prop('lm_window', wx, 1.15, -5.02, 2, { w: 1.6, h: 1.4, d: 0.12, lit: true, c: CREAM });
+  }
+  L.prop('lm_awning', -5.2, 3.25, 5.42, 2, { w: 4.8, d: 1.35, c: CORAL, c2: CREAM });
+  L.prop('lm_awning', 0.62, 3.25, 2.2, 3, { w: 4.0, d: 1.25, c: CYAN, c2: CREAM });
+  // Ground Tiki Bar Interior Furnishing (strictly clear of N/S x in [-6.8, -3.6] & East z in [0.8, 3.6]!)
+  L.thing('lm_furniture', -9.4, 0, 0, 3, [4.0, 1.05, 0.88], 'wood', { kind: 'bar', w: 4.0, c: DARK });
+  L.thing('lm_furniture', -1.8, 0, -3.4, 0, [1.5, 0.82, 1.5], 'wood', { kind: 'cafe_table' });
+  L.thing('lm_furniture', -1.8, 0, -0.6, 0, [1.5, 0.82, 1.5], 'wood', { kind: 'cafe_table' });
+  L.thing('lm_furniture', -9.2, 0, 4.1, 0, [2.1, 0.85, 0.85], 'cloth', { kind: 'sofa', c: CORAL });
+  L.barrel(-9.8, 0, -4.0, 0x8c5930);
+  L.barrel(-8.8, 0, -4.0, 0x3b8cc4);
+  L.prop('lm_life_ring', -10.6, 1.85, -3.4, 3);
+  L.prop('lm_poster', -10.6, 1.45, 3.4, 3, { w: 1.1, h: 1.35, c: CYAN, c2: 0xf2c144, v: 0 });
+  L.prop('lm_surfboard', 0.18, 0, -3.8, 1, { c: CORAL, c2: 0xf2c144 });
+  for (const [lx, lz] of [[-5.2, 2.2], [-5.2, -2.2], [-2.0, 2.2], [-8.4, 0]]) {
+    L.prop('lm_lantern', lx, 3.34, lz, 0, { style: 'pendant', drop: 0.34 });
+  }
+
+  // WEST EXTERIOR TIMBER STAIR UP TO UPPER COCKTAIL TERRACE (x in [-14.2, -12.0], z = 5.0 -> -2.2, y = 0..3.6, slope = 0.50!)
+  L.ramp(-14.2, 0, -2.2, -12.0, 3.6, 5.0, 'z-', 'wood', WOOD, { steps: true });
+  L.prop('lm_ramp_underside', -13.1, 0, 1.4, 0, { w: 2.2, l: 7.2, h: 3.6, mat: 'wood', c: DARK, elevated: false });
+  // Top Landing connecting straight onto Upper Terrace (x in [-14.2, -11.0], z in [-4.8, -2.2], y = 3.35..3.60)
+  L.box(-14.2, 3.35, -4.8, -11.0, 3.6, -2.2, 'wood', WOOD);
+  L.box(-14.2, 3.6, -4.8, -11.0, 4.65, -4.62, 'wood', CORAL);
+  L.box(-14.2, 3.6, -4.62, -14.02, 4.65, -2.2, 'wood', CORAL);
+
+  // UPPER COCKTAIL TERRACE (y = 3.6) & DOUBLE-SIDED GOLDEN STRAW THATCHED ROOF (y = 6.6..9.4!)
+  L.box(-11.2, 3.6, -5.6, 0.8, 4.65, -5.4, 'wood', DARK); // North rail
+  L.box(-11.2, 3.6, 5.4, 0.8, 4.65, 5.6, 'wood', DARK);   // South rail
+  L.box(-11.2, 3.6, -2.2, -11.0, 4.65, 5.4, 'wood', DARK); // West rail (open at stair landing z in [-4.8, -2.2]!)
+  L.box(0.6, 3.6, -2.1, 0.8, 4.65, 5.4, 'wood', DARK);    // East rail (open at Water Slide entry z in [-4.4, -2.1]!)
+  // 6 Timber Terrace Posts + Double-Sided Straw Thatched Roof (mat: 'wood' -> ZERO snow!)
+  for (const px of [-10.8, -5.2, 0.4]) for (const pz of [-5.2, 5.2]) {
+    L.box(px - 0.16, 3.6, pz - 0.16, px + 0.16, 6.65, pz + 0.16, 'wood', DARK);
+  }
+  L.ramp(-11.8, 6.65, -6.2, 1.4, 9.4, 0, 'z+', 'wood', STRAW, { side: ['wood', 0xc99c4a] });
+  L.ramp(-11.8, 6.65, 0, 1.4, 9.4, 6.2, 'z-', 'wood', STRAW, { side: ['wood', 0xc99c4a] });
+  L.prop('lm_roof_underside', -5.2, 6.6, 0, 0, { w: 12.8, l: 12.0, h: 2.72, ridge: 'x', c: 0x8f6b32, gableC: 0xc99c4a, beamC: DARK, trusses: 4 });
+  // Upper Cocktail Terrace Furnishing (strictly clear of way[0] & way[1] z in [-4.4, -2.2] and x = -5.2!)
+  L.thing('lm_furniture', -9.4, 3.6, 2.2, 3, [3.2, 1.05, 0.88], 'wood', { kind: 'bar', w: 3.2, c: CORAL });
+  L.thing('lm_furniture', -1.8, 3.6, 3.2, 0, [1.5, 0.82, 1.5], 'wood', { kind: 'cafe_table' });
+  L.thing('lm_furniture', -1.8, 3.6, 0.4, 0, [1.5, 0.82, 1.5], 'wood', { kind: 'cafe_table' });
+  L.thing('lm_furniture', -6.8, 3.6, 4.4, 0, [2.1, 0.85, 0.85], 'cloth', { kind: 'sofa', c: CYAN });
+  L.thing('lm_room_screen', -8.2, 3.6, -1.2, 0, [2.0, 1.32, 0.3], 'wood', { w: 2.0, h: 1.32, c: 0xf2c144 });
+  for (const [lx, lz] of [[-8.0, 2.0], [-2.2, 2.0], [-8.0, -2.6], [-2.2, -2.6]]) {
+    L.prop('lm_lantern', lx, 6.55, lz, 0, { style: 'pendant', drop: 0.45 });
+  }
+
+  // GIANT CURVED WATER SLIDE FROM UPPER TERRACE DOWN TO SHALLOW SPLASH POOL (x = 0.6 -> 8.2, z in [-4.4, -2.2], slope = 0.474!)
+  L.rampCol(0.6, 0, -4.4, 8.2, 3.6, -2.2, 'x-', 'metal');
+  L.prop('lm_water_slide', 4.4, 0, -3.3, 0, { l: 7.6, w: 2.0, h: 3.6 });
+
+  // BEACH DRESS: SURFBOARDS, STRIPED PARASOLS, DECK CHAIRS & FULL VOLLEYBALL NET (strictly clear of doors & pool slide!)
+  for (const [px, pz, pc] of [[12.6, 6.8, CORAL], [4.2, 7.6, CYAN], [-1.2, 9.6, 0xf2c144], [-9.6, 9.6, CORAL]]) {
+    L.prop('lm_parasol', px, 0, pz, 0, { r: 1.55, h: 2.35, c: pc, c2: CREAM });
+    L.cyl(px, pz, 0, 2.3, 0.09, 'wood');
+    L.thing('lm_deck_chair', px + 1.15, 0, pz + 0.6, 0, [0.85, 0.78, 1.15], 'wood', { c: pc });
+  }
+  for (const [sx, sz, sq, sc] of [[2.8, -8.4, 0, CORAL], [3.8, -8.6, 0, CYAN], [-12.4, 9.2, 2, 0xf2c144], [-13.4, 9.0, 2, CYAN]]) {
+    L.thing('lm_surfboard', sx, 0, sz, sq, [0.58, 2.05, 0.16], 'wood', { c: sc, c2: CREAM });
+  }
+  // Beach Volleyball Net on SE Sand Court (x in [5.4, 13.0], z = 10.6 -> posts solid at ends!)
+  L.prop('lm_volleyball_net', 9.2, 0, 10.6, 0, { w: 7.4 });
+  L.cyl(5.5, 10.6, 0, 2.35, 0.12, 'wood');
+  L.cyl(12.9, 10.6, 0, 2.35, 0.12, 'wood');
+  L.thing('lm_flowerbed', -10.0, 0, -8.6, 0, [3.0, 0.55, 1.0], 'wood', { w: 3.0, d: 1.0 });
+  L.garland([0.4, 6.4, 5.2], [5.5, 2.3, 10.6], 0.6);
+  L.garland([-10.8, 6.4, 5.2], [-9.6, 2.3, 9.6], 0.5);
+
+  // Original Czech Beach-Bar Joke Signs
+  L.sign(-5.2, 6.85, 6.26, 2, 6.6, 0.68, 'PLÁŽOVÝ BAR U KOKOSU – RUM V CENĚ PÍSKU', '#b83c32', '#ffe49e');
+  L.sign(-5.2, 6.85, -6.26, 0, 5.8, 0.62, 'TOBOGÁN PRO KACHNY – JÍZDA NA VLASTNÍ PEŘÍ', '#1f5e6e', '#fff4d8');
+  L.sign(0.84, 3.9, 2.2, 3, 4.4, 0.48, 'ZÁKAZ POTÁPĚNÍ DO KOKTEJLŮ', '#4a3525', '#ffd24a');
+}
+
 // ---------------------------------------------------------------------------
 // Landmark Registry
 // ---------------------------------------------------------------------------
@@ -3572,5 +4143,153 @@ export const LANDMARKS = {
       { where: 'way', wi: 0, pi: 2, reason: 'Open-air roof recovery terrace west lawn (open sky)' },
     ],
     build: buildVet,
+  },
+
+  // --- Batch 5: The Bay ---
+  lighthouse: {
+    name: 'Maják Kvakův útes',
+    w: 26, d: 28, h: 24,
+    maps: ['bay'],
+    entrances: [
+      { x: -6.2, z: 5.2, y: 0, dx: 0, dz: -1 },
+      { x: -6.2, z: -5.2, y: 0, dx: 0, dz: 1 },
+      { x: 3.2, z: 6.0, y: 0, dx: 0, dz: -1 },
+    ],
+    ways: [
+      [
+        [3.2, 0, 7.6],
+        [3.2, 0, 2.3],
+        [5.55, 0, 2.3],
+        [5.55, 1.8, -2.35],
+        [0.85, 3.6, -2.35],
+        [0.85, 5.4, 2.35],
+        [5.55, 7.2, 2.35],
+        [5.55, 9.0, -2.35],
+        [0.85, 10.8, -2.35],
+        [0.85, 10.8, 2.1],
+        [3.2, 10.8, 2.1],
+        [3.2, 10.8, 4.2],
+      ],
+    ],
+    skyExceptions: [
+      { where: 'way', wi: 0, pi: 0, reason: 'Open-air coastal path south of lighthouse portico (open sky)' },
+      { where: 'way', wi: 0, pi: 11, reason: 'Open-air 360-degree cantilevered lighthouse gallery balcony (open sky)' },
+    ],
+    build: buildLighthouse,
+  },
+
+  harbour: {
+    name: 'Rybářský přístav U Slané tresky',
+    w: 36, d: 28, h: 12.5,
+    maps: ['bay'],
+    entrances: [
+      { x: -7.3, z: -2.58, y: 1.4, dx: 0, dz: -1 },
+      { x: -1.78, z: -5.7, y: 1.4, dx: -1, dz: 0 },
+      { x: -12.82, z: -5.7, y: 1.4, dx: 1, dz: 0 },
+    ],
+    ways: [
+      [
+        [0.4, 0, -13.8],
+        [0.4, 1.4, -8.4],
+        [8.8, 4.8, -8.4],
+        [10.4, 4.8, -8.4],
+        [10.4, 4.8, -5.4],
+      ],
+    ],
+    skyExceptions: [
+      { where: 'way', wi: 0, pi: 0, reason: 'Open-air coastal road at foot of quay ramp (open sky)' },
+      { where: 'way', wi: 0, pi: 1, reason: 'Open-air quay deck at foot of steel crane stair (open sky)' },
+      { where: 'way', wi: 0, pi: 2, reason: 'Open-air upper steel crane walkway arrival landing (open sky)' },
+      { where: 'way', wi: 0, pi: 3, reason: 'Open-air crane deck outside operator shelter door (open sky)' },
+    ],
+    build: buildHarbour,
+  },
+
+  shipwreck: {
+    name: 'Ztroskotaná loď MS Kvak',
+    w: 36, d: 24, h: 12.5,
+    maps: ['bay'],
+    entrances: [
+      { x: 2.0, z: 4.2, y: 0, dx: 0, dz: -1 },
+      { x: 2.0, z: -4.2, y: 0, dx: 0, dz: 1 },
+      { x: -11.4, z: 0, y: 0, dx: 1, dz: 0 },
+    ],
+    ways: [
+      [
+        [2.0, 0, 6.4],
+        [2.0, 0, 0],
+        [-0.4, 0, -2.6],
+        [-9.2, 3.6, -2.6],
+        [-9.2, 3.6, 0.2],
+        [-3.0, 3.6, 0.2],
+        [-3.0, 3.6, 2.7],
+        [-10.3, 6.4, 2.7],
+        [-10.3, 6.4, 0.2],
+        [-8.2, 6.4, -0.6],
+      ],
+    ],
+    skyExceptions: [
+      { where: 'way', wi: 0, pi: 0, reason: 'Open-air sandy beach south of torn hull breach (open sky)' },
+      { where: 'way', wi: 0, pi: 5, reason: 'Open-air main weather deck east of bridge overhang (open sky)' },
+      { where: 'way', wi: 0, pi: 6, reason: 'Open-air main deck at foot of bridge stair (open sky)' },
+      { where: 'way', wi: 0, pi: 7, reason: 'Open-air stern bridge stair landing outside wheelhouse door (open sky)' },
+    ],
+    build: buildShipwreck,
+  },
+
+  mill: {
+    name: 'Vodní mlýn U Klapačky',
+    w: 30, d: 24, h: 12.5,
+    maps: ['bay'],
+    entrances: [
+      { x: 4.0, z: 6.0, y: 0, dx: 0, dz: -1 },
+      { x: -7.4, z: 0.2, y: 0, dx: 1, dz: 0 },
+      { x: 4.0, z: -6.0, y: 0, dx: 0, dz: 1 },
+    ],
+    ways: [
+      [
+        [4.0, 0, 8.2],
+        [4.0, 0, 3.2],
+        [-5.5, 0, 3.2],
+        [-5.5, 0, -4.6],
+        [3.4, 3.6, -4.6],
+        [3.4, 3.6, 0.4],
+        [0, 3.6, 0.4],
+      ],
+    ],
+    skyExceptions: [
+      { where: 'way', wi: 0, pi: 0, reason: 'Open-air mill courtyard south of main entrance (open sky)' },
+    ],
+    build: buildMill,
+  },
+
+  beachbar: {
+    name: 'Plážový bar U Kokosu & Tobogán',
+    w: 34, d: 28, h: 10.5,
+    maps: ['bay'],
+    entrances: [
+      { x: -5.2, z: 5.22, y: 0, dx: 0, dz: -1 },
+      { x: -5.2, z: -5.22, y: 0, dx: 0, dz: 1 },
+      { x: 0.42, z: 2.2, y: 0, dx: -1, dz: 0 },
+    ],
+    ways: [
+      [
+        [-13.1, 0, 7.0],
+        [-13.1, 3.6, -3.4],
+        [-5.2, 3.6, -3.4],
+        [-5.2, 3.6, 0.6],
+      ],
+      [
+        [10.4, 0, -3.3],
+        [-0.2, 3.6, -3.3],
+        [-5.2, 3.6, -3.3],
+      ],
+    ],
+    skyExceptions: [
+      { where: 'way', wi: 0, pi: 0, reason: 'Open-air beach sand at foot of west terrace stair (open sky)' },
+      { where: 'way', wi: 0, pi: 1, reason: 'Open-air west stair landing outside thatched roof eaves (open sky)' },
+      { where: 'way', wi: 1, pi: 0, reason: 'Open-air shallow splash pool at foot of water slide (open sky)' },
+    ],
+    build: buildBeachBar,
   },
 };
