@@ -1,7 +1,7 @@
 // Thrown and launched things: grenades, dynamite, bolts, mines, remote charges and duck droppings.
 import { WEAPONS, ANIMALS } from '../shared/defs.js';
 import { rv } from './protocol.js';
-import { dist2d, inPlay, isAlive, isHunter, isCrouched, specOf } from './actors.js';
+import { dist2d, inPlay, isAlive, isBurrowed, isHunter, isCrouched, specOf } from './actors.js';
 import { rayActor } from '../shared/world.js';
 import { damage, dmgBonus, explode } from './combat.js';
 import { damageTruck, rayTruck } from './truck.js';
@@ -105,7 +105,7 @@ function hitSomething(g, pr, d, len) {
   const fresh = pr.age < SAFE_TIME;
   let best = len, target = null, part = 'body';
   g.eachActor((a) => {
-    if (!inPlay(a) || (a === pr.by && pr.age < 1)) return;
+    if (!inPlay(a) || isBurrowed(a) || (a === pr.by && pr.age < 1)) return;
     if (Math.abs(a.pos[0] - pr.pos[0]) > 5 || Math.abs(a.pos[2] - pr.pos[2]) > 5) return;
     const hit = rayActor(pr.pos, d, [a.pos[0], a.pos[1], a.pos[2], a.yaw], specOf(a), isCrouched(a));
     if (hit && hit.dist <= best) { best = hit.dist; target = a; part = hit.part; }

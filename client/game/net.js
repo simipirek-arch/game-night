@@ -1,4 +1,6 @@
 // WebSocket connection: hello, reconnect with backoff, server clock and round-trip estimation.
+import { createDecoder } from '../../shared/snapshot.js';
+
 const TOKEN_KEY = 'bgn.token';
 const PING_FAST = 700, PING_SLOW = 2500;
 const CONNECT_MS = 10000; // give up on a connection attempt that hangs
@@ -15,6 +17,7 @@ function store(value) {
 export function createNet(handlers) {
   let ws = null, wanted = null, tries = 0, retryTimer = 0, token = store(), room = null;
   let nextPing = 0, pings = 0, lastMessage = 0;
+  const decoder = createDecoder();
   const samples = []; // {rtt, offset}, newest last
 
   const net = {
@@ -53,6 +56,8 @@ export function createNet(handlers) {
     const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
     const socket = new WebSocket(`${scheme}://${location.host}/ws`);
     ws = socket;
+    socket.binaryType = 'arraybuffer';
+    decoder.reset();
     setTimeout(() => { if (socket.readyState === 0) socket.close(); }, CONNECT_MS);
     socket.onopen = () => {
       if (ws !== socket) return;
@@ -63,8 +68,8 @@ export function createNet(handlers) {
       if (ws !== socket) return;
       lastMessage = performance.now();
       let msg;
-      try { msg = JSON.parse(e.data); } catch { return; }
-      receive(msg);
+      try { msg = decoder.decode(e.data); } catch { return; }
+      if (msg) receive(msg);
     };
     socket.onclose = () => {
       if (ws !== socket) return;

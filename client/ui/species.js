@@ -27,7 +27,9 @@ export function createSpecies(emit, close) {
         statBar('Útok', a.atk.dmg, MAX.dmg)),
       el('div', 'species-moves',
         el('div', null, el('em', null, 'LMB'), a.atk.name),
-        el('div', null, el('em', null, 'RMB'), a.ability.name)),
+        el('div', null, el('em', null, 'RMB'), a.ability.name),
+        el('div', null, el('em', null, 'E'), a.special.name)),
+      el('p', 'species-special', a.special.desc),
       el('div', 'species-traits', traits.join(' · ')),
       el('div', 'species-value', `Cena pro lovce ${money(a.value)}`),
     );

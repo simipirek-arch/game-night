@@ -39,6 +39,12 @@ function patch(material, { view = false } = {}) {
 export const bodyMaterial = patch(new THREE.MeshLambertMaterial({ vertexColors: true }));
 /** Swapped in for a few frames after a hit; same program as bodyMaterial. */
 export const flashMaterial = patch(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0xff5a4a, emissiveIntensity: 0.9 }));
+/** Boar with a thick skin: glowing bronze, seen from afar. The view version is for the boar itself. */
+const TOUGH = { emissive: 0xff9a1a, emissiveIntensity: 0.75 };
+export const toughMaterial = patch(new THREE.MeshLambertMaterial({ vertexColors: true, ...TOUGH }));
+export const toughViewMaterial = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.3, fog: false, ...TOUGH, emissiveIntensity: 0.45 }), { view: true });
+/** Silhouette of a hunter behind walls, seen by the animals after a howl. */
+export const revealMaterial = new THREE.MeshBasicMaterial({ color: 0xff3b2f, transparent: true, opacity: 0.6, depthFunc: THREE.GreaterDepth, depthWrite: false, fog: false });
 export const viewMaterial = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.12, fog: false }), { view: true });
 /** The truck tints itself by damage, so it needs its own instance (still the same program). */
 export const createTintMaterial = () => patch(new THREE.MeshLambertMaterial({ vertexColors: true }));

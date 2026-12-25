@@ -48,23 +48,23 @@ export const SEAT_NAMES = ['Řidič', 'Spolujezdec', 'Korba vlevo', 'Korba vprav
 export const CONTROLS = {
   common: [
     ['WASD', 'pohyb'], ['Myš', 'rozhlížení'], ['Mezerník', 'skok / vzlet'], ['Shift', 'sprint'],
-    ['C', 'skluz / přikrčení'], ['Q / E', 'náklon'], ['V', 'kopanec'], ['F', 'použít, nasednout, oživit'],
+    ['C', 'skluz / přikrčení'], ['V', 'kopanec'], ['F', 'použít, nasednout, oživit'],
     ['T', 'kvák / klakson'], ['Tab', 'tabulka'], ['Enter', 'chat'], ['Esc', 'menu'],
   ],
   hunter: [
-    ['LMB', 'střelba'], ['RMB', 'míření'], ['R', 'přebít'], ['1–5 / kolečko', 'zbraně'],
+    ['LMB', 'střelba'], ['RMB', 'míření'], ['R', 'přebít'], ['1–4', 'zbraně'], ['5–6', 'výbušniny'], ['kolečko', 'další zbraň'], ['Q / E', 'náklon'],
     ['B', 'obchod'], ['G', 'hodit úlovek'], ['X', 'auto: pohled zvenku'],
   ],
-  animal: [['LMB', 'útok'], ['RMB', 'schopnost'], ['N', 'vybrat zvíře']],
+  animal: [['LMB', 'útok'], ['RMB', 'schopnost'], ['E', 'speciální schopnost'], ['N', 'vybrat zvíře']],
 };
 
 /** Shown at the start of the first round of each half. */
 export const GOALS = {
   hunter: ['B: nakup zbraně', 'F: nasedni do auta a najdi zvěř', 'F: seber úlovek, G: hoď ho na korbu', 'Odvez ho do kruhu VÝKUP: body a peníze', 'Kámoš leží? Drž u něj F'],
-  animal: ['N: vyber si zvíře', 'C: přikrč se a schovej se v zeleni', 'LMB: útok, RMB: schopnost', 'Zabíjej lovce, máš víc životů', 'Vlk, divočák a medvěd: F krade z korby'],
+  animal: ['N: vyber si zvíře', 'C: přikrč se a schovej se v zeleni', 'LMB: útok, RMB: schopnost, E: speciální', 'Zabíjej lovce, máš víc životů', 'Vlk, divočák a medvěd: F krade z korby'],
 };
 
-const KILL_CAUSES = { kick: 'kopanec', runover: 'kola od auta', poop: 'bombička', truck: 'Kachnomobil', fall: 'gravitace' };
+const KILL_CAUSES = { kick: 'kopanec', runover: 'kola od auta', poop: 'bombička', truck: 'Kachnomobil', fall: 'gravitace', dive: ANIMALS.duck.special.name, quake: ANIMALS.bear.special.name };
 
 /** Readable name of whatever caused a kill (weapon id, species id or special cause). */
 export function causeName(id) {

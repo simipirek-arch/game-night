@@ -7,6 +7,7 @@ import { cancelHold, isBeingRevived } from '../holds.js';
 import { maxHpOf, refillAmmo, resetEconomy } from '../economy.js';
 import { populate, removeWild } from '../ai.js';
 import { resetTruck } from '../truck.js';
+import { endSpecial } from '../specials.js';
 
 const T = TEAM_MODE;
 const FRIENDLY_FIRE = 0.5;
@@ -47,6 +48,7 @@ function startRound(g) {
 }
 
 function revive(g, p, maxHp) {
+  endSpecial(g, p);
   Object.assign(p, { st: 'alive', maxHp, hp: maxHp, downUntil: null, respawnAt: null, downedBy: null, moveHit: null, fire: {} });
   g.dirtyR = true;
 }
@@ -70,7 +72,7 @@ function spawnAnimal(g, p) {
 }
 
 function endRound(g, reason, winner) {
-  for (const p of g.players.values()) { cancelHold(g, p); stopEating(g, p); }
+  for (const p of g.players.values()) { cancelHold(g, p); stopEating(g, p); endSpecial(g, p); }
   setPhase(g, 'roundEnd', T.roundEndTime, { reason, winner });
 }
 
@@ -120,6 +122,7 @@ function killAnimal(g, a, by, w) {
     removeWild(g, a);
   } else {
     dropCarried(g, a);
+    endSpecial(g, a);
     a.lives--;
     a.deaths++;
     a.respawnAt = a.lives > 0 ? g.now + T.respawnTime * 1000 : null;

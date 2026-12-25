@@ -16,7 +16,7 @@ const open = (distDir) => start({ port: 0, host: '127.0.0.1', buildMap: testMap,
 /** Raw client with a promise per awaited message type. */
 async function connect(port) {
   const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`), msgs = [];
-  ws.on('message', (d) => msgs.push(JSON.parse(d)));
+  ws.on('message', (d, binary) => { if (!binary) msgs.push(JSON.parse(d)); });
   ws.on('error', () => {});
   await new Promise((r) => { ws.on('open', r); });
   return {

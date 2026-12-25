@@ -99,6 +99,11 @@ const EFFECTS = {
   growl: [[[{ wave: 'saw', f: [95, 70], dur: 0.8, attack: 0.1, decay: 0.7, lp: 700, am: [27, 0.8], drive: 2 }, { bp: [350, 2], dur: 0.8, attack: 0.1, decay: 0.6, am: [27, 0.9], gain: 0.5 }]], 0.6],
   roar: [[[{ wave: 'saw', f: [150, 62], dur: 1.6, attack: 0.15, decay: 1.2, lp: 1100, am: [22, 0.55], drive: 3, vib: [6, 0.06] }, { bp: [[700, 300], 1.5], dur: 1.6, attack: 0.15, decay: 1.0, am: [31, 0.6], gain: 1.2 }]], 0.95],
   howl: [[[{ wave: 'tri', f: [330, 520], dur: 0.6, attack: 0.2, decay: 2, vib: [5, 0.025] }, { wave: 'tri', f: [520, 360], at: 0.55, dur: 1.1, attack: 0.08, decay: 0.8, vib: [5, 0.035] }]], 0.55],
+  dig: [[[{ bp: [[700, 300], 1.2], dur: 0.32, am: [19, 0.8], attack: 0.03, decay: 0.3 }, thud(90, 50, 0.2, 0.5)], [{ bp: [[500, 900], 1.2], dur: 0.28, am: [23, 0.8], attack: 0.03, decay: 0.25 }]], 0.5],
+  dive: [[[{ wave: 'sine', f: [1500, 420], dur: 0.8, attack: 0.05, decay: 1, vib: [9, 0.02], gain: 0.6 }, { bp: [[2600, 900], 1.2], dur: 0.8, attack: 0.15, decay: 0.8, gain: 0.6 }]], 0.45],
+  tough: [[[thud(170, 70, 0.3, 1.2), tone(523, 0.02, 0.5, 0.5, 'square'), tone(784, 0.02, 0.45, 0.3, 'square'), { hp: 3000, dur: 0.08, gain: 0.4 }]], 0.6],
+  clang: [[[tone([1250, 1190], 0, 0.22, 1, 'square'), tone(2780, 0, 0.16, 0.6, 'sine'), { hp: 4500, dur: 0.03, gain: 0.7 }]], 0.4],
+  quake: [[[thud(85, 22, 1.2, 1.5), { lp: 900, dur: 0.2, gain: 1, drive: 3 }, { lp: 260, dur: 1.5, am: [17, 0.7], gain: 1.3, decay: 0.6, drive: 2 }]], 0.98],
   oink: [[
     [{ wave: 'saw', f: [190, 130], dur: 0.16, bp: [[600, 900], 3], drive: 3, am: [45, 0.7], attack: 0.02, decay: 0.2 }, { wave: 'saw', f: [230, 150], at: 0.2, dur: 0.22, bp: [[700, 1100], 3], drive: 3, am: [40, 0.7], attack: 0.02, decay: 0.2 }],
     [{ wave: 'saw', f: [380, 760], dur: 0.35, bp: [1400, 2], drive: 3, vib: [17, 0.08], attack: 0.03, decay: 0.3 }],

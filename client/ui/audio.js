@@ -4,7 +4,7 @@ import { renderAll, engineLoop, ambientLoop, ambientEvents } from './sounds.js';
 const MAX_VOICES = 32;
 const MAX_HEARING = 160; // metres
 const RATE = 32000; // buffers are synthesized at this rate to keep unlock() short
-const LOUD = /^(boom|shot_|roar|howl|horn|flip)/;
+const LOUD = /^(boom|shot_|roar|howl|quake|horn|flip)/;
 
 export function createAudio() {
   let ctx = null;

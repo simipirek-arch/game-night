@@ -1,5 +1,5 @@
 // The hunters' shop: weapons by category, hunter and truck upgrades, ammo refill.
-import { AMMO_PRICE, UPGRADES, WEAPONS } from '../../shared/defs.js';
+import { AMMO_PRICE, LOADOUT, UPGRADES, WEAPONS, canSell, isExplosive, refundOf, slotFor, slotRange } from '../../shared/defs.js';
 import { el, button, setText, setClass, setShown } from './dom.js';
 import { CATEGORY_NAMES, UPGRADE_ICONS, WEAPON_BLURBS, money } from './text.js';
 
@@ -50,10 +50,12 @@ export function createShop(emit, close) {
   function createItem(pane, { title, blurb, extra, onBuy }) {
     const price = el('span', 'item-price');
     const tag = el('span', 'item-tag');
+    const swap = el('span', 'item-swap');
     const node = button('item', '', onBuy);
     node.append(
       el('div', 'item-head', el('strong', null, title), price),
       el('p', 'item-blurb', blurb),
+      swap,
       ...extra,
       tag,
     );
@@ -61,20 +63,89 @@ export function createShop(emit, close) {
       cursor = pane.items.findIndex((i) => i.node === node);
       paintCursor();
     });
-    const item = { node, price, tag, available: false };
+    const item = { node, price, tag, swap, available: false };
     pane.items.push(item);
     pane.node.append(node);
     return item;
   }
 
+  // --- What the hunter carries. The marked slot of each kind is replaced when that kind is full. ---
+  const GUN = 0, BOMB = LOADOUT.guns; // first slot of each kind
+  let wanted = {};           // first slot of the kind -> slot clicked by the player
+  let fresh = new Set();     // bought during this visit: not offered for replacing unless clicked
+  const cells = Array.from({ length: LOADOUT.size }, (_, i) => {
+    const name = el('strong'), note = el('small');
+    const pickButton = button('loadout-pick', '', () => pickSlot(i));
+    pickButton.append(el('kbd', null, String(i + 1)), name, note);
+    const sellButton = button('loadout-sell', '', () => emit('sell', { slot: i }));
+    return { node: el('div', `loadout-cell${i === BOMB ? ' loadout-bomb' : ''}`, pickButton, sellButton), pickButton, sellButton, name, note };
+  });
+  const loadoutInfo = el('p', 'loadout-info');
+  const loadout = el('div', 'loadout', el('div', 'loadout-row', ...cells.map((c) => c.node)), loadoutInfo);
+
+  const kindOf = (i) => (i < BOMB ? GUN : BOMB);
+  function pickSlot(i) {
+    if (!state?.me.slots[i]) return;
+    wanted[kindOf(i)] = i;
+    signature = '';
+    refresh(state);
+  }
+  const isFull = (kind) => state.me.slots.slice(kind, kind === GUN ? BOMB : LOADOUT.size).every(Boolean);
+  /** Slot that the next purchase of this kind replaces: the clicked one, the weapon in hand, or the cheapest. */
+  function target(kind) {
+    const { slots } = state.me, to = kind === GUN ? BOMB : LOADOUT.size;
+    if (slots[wanted[kind]]) return wanted[kind];
+    const held = slots.indexOf(state.inHand);
+    if (held >= kind && held < to && !fresh.has(slots[held])) return held;
+    let best = -1;
+    for (let i = kind; i < to; i++) if (slots[i] && !fresh.has(slots[i]) && (best < 0 || WEAPONS[slots[i]].price < WEAPONS[slots[best]].price)) best = i;
+    return best >= 0 ? best : slotFor(slots, kind === GUN ? 'pistol' : 'dynamite');
+  }
+  /** {slot, old, price} of buying a weapon now. */
+  function offer(id) {
+    const [kind] = slotRange(id), full = isFull(kind), slot = full ? target(kind) : undefined, old = full ? state.me.slots[slot] : null;
+    return { slot, old, price: WEAPONS[id].price - (old ? refundOf(old) : 0) };
+  }
+
+  function refreshLoadout() {
+    const { me, canBuy } = state, lines = [];
+    const kind = panes[active].bombs ? BOMB : GUN;
+    const upgrades = panes[active] === upgradePane; // upgrades never replace anything
+    cells.forEach((cell, i) => {
+      const id = me.slots[i], k = kindOf(i), out = !!id && k === kind && !upgrades && isFull(k) && target(k) === i;
+      setText(cell.name, id ? WEAPONS[id].name : 'volno');
+      setText(cell.note, out ? 'půjde pryč' : id ? '' : i < BOMB ? 'zbraň' : 'výbušnina');
+      setClass(cell.node, 'free', !id);
+      setClass(cell.node, 'target', out);
+      cell.pickButton.disabled = !id;
+      setShown(cell.sellButton, !!id);
+      if (!id) return;
+      const allowed = canSell(me.slots, i);
+      cell.sellButton.disabled = !canBuy || !allowed;
+      setText(cell.sellButton, allowed ? `Prodat za ${money(refundOf(id))}` : 'Poslední zbraň');
+    });
+    if (upgrades) lines.push('Vylepšení nezabírají žádný slot.');
+    else if (isFull(kind)) {
+      const old = me.slots[target(kind)];
+      lines.push(`${kind === GUN ? 'Zbraně' : 'Výbušniny'} máš plné. Nákup nahradí: ${WEAPONS[old].name} (vrátí se ${money(refundOf(old))}). Jiný slot vybereš kliknutím nebo klávesou Q.`);
+    } else lines.push(`Volné místo: ${me.slots.slice(GUN, BOMB).filter((x) => !x).length}× zbraň, ${me.slots.slice(BOMB).filter((x) => !x).length}× výbušnina.`);
+    setText(loadoutInfo, lines[0]);
+    setClass(loadoutInfo, 'warn', !upgrades && isFull(kind));
+  }
+
   const buy = (kind, id, item) => () => {
-    if (item().available) emit('buy', { kind, id });
+    if (!item().available) return;
+    if (kind !== 'weapon') { emit('buy', { kind, id }); return; }
+    emit('buy', { kind, id, slot: offer(id).slot });
+    fresh.add(id);
+    wanted = {};
   };
 
   const weaponItems = {};
   const categories = [...new Set(Object.values(WEAPONS).map((w) => w.cat))];
   for (const cat of categories) {
     const pane = addPane(CATEGORY_NAMES[cat] ?? cat, 'weapons');
+    pane.bombs = Object.entries(WEAPONS).some(([id, w]) => w.cat === cat && isExplosive(id));
     for (const [id, w] of Object.entries(WEAPONS)) {
       if (w.cat !== cat) continue;
       weaponItems[id] = createItem(pane, {
@@ -115,8 +186,9 @@ export function createShop(emit, close) {
         button('btn-close', '✕', close),
       ),
       notice,
+      loadout,
       el('div', 'shop-body', el('nav', 'shop-tabs', ...tabs), ...panes.map((p) => p.node)),
-      el('footer', 'shop-foot', '1–9 kategorie · šipky výběr · Enter koupit · 0 náboje · B zavřít'),
+      el('footer', 'shop-foot', '1–9 kategorie · šipky výběr · Enter koupit · Q slot k výměně · 0 náboje · B zavřít'),
     ),
   );
   node.hidden = true;
@@ -131,6 +203,7 @@ export function createShop(emit, close) {
     tabs.forEach((tab, i) => setClass(tab, 'active', i === index));
     panes.forEach((pane, i) => setShown(pane.node, i === index));
     paintCursor();
+    if (state) refreshLoadout();
   }
   select(0);
 
@@ -140,23 +213,26 @@ export function createShop(emit, close) {
     setClass(item.node, 'done', done);
     setClass(item.node, 'poor', poor);
     setClass(item.node, 'locked', !state.canBuy);
-    setText(item.price, done ? doneLabel : cost ? money(cost) : 'zdarma');
+    setText(item.price, done ? doneLabel : cost > 0 ? money(cost) : cost < 0 ? `+${money(-cost)}` : 'zdarma');
     setText(item.tag, done ? '' : poor ? `Chybí ${money(cost - state.me.money)}` : '');
   }
 
-  /** Called with { me, truck, canBuy }; may be called repeatedly while open. */
+  /** Called with { me, truck, canBuy, inHand: weapon id }; may be called repeatedly while open. */
   function refresh(next) {
     state = next;
     const { me, truck, canBuy } = next;
-    const snapshot = JSON.stringify([me.money, me.guns, me.up, truck?.up, canBuy]);
+    const snapshot = JSON.stringify([me.money, me.slots, next.inHand, me.up, truck?.up, canBuy]);
     if (snapshot === signature) return;
     signature = snapshot;
     setText(moneyText, money(me.money));
     setShown(notice, !canBuy);
     ammoButton.disabled = !canBuy || me.money < AMMO_PRICE;
     for (const [id, item] of Object.entries(weaponItems)) {
-      mark(item, WEAPONS[id].price, me.guns.includes(id), '✔ MÁŠ');
+      const { old, price } = offer(id), owned = me.slots.includes(id);
+      mark(item, price, owned, '✔ MÁŠ');
+      setText(item.swap, old && !owned ? `${money(WEAPONS[id].price)} − ${money(refundOf(old))} za: ${WEAPONS[old].name}` : '');
     }
+    refreshLoadout();
     for (const [id, item] of Object.entries(upgradeItems)) {
       const u = UPGRADES[id];
       const level = Number((u.who === 'truck' ? truck?.up?.[id] : me.up?.[id]) ?? 0);
@@ -175,10 +251,17 @@ export function createShop(emit, close) {
     } else if (e.code === 'ArrowLeft' || e.code === 'ArrowUp') {
       cursor = (cursor - (e.code === 'ArrowUp' ? 2 : 1) + items.length * 2) % items.length;
       paintCursor();
+    } else if (e.code === 'KeyQ') {
+      const kind = panes[active].bombs ? BOMB : GUN, to = kind === GUN ? BOMB : LOADOUT.size;
+      let i = isFull(kind) ? target(kind) : -1;
+      if (i >= 0) { i = i + 1 < to ? i + 1 : kind; pickSlot(i); }
     } else if (e.code === 'Enter' || e.code === 'NumpadEnter') items[cursor]?.node.click();
     else return false;
     return true;
   }
 
-  return { node, refresh, key };
+  /** Each visit starts without marked slots. */
+  function opened() { wanted = {}; fresh = new Set(); signature = ''; }
+
+  return { node, refresh, opened, key };
 }

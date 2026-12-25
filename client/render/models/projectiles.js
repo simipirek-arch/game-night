@@ -18,6 +18,16 @@ const BUILDERS = {
     b.post(0.004, 0.07, 0.14, 0xf3f1e6, [0, 0.11, 0], { seg: 7 });
     b.ball([0.05, 0.035, 0.05], 0x6d7a3a, [0.03, -0.05, 0.04]);
   },
+  mound(b) { // earth pushed up by a burrowing rabbit
+    const dark = 0x54391f, light = 0x80603c;
+    b.ball([0.58, 0.36, 0.66], 0x6b4a2c, [0, 0.0, 0], { noise: 0.14, back: light });
+    for (let i = 0; i < 9; i++) {
+      const a = i * 0.7 + 0.2, r = 0.42 + (i % 3) * 0.1, s = 0.13 + (i % 4) * 0.035;
+      b.ball([s, s * 0.8, s], i % 2 ? dark : light, [Math.cos(a) * r, 0.05 + (i % 3) * 0.05, Math.sin(a) * r], { detail: 0, noise: 0.12 });
+    }
+    b.ball([0.2, 0.17, 0.2], dark, [0.05, 0.33, -0.12], { detail: 0, noise: 0.12 });
+    b.ball([0.13, 0.12, 0.14], light, [-0.16, 0.31, 0.1], { detail: 0, noise: 0.12 });
+  },
   bolt(b) {
     b.tube(0.008, 0.008, 0.46, C.woodLight, [0, 0, 0.1], { seg: 6 });
     b.tube(0.001, 0.02, 0.07, C.chrome, [0, 0, -0.16], { seg: 4 });

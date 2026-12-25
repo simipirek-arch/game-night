@@ -8,13 +8,21 @@ Teď jsou ve hře mapy **Město** (ulice, střechy, parkoviště) a **Prales** (
 
 ## Zvěř
 
-| Zvíře | Životy (HP) | Útok | Schopnost (pravé tlačítko) | V čem vyniká |
-|---|---|---|---|---|
-| Kachna | 45 | Klovnutí | Bombička | létá a bombarduje shora, nic nevydrží |
-| Králík | 60 | Hryz | Superskok | nejrychlejší, vyskočí i na střechu |
-| Vlk | 115 | Kousnutí | Skok na kořist | skočí na lovce, nosí úlovky |
-| Divočák | 190 | Kly | Beranění | odhodí všechno v cestě, i auto, nosí úlovky |
-| Medvěd | 340 | Tlapa | Řev | pomalý tank, převrátí auto, řevem zpomalí lovce, nosí úlovky |
+| Zvíře | Životy (HP) | Útok | Schopnost (pravé tlačítko) | Speciální (E) | V čem vyniká |
+|---|---|---|---|---|---|
+| Kachna | 45 | Klovnutí | Bombička | Střemhlavý útok | létá a bombarduje shora, nic nevydrží |
+| Králík | 60 | Hryz | Superskok | Nora | nejrychlejší, vyskočí i na střechu |
+| Vlk | 115 | Kousnutí | Skok na kořist | Vytí | skočí na lovce, nosí úlovky |
+| Divočák | 190 | Kly | Beranění | Tlustá kůže | odhodí všechno v cestě, i auto, nosí úlovky |
+| Medvěd | 340 | Tlapa | Řev | Zemětřas | pomalý tank, převrátí auto, řevem zpomalí lovce, nosí úlovky |
+
+Speciální schopnosti na klávese **E**:
+
+- **Střemhlavý útok** (kachna, každých 8 s): jen ve vzduchu, kachna se vrhne tam, kam koukáš. Zásah bere 50 a lovce odhodí.
+- **Nora** (králík, 12 s): na 3 sekundy pod zem. Kulky, kopance ani auto ho netrefí, výbuchy berou polovinu. Všichni ale vidí, jak se hýbe hromádka hlíny. Dalším E vyskočí dřív.
+- **Vytí** (vlk, 14 s): celá zvěř 5 sekund vidí lovce i přes zdi a zvířata do 20 m běží o 20 % rychleji. Lovci vytí slyší.
+- **Tlustá kůže** (divočák, 12 s): 4 sekundy o 60 % menší poškození. Divočák se nafoukne a svítí, šetři náboje.
+- **Zemětřas** (medvěd, 11 s): úder do země v okruhu 7 m vyhodí lovce do vzduchu (35 poškození) a nadhodí auto (120).
 
 Po mapě běhá i divoká zvěř řízená počítačem: kachny a králíci utíkají, vlci, divočáci a medvědi se brání.
 
@@ -31,6 +39,8 @@ Po mapě běhá i divoká zvěř řízená počítačem: kachny a králíci utí
 | Speciální | Tichá kuše (650), Bleskovod (2300) |
 | Výbušniny | Dynamit (250), Výbušné vejce (200), Kravinec s překvapením (300), Dort na dálku (400) |
 
+Lovec unese **4 zbraně a 2 druhy výbušnin**, startovní pistole zabírá jeden slot. Když máš plno, nový nákup nahradí slot, který si v obchodě vybereš, a vrátí se ti polovina ceny staré zbraně. Obchod předem ukáže, co půjde pryč a kolik zaplatíš. Zbraň jde i prodat za polovinu, poslední ti ale vždycky zůstane.
+
 ## Ovládání
 
 | Klávesa | Co dělá |
@@ -40,7 +50,6 @@ Po mapě běhá i divoká zvěř řízená počítačem: kachny a králíci utí
 | Mezerník | skok, u kachny vzlet |
 | Shift | sprint |
 | C | skluz / přikrčení |
-| Q / E | náklon |
 | V | kopanec |
 | F | sebrat, nasednout, vystoupit, ukrást úlovek; podržením oživit parťáka nebo postavit auto na kola |
 | T | zakvákat, za volantem klakson |
@@ -51,13 +60,17 @@ Po mapě běhá i divoká zvěř řízená počítačem: kachny a králíci utí
 | **Jen lovec** | |
 | Levé tlačítko | střelba |
 | Pravé tlačítko | míření, u Dortu na dálku odpálení |
-| R | přebít |
-| 1 až 5, kolečko | výběr zbraně: 1 pistole, 2 samopaly a brokovnice, 3 pušky a odstřelovačky, 4 těžké a speciální, 5 výbušniny |
+| R | přebít; za volantem zaseknutého auta podržením auto vyprostit |
+| 1 až 4 | zbraně ve slotech |
+| 5 a 6 | výbušniny |
+| Kolečko | další zbraň |
+| Q / E | náklon |
 | B | obchod |
 | G | hodit úlovek |
 | **Jen zvěř** | |
 | Levé tlačítko | útok |
 | Pravé tlačítko | schopnost |
+| E | speciální schopnost |
 | N | vybrat zvíře |
 
 Po vyřazení přepínáš levým a pravým tlačítkem, koho sleduješ.
@@ -141,11 +154,11 @@ Modely, textury i zvuky se generují v kódu, žádné soubory s nimi v projektu
 2. Model: `client/render/models/weapons/`.
 3. Zvuk výstřelu: `client/ui/sounds.js`.
 4. Popisek v obchodě: `WEAPON_BLURBS` v `client/ui/text.js`.
-5. Úplně nová kategorie musí být i v `CATEGORY_NAMES` (`client/ui/text.js`) a v `GROUPS` (`client/game/weapons.js`).
+5. Úplně nová kategorie musí být i v `CATEGORY_NAMES` (`client/ui/text.js`). Do slotů na výbušniny jde jen kategorie `výbušniny`.
 
 ### Nové zvíře
 
-1. Záznam v `ANIMALS` v `shared/defs.js`. Nový typ schopnosti potřebuje i obsluhu na serveru (`server/combat.js`) a v klientovi.
+1. Záznam v `ANIMALS` v `shared/defs.js`. Nový typ schopnosti potřebuje i obsluhu na serveru (`server/combat.js`, speciální `server/specials.js`) a v klientovi.
 2. Model: `client/render/models/animals.js`, pohled z první osoby v `client/render/models/view/`.
 3. Hlas: `VOICES` v `client/game/events.js`.
 4. Má-li se objevovat jako divoká zvěř, přidej ho do `POOL` v `server/ai.js`.

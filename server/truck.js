@@ -2,7 +2,7 @@
 // without an owner the server lets it roll to a stop.
 import { TRUCK, UPGRADES } from '../shared/defs.js';
 import { num, vec, r2, rv } from './protocol.js';
-import { dist, inPlay, isHunter, specOf } from './actors.js';
+import { dist, inPlay, isBurrowed, isHunter, specOf } from './actors.js';
 import { ejectFromBed, dropCarried, stowCarried } from './carcasses.js';
 import { damage, push } from './combat.js';
 
@@ -249,7 +249,7 @@ function runOver(g, t) {
   if (speed <= TRUCK.runoverSpeed || t.flipped || g.match.phase !== 'live') return;
   const driver = g.players.get(t.seats[0] ?? t.owner) ?? null;
   g.eachActor((a) => {
-    if (!inPlay(a) || a.seat != null || g.now - (a.exitAt ?? -1e9) < 1200) return;
+    if (!inPlay(a) || a.seat != null || isBurrowed(a) || g.now - (a.exitAt ?? -1e9) < 1200) return;
     const l = toLocal(t, a.pos), r = specOf(a).radius;
     if (Math.abs(l[0]) > TRUCK.width / 2 + r || Math.abs(l[2]) > TRUCK.length / 2 + r + 0.3 || l[1] > 0.7 || l[1] < -specOf(a).height) return; // higher up = standing on the bed
     const ax = a.pos[0] - t.pos[0], az = a.pos[2] - t.pos[2];

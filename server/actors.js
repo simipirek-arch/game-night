@@ -7,6 +7,8 @@ export const specOf = (a) => (isHunter(a) ? HUNTER : ANIMALS[a.species]);
 export const isAlive = (a) => a.st === 'alive' && a.online;
 /** On the map: alive or bleeding out. */
 export const inPlay = (a) => (a.st === 'alive' || a.st === 'down') && a.online;
+/** Rabbit under the ground: only explosions reach it. */
+export const isBurrowed = (a) => a.special?.type === 'burrow';
 export const isCrouched = (a) => (a.flags & (F.CROUCH | F.SLIDE)) !== 0;
 
 export function heightOf(a) {

@@ -1,5 +1,5 @@
 // Reactions to server events: feed, sounds, effects and what they do to the local player.
-import { ANIMALS, WEAPONS } from '../../shared/defs.js';
+import { ANIMALS, F, WEAPONS } from '../../shared/defs.js';
 import { angleDiff } from './math.js';
 
 const PREDICTED_MS = 600; // a hit marker already shown is not repeated for the server's confirmation
@@ -9,6 +9,7 @@ export function createEvents(game, { ui, audio, net }) {
   const { actors, fx, projectiles, vehicle, weapons, shooting } = game;
   const at = [0, 0, 0];
   const isMe = (id) => id === net.id;
+  const HOWL_DISTANCE = 45; // a farther howl is still heard, from the right direction
   const player = (id) => game.R?.players.find((p) => p.id === id);
   const nameOf = (id) => player(id)?.name ?? actors.nameOf(id);
 
@@ -35,6 +36,7 @@ export function createEvents(game, { ui, audio, net }) {
       const a = actors.get(e.id);
       if (e.k === 'kick') sound('kick', e.id, 0.7);
       else if (e.k === 'primary') sound('bite', e.id, 0.8);
+      else if (e.k === 'special') { const s = { dive: 'dive', tough: 'tough', quake: 'growl' }[a?.spec.special?.type]; if (s) sound(s, e.id); }
       else if (a) sound(VOICES[a.species] ?? 'growl', e.id, 0.8);
     },
     dmg(e) {
@@ -49,12 +51,14 @@ export function createEvents(game, { ui, audio, net }) {
         return;
       }
       actors.flash(e.id);
-      if (!isMe(e.by)) { if (e.p) fx.blood(e.p); return; }
+      const tough = ((actors.get(e.id)?.flags ?? 0) & F.TOUGH) !== 0;
+      const mark = (p) => { if (tough) { fx.impact(p, [0, 1, 0], 'metal'); audio.play('clang', { pos: p }); } else fx.blood(p); };
+      if (!isMe(e.by)) { if (e.p) mark(e.p); return; }
       const shown = game.predicted.get(e.id);
       if (shown && performance.now() - shown < PREDICTED_MS) return;
-      if (e.p) fx.blood(e.p);
-      ui.hitmarker(e.part === 'head' ? 'head' : 'hit');
-      audio.play('hit', { vol: 0.7 });
+      if (e.p) mark(e.p);
+      ui.hitmarker(tough ? 'tough' : e.part === 'head' ? 'head' : 'hit');
+      if (!tough) audio.play('hit', { vol: 0.7 });
     },
     down(e) {
       sound('down', e.id);
@@ -90,6 +94,23 @@ export function createEvents(game, { ui, audio, net }) {
     push(e) { if (isMe(e.id)) { game.push(e.v); fx.shake(Math.min(0.6, Math.hypot(...e.v) * 0.03)); } },
     slow(e) { if (isMe(e.id)) { game.slow(e.time, e.k); fx.shake(0.8); ui.toast('Řev tě zpomalil!', 'error'); } },
     roar(e) { sound('roar', e.id); },
+    specialend(e) { if (isMe(e.id)) game.endSpecial(); },
+    howl(e) {
+      if (isMe(e.id)) audio.play('howl');
+      else {
+        const p = where(e.id), c = game.camera.position;
+        if (p) {
+          const dx = p[0] - c.x, dz = p[2] - c.z, k = Math.min(1, HOWL_DISTANCE / (Math.hypot(dx, dz) || 1));
+          audio.play('howl', { pos: [c.x + dx * k, p[1], c.z + dz * k] });
+        }
+      }
+      if (game.me?.role === 'animal') game.howl(e.time, e.fast.includes(net.id));
+      else ui.toast('Vlk vyje! Zvěř tě teď vidí i přes zdi.', 'error');
+    },
+    quake(e) {
+      fx.quake(e.p, e.r);
+      audio.play('quake', { pos: e.p });
+    },
     quack(e) {
       actors.trigger(e.id, 'quack');
       const p = player(e.id);
@@ -115,9 +136,10 @@ export function createEvents(game, { ui, audio, net }) {
     },
     flip() { audio.play('flip', { pos: vehicle.view.p }); fx.explosion(vehicle.view.p, 2.5); ui.toast('Kachnomobil je na střeše!', 'error'); },
     righted() { audio.play('land', { pos: vehicle.view.p }); ui.toast('Kachnomobil je zase na kolech.', 'info'); },
+    ammo(e) { if (isMe(e.id)) weapons.setLeft(e.left); },
     bought(e) {
       if (!isMe(e.id)) return;
-      audio.play('buy');
+      audio.play(e.kind === 'sell' ? 'cash' : 'buy');
       if (e.kind === 'ammo') weapons.refill();
       else if (e.kind === 'weapon') game.equipWhenOwned(e.item);
     },

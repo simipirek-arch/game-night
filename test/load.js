@@ -70,7 +70,7 @@ async function main([map = 'city', seconds = '60', cpu = '0.1', count = '8']) {
     while (!bots[0].arrivals.length) await sleep(2);
     console.log(`map ${map}: first snapshot ${Math.round(performance.now() - t1)} ms after start`);
     while (bots[0].R?.phase !== 'live') await sleep(50);
-    for (const b of bots) { b.arrivals.length = b.rtts.length = b.bytes = 0; }
+    for (const b of bots) { b.arrivals.length = b.rtts.length = b.bytes = 0; b.types = {}; }
     const before = usage(), lag = [], from = performance.now();
     const stat0 = group?.stat();
     const probe = setInterval(async () => { const t = performance.now(); try { await fetch(`${url}/healthz`); lag.push(performance.now() - t); } catch { /* closing */ } }, 250);
@@ -81,6 +81,9 @@ async function main([map = 'city', seconds = '60', cpu = '0.1', count = '8']) {
     const ticks = bots[0].arrivals.slice(1).map((a, i) => a[1] - bots[0].arrivals[i][1]);
     const late = bots.flatMap((b) => { const d = b.arrivals.map((a) => a[0] - a[1]), m = Math.min(...d); return d.map((x) => x - m); });
     console.log(`server CPU ${((usage() - before) / wall).toFixed(1)} ms/s, RSS ${rss().toFixed(0)} MB, peak ${peak().toFixed(0)} MB, down ${(bots.reduce((n, b) => n + b.bytes, 0) / bots.length / wall / 1024).toFixed(1)} KB/s per client`);
+    const types = {};
+    for (const b of bots) for (const [k, n] of Object.entries(b.types)) types[k] = (types[k] ?? 0) + n / bots.length / wall;
+    console.log(`bytes/s per client by type:  ${Object.entries(types).sort((a, b) => b[1] - a[1]).filter(([, n]) => n >= 1).map(([k, n]) => `${k} ${n.toFixed(0)}`).join('  ')}`);
     console.log(`snapshot interval at client: ${spread(gaps)}`);
     console.log(`server tick interval:        ${spread(ticks)}  (${(ticks.length / wall).toFixed(1)} Hz)`);
     console.log(`snapshot lateness:           ${spread(late)}`);
@@ -88,7 +91,7 @@ async function main([map = 'city', seconds = '60', cpu = '0.1', count = '8']) {
     console.log(`HTTP round trip:             ${spread(lag)}`);
     if (group) console.log(`cgroup before: ${stat0}\ncgroup after:  ${group.stat()}`);
     const sum = {};
-    for (const b of bots) for (const k of ['shots', 'throws', 'poops', 'drove']) sum[k] = (sum[k] ?? 0) + b.stats[k];
+    for (const b of bots) for (const k of ['shots', 'throws', 'poops', 'specials', 'drove']) sum[k] = (sum[k] ?? 0) + b.stats[k];
     const { sold, kills, downs, booms } = bots[0].stats, R = bots[0].R;
     console.log('activity', JSON.stringify({ ...sum, sold, kills, downs, booms, round: R.round, score: R.score }));
     console.log('errors', JSON.stringify([...new Set(bots.flatMap((b) => b.errors))]));

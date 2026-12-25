@@ -1,11 +1,12 @@
 // Damage, hitscan shots, melee, kicks, abilities and explosions.
 import { WEAPONS, HUNTER, ANIMALS, UPGRADES } from '../shared/defs.js';
 import { dirVec, int, isObj, has, rv, r2, takeToken, vec } from './protocol.js';
-import { centre, dist, eyeOf, heightOf, inPlay, isAlive, isHunter, specOf } from './actors.js';
+import { centre, dist, eyeOf, heightOf, inPlay, isAlive, isBurrowed, isHunter, specOf } from './actors.js';
 import { kickCarcass } from './carcasses.js';
 import { closestOnTruck, damageTruck, leaveSeat } from './truck.js';
 import { launch, launchPoop } from './projectiles.js';
 import { hearNoise, provoke } from './ai.js';
+import { useSpecial } from './specials.js';
 
 const LAG_SLACK = 0.6;       // metres added to melee range: clients see others in the past
 const TRUCK_BULLET = 0.15;   // share of bullet damage the truck takes
@@ -20,9 +21,10 @@ export function push(g, a, v) {
   if (a.wild) { for (let i = 0; i < 3; i++) a.vel[i] += v[i]; a.stunUntil = g.now + 400; } else g.emit({ t: 'push', id: a.id, v: rv(v) });
 }
 
-/** Apply damage after the mode's team rules. src = {by: actor|null, w, part?, p?}. */
-export function damage(g, a, raw, { by = null, w = null, part = 'body', p = null }) {
+/** Apply damage after the mode's team rules. src = {by: actor|null, w, part?, p?, blast?: true for explosions}. */
+export function damage(g, a, raw, { by = null, w = null, part = 'body', p = null, blast = false }) {
   if (g.match.phase !== 'live' || !isAlive(a)) return;
+  if (isBurrowed(a)) { if (!blast) return; raw *= ANIMALS[a.species].special.blast; } else if (a.special?.type === 'tough') raw *= 1 - ANIMALS[a.species].special.reduce;
   const amt = Math.min(a.hp, Math.round(raw * (by ? g.mode.damageScale(g, by, a) : 1)));
   if (!(amt > 0)) return;
   a.hp -= amt;
@@ -74,7 +76,7 @@ export function onShoot(g, p, m) {
       continue;
     }
     const a = g.actor(h.id);
-    if (!a || a === p || !inPlay(a)) continue;
+    if (!a || a === p || !inPlay(a) || isBurrowed(a)) continue;
     const head = h.part === 'head';
     damage(g, a, base * (head ? w.head : 1) * falloff(w, dist(o, a.pos)), { by: p, w: m.w, part: head ? 'head' : 'body', p: centre(a) });
   }
@@ -94,7 +96,7 @@ function inCone(eye, d, target, low, high, range, coneDeg) {
 function eachInCone(g, p, d, range, cone, fn) {
   const eye = eyeOf(p);
   g.eachActor((a) => {
-    if (a === p || !isAlive(a)) return;
+    if (a === p || !isAlive(a) || isBurrowed(a)) return;
     const l = inCone(eye, d, a.pos, a.pos[1], a.pos[1] + heightOf(a), range + specOf(a).radius + LAG_SLACK, cone);
     if (l < Infinity && !g.world.blocked(eye, centre(a))) fn(a, l);
   });
@@ -105,6 +107,8 @@ export function onAttack(g, p, m) {
   const d = dirVec(m.d);
   if (!d || !isAlive(p) || p.seat !== null) return;
   const hunter = isHunter(p), spec = specOf(p);
+  if (m.k === 'special') { if (!hunter) useSpecial(g, p); return; }
+  if (isBurrowed(p)) return;
   const move = m.k === 'kick' && hunter ? spec.kick : m.k === 'primary' && !hunter ? spec.atk : m.k === 'ability' && !hunter ? spec.ability : null;
   // Quick attacks may save up half a use: packets arrive bunched together.
   if (!move || !takeToken(p.fire[m.k] ??= {}, g.now, RATE_SLACK / move.cooldown, m.k === 'ability' ? 1 : 1.5)) return;
@@ -155,7 +159,7 @@ function ability(g, p, ab) {
 export function onAttackHit(g, p, m) {
   const h = p.moveHit;
   if (!h || !isAlive(p) || isHunter(p) || m.k !== h.type || g.now > h.until || h.ids.has(m.id)) return;
-  const ab = ANIMALS[p.species].ability;
+  const { ability: second, special } = ANIMALS[p.species], ab = second.type === h.type ? second : special;
   if (ab.type !== h.type) return;
   const reach = ab.range + 3; // both sides move fast and the attacker sees the past
   const target = m.id === 'truck' ? closestOnTruck(g.truck, p.pos) : g.actor(m.id)?.pos;
@@ -169,7 +173,7 @@ export function onAttackHit(g, p, m) {
   const a = g.actor(m.id);
   if (!isAlive(a) || !isHunter(a)) return;
   push(g, a, v);
-  damage(g, a, ab.dmg, { by: p, w: p.species, p: centre(a) });
+  damage(g, a, ab.dmg, { by: p, w: ab.type === 'dive' ? 'dive' : p.species, p: centre(a) });
 }
 
 /** Area damage with distance falloff; cover takes most of it. */
@@ -184,8 +188,8 @@ export function explode(g, id, p, { radius, dmg, by, w }) {
     if (d > radius) return;
     const k = (1 - 0.75 * (d / radius)) * (g.world.blocked(from, c) ? 0.25 : 1);
     const l = dist(c, p) || 1, f = 13 * k;
-    push(g, a, [(c[0] - p[0]) / l * f, 3 + 5 * k, (c[2] - p[2]) / l * f]);
-    damage(g, a, power * k, { by, w, p: c });
+    if (!isBurrowed(a)) push(g, a, [(c[0] - p[0]) / l * f, 3 + 5 * k, (c[2] - p[2]) / l * f]);
+    damage(g, a, power * k, { by, w, p: c, blast: true });
   });
   for (const c of g.carcasses.values()) {
     const d = dist(c.pos, p);

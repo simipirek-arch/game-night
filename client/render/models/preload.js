@@ -25,12 +25,15 @@ export function preload(renderer, scene, camera) {
   }
   still(armsModel());
   temp.add(bootModel().still(viewMaterial));
-  for (const type of ['duck', 'poop', 'bolt']) temp.add(createProjectile(type));
+  for (const type of ['duck', 'poop', 'bolt', 'mound']) temp.add(createProjectile(type));
   for (const color of Object.values(TEAM_COLORS)) disposables.push(createHunter({ color, name: 'x' }));
   disposables.push(createTruck());
   const flashed = createHunter(); // the flash material needs a skinned mesh
   flashed.mesh.material = flashMaterial;
   disposables.push(flashed);
+  const revealed = createHunter();
+  revealed.setRevealed(true);
+  disposables.push(revealed);
   for (const { group } of disposables) temp.add(group);
 
   if (renderer) {

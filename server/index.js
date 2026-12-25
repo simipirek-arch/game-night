@@ -18,6 +18,7 @@ const MAX_MISSED = 3;
 const MSG_RATE = 150, MSG_BURST = 400; // messages per second and socket
 const MAX_DROPPED = 3000;              // messages over the limit before a flooding socket is closed
 const PREBUILD_PAUSE = 1500;           // ms
+const LEFT = 1000;                     // close code of a client whose player pressed "leave"; a reload or a dropout has another one
 const PROXY_IDLE = 120_000;            // keep-alive longer than the hosting proxy's, or it answers 502 now and then
 
 /**
@@ -103,9 +104,9 @@ export async function start({ port = 3000, host = '0.0.0.0', distDir = fileURLTo
       ws.missed = 0;
       if (ws.player) ws.player.ping = Math.round(now() - ws.pingedAt);
     });
-    ws.on('close', () => {
+    ws.on('close', (code) => {
       clearTimeout(helloTimer);
-      try { ws.room?.disconnect(ws.player, ws); } catch (e) { log('disconnect failed', e); }
+      try { ws.room?.disconnect(ws.player, ws, code === LEFT); } catch (e) { log('disconnect failed', e); }
     });
   });
 

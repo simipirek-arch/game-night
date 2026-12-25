@@ -3,6 +3,7 @@ import { Room } from '../server/room.js';
 import { damage } from '../server/combat.js';
 import { TEAM_MODE } from '../shared/defs.js';
 import { rng } from '../shared/rng.js';
+import { createDecoder } from '../shared/snapshot.js';
 import { createWorld } from '../shared/world.js';
 
 /** Flat 60 m half-size arena: thin wall, step, kerb, ramp to a roof, low bridge, tree, gentle hill in the east. */
@@ -36,14 +37,18 @@ let world;
 /** The world is immutable, so tests share one. */
 export const testWorld = () => (world ??= createWorld(testMap()));
 
-/** Fake socket: collects parsed messages. */
+/** Fake socket: collects decoded messages. raw = [binary, bytes] of each. */
 export class FakeSocket {
-  constructor() { this.msgs = []; this.readyState = 1; this.bufferedAmount = 0; }
+  constructor() { this.msgs = []; this.raw = []; this.decoder = createDecoder(); this.readyState = 1; this.bufferedAmount = 0; }
   terminate() { this.readyState = 3; }
-  send(s) { this.msgs.push(JSON.parse(s)); }
+  send(s, { binary = false } = {}) {
+    this.raw.push([binary, s]);
+    const m = this.decoder.decode(binary ? s : String(s));
+    if (m) this.msgs.push(m);
+  }
   close() { this.readyState = 3; }
   last(t) { return this.msgs.findLast((m) => m.t === t); }
-  events(t) { return this.msgs.filter((m) => m.t === 'ev').flatMap((m) => m.l).filter((e) => e.t === t); }
+  events(t) { return this.msgs.flatMap((m) => (m.t === 'ev' ? m.l : m.t === 'S' ? m.shots : [])).filter((e) => e.t === t); }
 }
 
 /** Room with n joined players, a manual clock and seeded randomness. */

@@ -1,6 +1,7 @@
 // One running match: world state, the simulation step and handlers of in-game messages.
 // Team rules, phases and scoring live in the mode (server/modes).
 import { F, WEAPON_IDS, ANIMALS } from '../shared/defs.js';
+import { createSnapshotEncoder, diffRound } from '../shared/snapshot.js';
 import { dirVec, has, int, num, r2, rv, vec } from './protocol.js';
 import { dist2d, inPlay, isAlive, isHunter } from './actors.js';
 import { createTruck, detachPlayer, enterTruck, exitTruck, onTruckState, seatPos, stepTruck, truckRow } from './truck.js';
@@ -9,7 +10,8 @@ import { detonate, stepProjectiles } from './projectiles.js';
 import { onAttack, onAttackHit, onShoot, regenerate } from './combat.js';
 import { stepWildlife, wildList, wildRow } from './ai.js';
 import { cancelHold, onHold, stepHolds } from './holds.js';
-import { buy } from './economy.js';
+import { buy, sell } from './economy.js';
+import { endSpecial, specialFlags, stepSpecials } from './specials.js';
 
 const CLIENT_FLAGS = 0x3fff & ~(F.CARRY | F.SEATED); // the server knows these two itself
 const SPAWN_GRACE = 2000; // ms; states sent before the client obeyed a teleport are ignored
@@ -18,15 +20,15 @@ const SPAWN_GRACE = 2000; // ms; states sent before the client obeyed a teleport
 export function freshPlayerState() {
   return {
     role: 'animal', species: 'rabbit', nextSpecies: 'rabbit', st: 'spectate', lives: 0, hp: 0, maxHp: 1,
-    money: 0, guns: [], ammo: {}, up: { dmg: 0, acc: 0, reload: 0, vest: 0 }, kills: 0, deaths: 0, pts: 0, sold: 0,
+    money: 0, guns: [], slots: [], ammo: {}, up: { dmg: 0, acc: 0, reload: 0, vest: 0 }, kills: 0, deaths: 0, pts: 0, sold: 0,
     carry: null, carrySince: 0, eating: false, seat: null, exitAt: -1e9, downUntil: null, downedBy: null, respawnAt: null,
     pos: [0, 0, 0], vel: [0, 0, 0], yaw: 0, pitch: 0, flags: 0, w: 0,
-    hurtAt: 0, fire: {}, hold: null, moveHit: null, placedUntil: 0,
+    hurtAt: 0, fire: {}, hold: null, moveHit: null, special: null, placedUntil: 0,
   };
 }
 
 export class Game {
-  /** io = {send(p, obj), broadcast(obj)} */
+  /** io = {send(p, obj), broadcast(obj), snapshot(encoded)} */
   constructor({ players, settings, world, mode, now, random, io }) {
     Object.assign(this, { players, settings, world, map: world.map, mode, now, random, io });
     this.dt = 0.05;
@@ -38,6 +40,9 @@ export class Game {
     this.nextWild = 100;
     this.nextCarcass = this.nextProjectile = 1;
     this.events = [];
+    this.shots = [];
+    this.encoder = createSnapshotEncoder();
+    this.lastR = null; // the `R` that clients have, a private copy
     this.dirtyR = this.dirtyC = this.dirtyW = true;
     this.sentR = -Infinity;
     this.finished = false;
@@ -47,7 +52,8 @@ export class Game {
   }
 
   // --- helpers used by the subsystems ---
-  emit(ev) { this.events.push(ev); }
+  /** Shots are frequent and only decoration, so they travel in the binary snapshot. */
+  emit(ev) { (ev.t === 'shot' ? this.shots : this.events).push(ev); }
   actor(id) { return this.players.get(id) ?? this.wildlife.get(id); }
   eachActor(fn) {
     for (const p of this.players.values()) fn(p);
@@ -73,6 +79,7 @@ export class Game {
   /** Connection lost: off the map until they return, their things stay in the world. */
   disconnect(p) {
     cancelHold(this, p);
+    endSpecial(this, p);
     if (p.seat !== null) exitTruck(this, p);
     detachPlayer(this, p);
     this.dirtyR = true;
@@ -99,6 +106,8 @@ export class Game {
   /** Everything a (re)joining client needs. */
   sendAll(p) {
     this.io.send(p, this.stateR());
+    this.lastR = null; // this client is now ahead of the others: the next `R` is a whole one
+    this.dirtyR = true;
     this.sendCarcasses(p);
     this.io.send(p, { t: 'W', list: wildList(this) });
     const l = [...this.projectiles.values()].filter((x) => x.stuck)
@@ -107,6 +116,7 @@ export class Game {
       p.placedUntil = this.now + SPAWN_GRACE;
       l.push({ t: 'spawn', id: p.id, p: rv(p.pos), yaw: r2(p.yaw) });
     }
+    if (isHunter(p)) l.push({ t: 'ammo', id: p.id, left: p.ammo });
     if (l.length) this.io.send(p, { t: 'ev', l });
   }
 
@@ -124,7 +134,12 @@ export class Game {
       case 'hold': onHold(this, p, m); break;
       case 'species': this.onSpecies(p, m.s); break;
       case 'buy': {
-        const error = buy(this, p, m.kind, m.id);
+        const error = buy(this, p, m.kind, m.id, m.slot);
+        if (error) this.io.send(p, { t: 'err', m: error });
+        break;
+      }
+      case 'sell': {
+        const error = sell(this, p, m.slot);
         if (error) this.io.send(p, { t: 'err', m: error });
         break;
       }
@@ -167,6 +182,8 @@ export class Game {
     p.species = s; // still hiding: change right away
     p.hp = p.maxHp = ANIMALS[s].hp;
     p.fire = {};
+    p.moveHit = null;
+    endSpecial(this, p);
     this.dirtyR = true;
   }
 
@@ -183,6 +200,7 @@ export class Game {
     stepProjectiles(this);
     stepCarcasses(this);
     stepHolds(this);
+    stepSpecials(this);
     regenerate(this);
     this.mode.tick(this);
     this.flush();
@@ -194,17 +212,20 @@ export class Game {
     if (this.dirtyR && this.now - this.sentR >= 95) {
       this.dirtyR = false;
       this.sentR = this.now;
-      this.io.broadcast(this.stateR());
+      const text = JSON.stringify(this.stateR()), next = JSON.parse(text), m = diffRound(this.lastR, next);
+      this.lastR = next;
+      if (m) this.io.broadcast(m === next ? text : JSON.stringify(m));
     }
     if (this.events.length) { this.io.broadcast({ t: 'ev', l: this.events }); this.events = []; }
-    this.io.broadcast(this.snapshot(), true);
+    this.io.snapshot(this.encoder.encode(this.snapshot()));
+    this.shots = [];
   }
 
   snapshot() {
     const a = [], c = [];
     for (const p of this.players.values()) {
       if (!inPlay(p)) continue;
-      const flags = p.flags | (p.seat !== null ? F.SEATED : 0) | (p.carry !== null ? F.CARRY : 0);
+      const flags = p.flags | specialFlags(p) | (p.seat !== null ? F.SEATED : 0) | (p.carry !== null ? F.CARRY : 0);
       a.push([p.id, r2(p.pos[0]), r2(p.pos[1]), r2(p.pos[2]), r2(p.yaw), r2(p.pitch), flags, p.w, Math.ceil(p.hp)]);
     }
     for (const w of this.wildlife.values()) a.push(wildRow(w));
@@ -213,7 +234,7 @@ export class Game {
       c.push([b.id, r2(b.pos[0]), r2(b.pos[1]), r2(b.pos[2]), r2(b.ry)]);
       b.moved = false;
     }
-    return { t: 'S', ts: Math.round(this.now), a, tr: truckRow(this.truck), c };
+    return { ts: Math.round(this.now), a, tr: truckRow(this.truck), c, shots: this.shots };
   }
 
   stateR() {
@@ -223,7 +244,7 @@ export class Game {
       reason: m.reason, winner: m.winner,
       players: [...this.players.values()].map((p) => ({
         id: p.id, name: p.name, team: p.team, role: p.role, species: p.species, st: p.st, lives: p.lives, money: p.money,
-        guns: p.guns, up: p.up, hp: Math.ceil(p.hp), maxHp: p.maxHp, kills: p.kills, deaths: p.deaths, pts: p.pts, sold: p.sold,
+        guns: p.guns, slots: p.slots, up: p.up, hp: Math.ceil(p.hp), maxHp: p.maxHp, kills: p.kills, deaths: p.deaths, pts: p.pts, sold: p.sold,
         carry: p.carry, seat: p.seat, downUntil: p.downUntil && Math.round(p.downUntil), respawnAt: p.respawnAt && Math.round(p.respawnAt), ping: p.ping,
       })),
       truck: { hp: Math.ceil(t.hp), maxHp: t.maxHp, flipped: t.flipped, seats: t.seats, owner: t.owner, up: t.up },

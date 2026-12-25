@@ -287,6 +287,7 @@ test('host: ending and starting again in one go, transfer after a drop', () => {
   h.step(1);
   assert.equal(phase(h), 'prep');
   drop(h, a);
+  h.step(10.1);
   assert.equal(h.room.host, b.id);
   h.msg(b, { t: 'end' });
   assert.equal(h.g, null);

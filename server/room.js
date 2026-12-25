@@ -1,4 +1,4 @@
-// A room: lobby, membership, chat and the running game. Knows sockets only as {send(string), readyState}.
+// A room: lobby, membership, chat and the running game. Knows sockets only as {send(string or bytes), readyState}.
 import { randomBytes } from 'node:crypto';
 import { MAPS, MAX_PLAYERS, MODES, TEAM_MODE } from '../shared/defs.js';
 import { has, int, isObj, takeToken, text } from './protocol.js';
@@ -7,7 +7,8 @@ import { MODE_IMPL } from './modes/index.js';
 
 export const SLOT_TIME = 60_000;   // a dropped player can come back for this long
 export const EMPTY_TIME = 120_000; // an empty room lives for this long
-const MAX_BUFFER = 32 * 1024;      // bytes waiting (about 2 s of traffic): skip snapshots for a client that cannot keep up
+export const HOST_GRACE = 10_000;  // a host who dropped out stays the host for this long
+const MAX_BUFFER = 12 * 1024;      // bytes waiting (about 3 s of traffic): skip snapshots for a client that cannot keep up
 const DEAD_BUFFER = 1024 * 1024;   // give the connection up; the client comes back with its token
 const MAX_ERRORS = 20;             // consecutive failed ticks before the match is stopped
 
@@ -21,23 +22,31 @@ export class Room {
     this.game = null;
     this.emptySince = now();
     this.errors = 0;
+    this.match = 0; // number of the last match
   }
 
   // --- output ---
   send(p, obj) { if (p.sock?.readyState === 1) p.sock.send(JSON.stringify(obj)); }
-  /** Encoded once for everybody. skippable = snapshots, dropped for congested clients. */
-  broadcast(obj, skippable = false) {
-    const data = Buffer.from(JSON.stringify(obj));
+  /** msg = object or finished JSON text; encoded once for everybody. */
+  broadcast(msg) {
+    const data = Buffer.from(typeof msg === 'string' ? msg : JSON.stringify(msg));
+    for (const p of this.players.values()) if (this.canSend(p)) p.sock.send(data, { binary: false });
+  }
+  canSend(p) {
+    if (p.sock?.readyState !== 1) return false;
+    if (p.sock.bufferedAmount <= DEAD_BUFFER) return true;
+    p.sock.terminate();
+    return false;
+  }
+  /** Snapshot {data, key()}: skipped for congested clients, which later need a keyframe, as new ones do. */
+  sendSnapshot({ data, key }) {
     for (const p of this.players.values()) {
-      if (p.sock?.readyState !== 1) continue;
-      const waiting = p.sock.bufferedAmount;
-      if (waiting > DEAD_BUFFER) { p.sock.terminate(); continue; }
-      if (skippable) {
-        if (waiting > MAX_BUFFER) { p.missedSnapshot = true; continue; }
-        // Carcasses are in snapshots only while they move, so a client that missed some needs the whole list.
-        if (p.missedSnapshot) { p.missedSnapshot = false; this.game?.sendCarcasses(p); }
-      }
-      p.sock.send(data, { binary: false });
+      if (!this.canSend(p)) continue;
+      if (p.sock.bufferedAmount > MAX_BUFFER) { p.needsKey = p.missedCarcasses = true; continue; }
+      // Carcasses are in snapshots only while they move, so a client that missed some needs the whole list.
+      if (p.missedCarcasses) { p.missedCarcasses = false; this.game?.sendCarcasses(p); }
+      p.sock.send(p.needsKey ? key() : data, { binary: true });
+      p.needsKey = false;
     }
   }
   /** Events that also exist outside a match (chat, quack, system text). */
@@ -71,7 +80,7 @@ export class Room {
       token: randomBytes(16).toString('hex'), sock, online: true, goneAt: 0, ping: 0, chat: {}, quacks: {},
     };
     this.players.set(id, p);
-    if (this.host === null || !this.players.get(this.host)?.online) this.host = id;
+    this.passHost();
     this.game?.join(p);
     this.welcome(p);
     this.emit({ t: 'msg', m: `${p.name} je ve hře.` });
@@ -94,7 +103,7 @@ export class Room {
       old.close();
     }
     p.online = true;
-    if (!this.players.get(this.host)?.online) this.host = p.id;
+    this.passHost();
     if (this.game) this.game.dirtyR = true;
     this.welcome(p);
     return p;
@@ -102,6 +111,8 @@ export class Room {
 
   welcome(p) {
     this.emptySince = null;
+    p.needsKey = true;
+    p.missedCarcasses = false;
     this.send(p, { t: 'welcome', id: p.id, token: p.token, room: this.code, now: Math.round(this.clock()) });
     this.sendLobby();
     if (this.game) {
@@ -110,14 +121,14 @@ export class Room {
     }
   }
 
-  /** The socket closed. Ignored when the player already has a newer one. */
-  disconnect(p, sock) {
+  /** The socket closed; left = on purpose, not by a dropout. Ignored when the player already has a newer one. */
+  disconnect(p, sock, left = false) {
     if (p.sock !== sock || !p.online) return;
     p.sock = null;
     p.online = false;
     p.goneAt = this.clock();
     this.game?.disconnect(p);
-    this.passHost();
+    this.passHost(left);
     if (!this.online.length) this.emptySince = p.goneAt;
     this.emit({ t: 'msg', m: `${p.name} ztratil spojení.` });
     this.sendLobby();
@@ -130,9 +141,12 @@ export class Room {
     this.sendLobby();
   }
 
-  passHost() {
-    if (this.players.get(this.host)?.online) return;
-    this.host = this.online[0]?.id ?? this.host;
+  /** Finds a new host when the old one is gone for good or for longer than the grace time. Returns whether it changed. */
+  passHost(now = false) {
+    const old = this.players.get(this.host), next = this.online[0];
+    if (!next || old?.online || old && !now && this.clock() - old.goneAt < HOST_GRACE) return false;
+    this.host = next.id;
+    return true;
   }
 
   // --- messages ---
@@ -178,7 +192,7 @@ export class Room {
   }
 
   // --- game ---
-  gameState() { return { t: 'game', map: this.settings.map, mode: this.settings.mode, settings: this.settings }; }
+  gameState() { return { t: 'game', match: this.match, map: this.settings.map, mode: this.settings.mode, settings: this.settings }; }
 
   start(p) {
     let world;
@@ -189,9 +203,10 @@ export class Room {
     }
     this.game = new Game({
       players: this.players, settings: { ...this.settings }, world, mode: MODE_IMPL[this.settings.mode], now: this.clock(), random: this.random,
-      io: { send: (to, o) => this.send(to, o), broadcast: (o, skippable) => this.broadcast(o, skippable) },
+      io: { send: (to, o) => this.send(to, o), broadcast: (o) => this.broadcast(o), snapshot: (s) => this.sendSnapshot(s) },
     });
     this.errors = 0;
+    this.match++;
     this.sendLobby();
     this.broadcast(this.gameState());
     const count = (team) => this.online.filter((q) => q.team === team).length;
@@ -210,6 +225,7 @@ export class Room {
     const now = this.clock();
     if (this.emptySince !== null && now - this.emptySince >= EMPTY_TIME) return false;
     for (const p of this.players.values()) if (!p.online && now - p.goneAt >= SLOT_TIME) this.remove(p);
+    if (this.passHost()) this.sendLobby();
     if (!this.game || !this.online.length) return true; // nobody is watching: paused
     try {
       this.game.step(now);

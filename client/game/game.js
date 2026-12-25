@@ -1,9 +1,9 @@
 // One running match on this client: local player, camera, weapons, sending state and drawing the rest.
 import * as THREE from 'three';
 import { createWorld } from '../../shared/world.js';
-import { ANIMALS, F, HUNTER, NET_HZ, TRUCK, UPGRADES, WEAPONS } from '../../shared/defs.js';
+import { ANIMALS, F, HUNTER, LOADOUT, NET_HZ, TRUCK, UPGRADES, WEAPONS } from '../../shared/defs.js';
 import { createActors, strideLength } from './actors.js';
-import { createAnimalState, resetAnimal, startAbility, stepAnimal, stopDash } from './animal.js';
+import { createAnimalState, endBurrow, resetAnimal, startAbility, startSpecial, stepAnimal, stopDash } from './animal.js';
 import { createCameraRig, createFreeCam } from './camera.js';
 import { createCarcasses, createProjectiles } from './objects.js';
 import { createDelay } from './history.js';
@@ -25,6 +25,10 @@ const SEAT_EYE = [0.6, 0.6, 1.0, 1.0]; // eye above the seat: cabin, cabin, bed,
 const CARRY_SPEED = 0.75;
 const EXIT_HINT = 5;             // seconds for which the way out of the truck is shown
 const PITCH_LIMIT = 88 * DEG;
+const STUCK_AFTER = 3.2, STUCK_MOVE = 1.5; // the server offers the rescue after 3 s within the same distance
+const HOLD_RETRY = 0.5;
+const HASTE = ANIMALS.wolf.special.haste;
+const DIVE_BOUNCE = 6;
 
 /** ctx = {msg: `game` message, map, renderer, ui, audio, net, input, models, createFx, createMapView} */
 export function createGame(ctx) {
@@ -56,7 +60,9 @@ export function createGame(ctx) {
   const leash = { x: map.shop.x, z: map.shop.z, r: PREP_LEASH };
   const ctl = { fire: false, firePressed: false, aim: false, aimPressed: false, reload: false };
   const motion = { speed: 0, ground: true, slide: false, crouch: false };
-  const cooldowns = { atk: 0, ability: 0, kick: 0 };
+  const cooldowns = { atk: 0, ability: 0, special: 0, kick: 0 };
+  const stuck = { p: [0, 0, 0], time: 0 }; // how long the driver has been trying in vain
+  const status = { label: '', left: 0, total: 1 };
   const eye = [0, 0, 0], aimDir = [0, 0, 0], feet = [0, 0, 0], target = [0, 0, 0];
   const rideNow = [0, 0, 0], ridePrev = [0, 0, 0];
   const selfPose = { p: feet, yaw: 0, pitch: 0, w: 0 };
@@ -66,6 +72,7 @@ export function createGame(ctx) {
   let R = null, me = null, body = hunter, spec = HUNTER;
   let accumulator = 0, time = 0, lastSend = 0, lastTruck = 0, prevYaw = 0, stride = 0, riding = false;
   let slowUntil = 0, slowFactor = 1, chase = false, holding = null, prompt = null, dashHits = new Set();
+  let toughUntil = 0, hasteUntil = 0, revealUntil = 0, howlTime = 1, hintAt = -9;
   let seatedAt = 0, leftSeatAt = -9, holdAgain = 0, unlockedFor = 0, atLeash = -9, seatExit = null, wanted = null, spectated = null, deathAt = 0, deathPos = null, paused = false, disposed = false, lastTick = 0, scoreShown = false, scoreAt = 0;
 
   const weapons = createWeapons({
@@ -76,7 +83,7 @@ export function createGame(ctx) {
       audio.play(def.cat === 'výbušniny' ? 'throw' : `shot_${id}`, { vol: def.silent ? 0.5 : 0.8 });
       if (def.kind === 'hitscan') {
         const hit = shooting.hitscan(id, def, eye, aimDir, spread, seated, (target) => { if (R.phase === 'live') predicted.set(target, performance.now()); });
-        if (hit && R.phase === 'live') { ui.hitmarker(hit); audio.play(hit === 'head' ? 'headshot' : 'hit', { vol: 0.7 }); }
+        if (hit && R.phase === 'live') { ui.hitmarker(hit); audio.play(hit === 'head' ? 'headshot' : hit === 'tough' ? 'clang' : 'hit', { vol: 0.7 }); }
       } else shooting.projectile(id, def, eye, aimDir, spread);
       if (def.shoveSelf && !seated) for (let i = 0; i < 3; i++) body.v[i] -= aimDir[i] * def.shoveSelf;
       fx.shake(Math.min(0.5, def.recoil[0] * 0.045));
@@ -100,6 +107,7 @@ export function createGame(ctx) {
       resetState(body, p, stepsOut ? body.yaw : yaw);
       if (stepsOut) body.pitch = pitch;
       if (me?.role === 'animal') resetAnimal(animal, spec); else resetHunter(hunter);
+      toughUntil = hasteUntil = 0;
       body.onTruck = riding = false;
       prevYaw = vehicle.view.yaw;
       accumulator = 0; deathPos = null;
@@ -111,7 +119,10 @@ export function createGame(ctx) {
       if (v[1] > 0.5) body.ground = false;
     },
     /** The purchase may be confirmed before or after the inventory in `R`. */
-    equipWhenOwned(id) { if (weapons.has(id)) weapons.equip(id); else wanted = id; },
+    equipWhenOwned(id) { if (weapons.has(id)) { weapons.fill(id); weapons.equip(id); } else wanted = id; },
+    /** The server ended or refused the own special ability. */
+    endSpecial() { if (animal.burrow > 0) endBurrow(animal, emit); toughUntil = 0; },
+    howl(seconds, fast) { howlTime = seconds; revealUntil = time + seconds; if (fast) hasteUntil = time + seconds; },
     slow(seconds, factor) { slowUntil = time + seconds; slowFactor = factor; },
     look(yaw, pitch) { body.yaw = yaw; body.pitch = clamp(pitch, -PITCH_LIMIT, PITCH_LIMIT); },
     onR, onS, frame, heartbeat, toggleShop, toggleSpecies,
@@ -141,15 +152,16 @@ export function createGame(ctx) {
     if (!was || was.role !== me.role || was.species !== me.species) changeBody(was);
     if (me.role === 'hunter') {
       weapons.acc = me.up?.acc ?? 0; weapons.reloadLevel = me.up?.reload ?? 0;
-      weapons.setGuns(me.guns);
+      weapons.setSlots(me.slots);
       if (wanted && weapons.has(wanted)) { weapons.equip(wanted); wanted = null; }
     }
     const newRound = !before || before.round !== R.round || before.half !== R.half;
-    if (newRound) { leftSeatAt = -9; weapons.refill(); projectiles.clear(); slowUntil = 0; holding = null; }
+    if (newRound) { leftSeatAt = -9; weapons.refill(); projectiles.clear(); slowUntil = revealUntil = 0; holding = null; }
     if (was && was.seat !== me.seat) changeSeat(was.seat);
     if (was?.st === 'alive' && me.st !== 'alive') {
       deathAt = time; deathPos = [...body.p]; spectated = null; freeCam.startAt(body.p);
       stopHold(); weapons.aim = 0;
+      animal.burrow = toughUntil = hasteUntil = 0; stopDash(animal);
       if (ui.isShopOpen()) { ui.shop(false); relock(); }
       if (me.role === 'animal' && me.lives > 0) openSpecies(true);
     }
@@ -169,7 +181,8 @@ export function createGame(ctx) {
     if (body !== old || !was) resetState(body, old.p, old.yaw);
     if (me.role === 'hunter') { resetHunter(hunter); viewModel.setAnimal(null); viewModel.setWeapon(weapons.id); }
     else { resetAnimal(animal, spec); viewModel.setWeapon(null); viewModel.setAnimal(me.species); }
-    cooldowns.atk = cooldowns.ability = cooldowns.kick = 0;
+    cooldowns.atk = cooldowns.ability = cooldowns.special = cooldowns.kick = 0;
+    toughUntil = hasteUntil = 0;
   }
 
   function changeSeat(oldSeat) {
@@ -205,7 +218,7 @@ export function createGame(ctx) {
 
   function onS(m) {
     delay.arrived(net.now() - m.ts);
-    actors.snapshot(m.ts, m.a);
+    actors.snapshot(m.ts, m.a, m.gone);
     if (me) for (const row of m.a) if (row[0] === net.id) { me.hp = row[8]; break; }
     if (m.tr) vehicle.snapshot(m.ts, m.tr);
     if (m.c?.length) carcasses.snapshot(m.c);
@@ -215,7 +228,7 @@ export function createGame(ctx) {
 
   const shopDistance = () => Math.hypot(body.p[0] - map.shop.x, body.p[2] - map.shop.z);
   const canBuy = () => me.role === 'hunter' && me.st === 'alive' && (R.phase === 'prep' || R.phase === 'live' && shopDistance() <= SHOP_RANGE);
-  const shopState = () => ({ me, truck: R.truck, canBuy: canBuy() });
+  const shopState = () => ({ me, truck: R.truck, canBuy: canBuy(), inHand: weapons.id });
   const speciesState = () => ({ current: me.species, lives: me.lives, respawnAt: me.respawnAt });
   function relock() { if (!menuOpen()) input.lock(); }
 
@@ -274,14 +287,27 @@ export function createGame(ctx) {
     const use = interact.find(me, R, feet, body.yaw);
     prompt = me.seat != null && time - seatedAt > EXIT_HINT ? null : use.prompt;
     if (take('KeyF') && use.press) { net.send({ t: 'act', ...use.press }); if (use.press.a === 'pickup' || use.press.a === 'steal') audio.play('pickup'); }
-    if (use.hold && input.held('KeyF')) startHold(use.hold); else stopHold();
+    if (use.hold && input.held('KeyF')) startHold(use.hold);
+    else if (isStuck()) {
+      prompt = 'Podrž R – vyprostit auto';
+      if (input.held('KeyR')) startHold(UNSTICK); else stopHold();
+    } else stopHold();
     if (take('KeyG') && me.carry != null) { lookDir(body.yaw, body.pitch, aimDir); net.send({ t: 'act', a: 'throw', d: roundVec(aimDir, 3) }); audio.play('throw'); }
     if (me.role === 'hunter') hunterActions(take); else animalActions(take);
     if (me.seat === 0 && take('KeyX')) chase = !chase;
   }
 
+  const UNSTICK = { k: 'unstick', id: undefined, label: 'Vyprošťuješ auto' };
+  /** At the wheel of a truck that goes nowhere although the driver steps on it. */
+  const isStuck = () => me.seat === 0 && R.phase === 'live' && !vehicle.flipped && stuck.time >= STUCK_AFTER;
+  function watchStuck(dt) {
+    const p = vehicle.view.p;
+    if (me?.seat !== 0 || R.phase !== 'live' || vehicle.flipped || Math.hypot(p[0] - stuck.p[0], p[1] - stuck.p[1], p[2] - stuck.p[2]) > STUCK_MOVE) { copyVec(stuck.p, p); stuck.time = 0; }
+    else if (keys.forward) stuck.time += dt;
+  }
+
   function hunterActions(take) {
-    for (let i = 0; i < 5; i++) if (take(`Digit${i + 1}`)) weapons.selectGroup(i);
+    for (let i = 0; i < LOADOUT.size; i++) if (take(`Digit${i + 1}`) && !weapons.select(i)) audio.play('denied', { vol: 0.4 });
     if (input.wheel) { weapons.cycle(Math.sign(input.wheel)); input.wheel = 0; }
     if (take('KeyV') && cooldowns.kick <= 0 && me.seat == null) {
       cooldowns.kick = HUNTER.kick.cooldown;
@@ -290,6 +316,8 @@ export function createGame(ctx) {
   }
 
   function animalActions(take) {
+    if (take('KeyE')) useSpecial();
+    if (animal.burrow > 0) return;
     if ((take('Mouse0') || input.held('Mouse0')) && cooldowns.atk <= 0) {
       cooldowns.atk = spec.atk.cooldown;
       attack('primary'); audio.play('bite', { vol: 0.7 });
@@ -302,7 +330,27 @@ export function createGame(ctx) {
     }
   }
 
-  const TRIGGERS = { primary: 'attack', ability: 'ability', kick: 'kick' };
+  const SPECIAL_SOUNDS = { dive: 'dive', burrow: 'dig', tough: 'tough', quake: 'growl' }; // the howl comes with its event
+  function useSpecial() {
+    const sp = spec.special;
+    if (animal.burrow > 0) { attack('special'); endBurrow(animal, emit); return; }
+    if (cooldowns.special > 0 || (R.phase !== 'prep' && R.phase !== 'live')) return;
+    if (animal.dash || !startSpecial(animal, spec)) {
+      if (animal.dash || time - hintAt < 1.5) return;
+      hintAt = time;
+      ui.toast(sp.type === 'dive' ? 'Střemhlavý útok jde jen ve vzduchu.' : 'Tady se zahrabat nedá.', 'error'); audio.play('denied');
+      return;
+    }
+    cooldowns.special = sp.cooldown;
+    dashHits = new Set();
+    sendState(); // the server checks whether we are in the air
+    attack('special');
+    if (sp.type === 'tough') toughUntil = time + sp.time;
+    if (sp.type === 'burrow') fx.dig(body.p, 5, true);
+    if (SPECIAL_SOUNDS[sp.type]) audio.play(SPECIAL_SOUNDS[sp.type], { vol: 0.8 });
+  }
+
+  const TRIGGERS = { primary: 'attack', ability: 'ability', special: 'special', kick: 'kick' };
   function attack(k) {
     lookDir(body.yaw, body.pitch, aimDir);
     net.send({ t: 'atk', k, o: roundVec(eye), d: roundVec(aimDir, 3) });
@@ -313,8 +361,14 @@ export function createGame(ctx) {
     if (holding && holding.k === h.k && holding.id === h.id) return;
     if (time < holdAgain) return;
     stopHold();
-    holding = { ...h, pct: 0, since: time };
+    holding = { ...h, pct: 0, asked: time };
     net.send({ t: 'hold', k: h.k, id: h.id, on: true });
+  }
+  /** The server may have refused because its clock was not there yet: ask again while the key is held. */
+  function retryHold() {
+    if (!holding || holding.pct > 0 || time - holding.asked < HOLD_RETRY) return;
+    holding.asked = time;
+    net.send({ t: 'hold', k: holding.k, id: holding.id, on: true });
   }
   function stopHold() {
     if (!holding) return;
@@ -327,6 +381,8 @@ export function createGame(ctx) {
   function emit(name, value) {
     if (name === 'jump' || name === 'flap') audio.play('jump', { vol: 0.45 });
     else if (name === 'land') audio.play('land', { vol: Math.min(0.9, value / 16) });
+    else if (name === 'slam') { audio.play('land'); fx.slam(body.p, true); fx.shake(0.55); body.dipV -= 3; }
+    else if (name === 'unburrow') { audio.play('dig'); fx.dig(body.p, 6, true); }
     else if (name === 'slide') audio.play('slide', { vol: 0.6 });
     else if (name === 'crash') { audio.play('truck_hit', { vol: 0.5 }); fx.shake(0.4); }
   }
@@ -347,7 +403,7 @@ export function createGame(ctx) {
       const live = me.st === 'alive';
       mods.frozen = !live || R.phase === 'matchEnd';
       mods.leash = live && me.role === 'hunter' && R.phase === 'prep' ? leash : null;
-      mods.speed = (me.role === 'hunter' && weapons.def ? weapons.def.move : 1) * (me.carry != null ? CARRY_SPEED : 1) * (time < slowUntil ? slowFactor : 1);
+      mods.speed = (me.role === 'hunter' && weapons.def ? weapons.def.move : 1) * (me.carry != null ? CARRY_SPEED : 1) * (time < slowUntil ? slowFactor : 1) * (me.role === 'animal' && time < hasteUntil ? HASTE : 1);
       mods.aim = me.role === 'hunter' && weapons.aim > 0.5;
       const k = active && live ? keys : idle;
       if (me.role === 'hunter') { stepHunter(hunter, k, STEP, world, mods, emit); if (hunter.leashed) atLeash = time; }
@@ -367,28 +423,29 @@ export function createGame(ctx) {
 
   /** Reports targets touched by a pounce or charge. The server allows only small distances. */
   function dashContacts() {
-    const ab = spec.ability;
+    const ab = animal.dash === 'dive' ? spec.special : spec.ability;
     if (ab.type === 'leap') return;
     const reach = ab.type === 'charge' ? ab.range * 0.75 : ab.range * 0.85;
     for (const a of actors.list.values()) {
       if (a.kind !== 'hunter' || a.st !== 'alive' || dashHits.has(a.id)) continue;
       const dx = a.pos[0] - body.p[0], dz = a.pos[2] - body.p[2];
       if (Math.hypot(dx, dz) > reach || Math.abs(a.pos[1] - body.p[1]) > 2) continue;
-      if (dx * body.v[0] + dz * body.v[2] < 0) continue;
-      touch(a.id);
+      if (ab.type !== 'dive' && dx * body.v[0] + dz * body.v[2] < 0) continue;
+      touch(a.id, ab.type);
+      if (ab.type === 'dive') { stopDash(animal); fx.slam(body.p, true); for (let i = 0; i < 3; i += 2) body.v[i] *= -0.2; body.v[1] = DIVE_BOUNCE; body.ground = false; return; }
       if (ab.type === 'pounce') { body.v[0] *= 0.25; body.v[2] *= 0.25; stopDash(animal); return; }
     }
     if (dashHits.has('truck') || !vehicle.ready || vehicle.flipped) return;
     toTruckLocal(vehicle.view, body.p, target);
     const pad = spec.radius + 0.25;
     if (Math.abs(target[0]) < TRUCK.width / 2 + pad && Math.abs(target[2]) < TRUCK.length / 2 + pad && target[1] < TRUCK.bed.floor) {
-      touch('truck');
+      touch('truck', ab.type);
       body.v[0] *= -0.4; body.v[2] *= -0.4; stopDash(animal);
     }
   }
-  function touch(id) {
+  function touch(id, k) {
     dashHits.add(id);
-    net.send({ t: 'atkhit', k: spec.ability.type, id });
+    net.send({ t: 'atkhit', k, id });
     audio.play(id === 'truck' ? 'truck_hit' : 'kick'); fx.shake(0.5);
   }
 
@@ -401,14 +458,16 @@ export function createGame(ctx) {
     prompt = null;
     readLook();
     readKeys(active);
-    if (me) readActions(active);
+    if (me) { watchStuck(dt); readActions(active); retryHold(); }
 
     vehicle.interpolate(net.now() - delay.update(dt));
     accumulator += dt;
     while (accumulator >= STEP) { step(active); accumulator -= STEP; }
     const alpha = accumulator / STEP;
     vehicle.update(dt, alpha, R?.truck, camera.position);
+    actors.revealed = me?.role === 'animal' && time < revealUntil;
     actors.update(dt, net.now() - delay.value, time, camera.position);
+    if (animal.burrow > 0 && me?.role === 'animal') digging(dt);
     projectiles.update(dt);
     for (const k in cooldowns) cooldowns[k] = Math.max(0, cooldowns[k] - dt);
 
@@ -474,7 +533,7 @@ export function createGame(ctx) {
       const roll = down ? 0.45 : lerp(body.prevRoll, body.roll, alpha);
       const kick = me.role === 'hunter' ? weapons.recoil : null;
       rig.firstPerson(eye, body.yaw + (kick ? kick[1] : 0), clamp(body.pitch + (kick ? kick[0] : 0), -PITCH_LIMIT, PITCH_LIMIT), roll, shake);
-      viewModel.group.visible = !down && !(me.role === 'hunter' && weapons.scoped);
+      viewModel.group.visible = !down && !(me.role === 'hunter' ? weapons.scoped : animal.burrow > 0);
       return;
     }
     spectate(dt, shake);
@@ -511,14 +570,28 @@ export function createGame(ctx) {
     viewState.dt = dt; viewState.speed = me && me.seat == null ? Math.hypot(body.v[0], body.v[2]) : 0;
     viewState.aim = weapons.aim; viewState.grounded = body.ground || me?.seat != null; viewState.slide = !!body.slide;
     viewState.sprint = !!body.sprinting; viewState.spin = weapons.spin;
+    viewModel.setTough(time < toughUntil);
     viewModel.update(viewState);
     selfPose.yaw = me?.seat === 0 ? vehicle.view.yaw : body.yaw; selfPose.pitch = 0; selfPose.w = weapons.index;
     if (me) actors.updateSelf(chase && me.seat === 0 && game.alive, me, selfPose, dt, time);
     input.clearPresses();
   }
 
+  /** Clods fly past the rabbit's own eyes too. */
+  let digAt = 0;
+  function digging(dt) {
+    digAt -= dt;
+    if (digAt > 0) return;
+    digAt = 0.09;
+    lookDir(body.yaw, 0, target);
+    for (let i = 0; i < 3; i += 2) target[i] = body.p[i] + target[i] * 1.2;
+    target[1] = body.p[1];
+    fx.dig(target, 1, true);
+    if (Math.random() < 0.3) audio.play('dig', { vol: 0.45 });
+  }
+
   function ownSteps(dt) {
-    if (!game.alive || me.seat != null || !(body.ground || body.wall) || body.slide || body.crouch) return;
+    if (!game.alive || me.seat != null || animal.burrow > 0 && me.role === 'animal' || !(body.ground || body.wall) || body.slide || body.crouch) return;
     const speed = Math.hypot(body.v[0], body.v[2]);
     if (speed < 2) return;
     stride += speed * dt;
@@ -547,18 +620,30 @@ export function createGame(ctx) {
 
   const hud = { cooldowns, compass };
   const hold = { label: '', pct: 0 };
+  /** What is going on with the animal right now, with its remaining time. */
+  function ownStatus() {
+    const show = (label, left, total) => { status.label = label; status.left = left; status.total = total; return status; };
+    if (!game.alive) return null;
+    if (animal.burrow > 0) return show('Jsi pod zemí · E = vylézt', animal.burrow, ANIMALS.rabbit.special.time);
+    if (time < toughUntil) return show('Tlustá kůže · −60 % poškození', toughUntil - time, ANIMALS.boar.special.time);
+    if (time < revealUntil) return show(time < hasteUntil ? 'Vytí · vidíš lovce, +20 % rychlost' : 'Vytí · vidíš lovce', revealUntil - time, howlTime);
+    return null;
+  }
   function updateHud() {
     const isHunter = me.role === 'hunter';
     compass.length = 0;
     mark('shop', map.shop.x, map.shop.z);
     if (vehicle.ready && me.seat == null) mark('truck', vehicle.view.p[0], vehicle.view.p[2]);
+    const reveal = !isHunter && time < revealUntil;
     for (const a of actors.list.values()) {
+      if (reveal && a.kind === 'hunter' && a.visible) { mark('hunter', a.pos[0], a.pos[2], a.name); continue; }
       if (a.team !== me.team || !a.visible || a.self) continue;
       mark(a.st === 'down' ? 'down' : 'mate', a.pos[0], a.pos[2], a.name);
     }
     hud.me = me; hud.R = R; hud.now = net.now();
     hud.weapon = isHunter ? weapons.id : null; hud.ammo = weapons.ammo; hud.reserve = weapons.reserve; hud.reloading = weapons.reloading;
     hud.spread = isHunter ? weapons.spread : 0; hud.aim = weapons.aim; hud.scope = isHunter && weapons.scoped;
+    hud.slots = isHunter ? weapons.slots : null; hud.left = weapons.left; hud.status = isHunter ? null : ownStatus();
     hud.hp = me.hp; hud.maxHp = me.maxHp;
     hud.stamina = spec.fly ? animal.stamina / spec.fly.stamina : 1;
     hud.speed = me.seat != null ? vehicle.speed : Math.hypot(body.v[0], body.v[2]);

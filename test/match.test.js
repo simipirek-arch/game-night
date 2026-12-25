@@ -420,7 +420,7 @@ test('disconnects: seat freed, cargo dropped, host passed, token returns the pla
   h.room.disconnect(a, a.sock);
   assert.deepEqual(t.seats, [null, null, null, null]);
   assert.equal(t.owner, null);
-  assert.equal(h.room.host, b.id);
+  assert.equal(h.room.host, a.id, 'the host may come back');
   h.step(5);
   assert.equal(phase(h), 'live', 'nobody on the hunting side: the round runs its time');
   assert.ok(!b.sock.last('S').a.some((r) => r[0] === a.id));

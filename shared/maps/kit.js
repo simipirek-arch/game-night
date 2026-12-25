@@ -27,15 +27,18 @@ export function heightGrid(half, fn) {
   };
 }
 
+/** Hot in map building (every height sample), hence no destructuring. */
 export function distToPath(pts, x, z) {
-  let best = Infinity;
-  for (let i = 0; i < pts.length - 1; i++) {
-    const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
+  let best = Infinity, a = pts[0], ax = a[0], az = a[1];
+  for (let i = 1; i < pts.length; i++) {
+    const b = pts[i], bx = b[0], bz = b[1];
     const dx = bx - ax, dz = bz - az;
-    const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+    let t = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1);
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
     const ex = x - ax - dx * t, ez = z - az - dz * t;
     const d = ex * ex + ez * ez;
     if (d < best) best = d;
+    ax = bx; az = bz;
   }
   return Math.sqrt(best);
 }

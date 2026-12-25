@@ -1,9 +1,9 @@
 // The in-game overlay. update() runs every frame and only writes to the DOM when a value changes.
-import { ANIMALS, HUNTER, TEAM_COLORS, TEAM_MODE, TRUCK, WEAPONS } from '../../shared/defs.js';
+import { ANIMALS, HUNTER, LOADOUT, TEAM_COLORS, TEAM_MODE, TRUCK, WEAPONS } from '../../shared/defs.js';
 import { el, setText, setShown, setClass, setTransform } from './dom.js';
 import { GOALS, TEAM_NAMES, SEAT_NAMES, clock, money, plural } from './text.js';
 
-const COMPASS_ICONS = { shop: '🏪', truck: '🛻', mate: '▲', down: '✚' };
+const COMPASS_ICONS = { shop: '🏪', truck: '🛻', mate: '▲', down: '✚', hunter: '🎯' };
 const GOALS_TIME = 30; // seconds of the first hunt with the list of goals
 const COMPASS_RANGE = Math.PI / 2; // bearing shown at the ends of the strip
 const LABEL_WIDTH = 3.4; // rem
@@ -23,6 +23,27 @@ const createBar = (cls) => {
   const fill = el('i');
   return { node: el('div', `bar ${cls}`, fill), fill };
 };
+
+/** One line per slot: key, name, and for explosives how many are left. */
+function createSlots() {
+  const rows = Array.from({ length: LOADOUT.size }, (_, i) => {
+    const name = el('span', 'slot-name'), count = el('b', 'slot-count');
+    return { node: el('li', i === LOADOUT.guns ? 'slot-first-explosive' : null, name, count, el('kbd', null, String(i + 1))), name, count };
+  });
+  return {
+    node: el('ol', 'slots', ...rows.map((r) => r.node)),
+    update(slots, selected, left) {
+      rows.forEach((row, i) => {
+        const id = slots[i], shots = id ? left(id) : 0;
+        setText(row.name, id ? WEAPONS[id].name : i < LOADOUT.guns ? 'volno' : 'volno · výbušnina');
+        setText(row.count, id && i >= LOADOUT.guns ? `×${shots}` : '');
+        setClass(row.node, 'free', !id);
+        setClass(row.node, 'spent', !!id && shots === 0);
+        setClass(row.node, 'selected', !!id && id === selected);
+      });
+    },
+  };
+}
 
 function createAbility(key) {
   const shade = el('i', 'ability-shade');
@@ -56,8 +77,14 @@ export function createHud(crosshair) {
   const reloading = el('div', 'reloading', 'Přebíjím…');
   const arsenal = el('div', 'arsenal', moneyText, weaponName, ammoRow, reloading);
 
-  const abilities = { atk: createAbility('LMB'), ability: createAbility('RMB') };
-  const abilityRow = el('div', 'abilities', abilities.atk.node, abilities.ability.node);
+  const slots = createSlots();
+  const armoury = el('div', 'armoury', slots.node, arsenal);
+
+  const abilities = { atk: createAbility('LMB'), ability: createAbility('RMB'), special: createAbility('E') };
+  const abilityRow = el('div', 'abilities', ...Object.values(abilities).map((a) => a.node));
+
+  const statusText = el('span'), statusBar = createBar('status-bar');
+  const status = el('div', 'status', statusText, statusBar.node);
 
   const stamina = createBar('stamina-bar');
   const staminaBox = el('div', 'stamina', el('span', null, 'Křídla'), stamina.node);
@@ -85,7 +112,7 @@ export function createHud(crosshair) {
     if (shown) for (const [role, list] of goalLists) setShown(list, role === me.role);
   }
 
-  const node = el('div', 'hud', crosshair.node, topbar, compass, net, goals, vitals, arsenal, abilityRow, staminaBox, truckPanel, carry, stateBox);
+  const node = el('div', 'hud', crosshair.node, topbar, compass, net, goals, vitals, armoury, abilityRow, status, staminaBox, truckPanel, carry, stateBox);
 
   function updateTop(R, me, now) {
     for (const team of ['A', 'B']) {
@@ -191,7 +218,9 @@ export function createHud(crosshair) {
 
     const weaponId = typeof s.weapon === 'string' ? s.weapon : s.weapon?.id;
     const weapon = animal ? null : WEAPONS[weaponId] ?? s.weapon;
-    setShown(arsenal, !animal);
+    setShown(armoury, !animal);
+    setShown(slots.node, alive);
+    if (s.slots) slots.update(s.slots, weaponId, s.left);
     setText(moneyText, money(me.money ?? 0));
     setShown(weaponName, !!weapon?.name);
     setShown(ammoRow, !!weapon?.name);
@@ -207,7 +236,10 @@ export function createHud(crosshair) {
     if (animal) {
       updateAbility(abilities.atk, animal.atk, s.cooldowns?.atk);
       updateAbility(abilities.ability, animal.ability, s.cooldowns?.ability);
+      updateAbility(abilities.special, animal.special, s.cooldowns?.special);
     }
+    setShown(status, !!s.status);
+    if (s.status) { setText(statusText, s.status.label); scaleX(statusBar.fill, s.status.left / s.status.total); }
 
     // Accepts a 0..1 fraction or seconds of flight left; a value above 1 can only mean seconds.
     if (s.stamina > 1) staminaFull = ANIMALS.duck.fly.stamina;

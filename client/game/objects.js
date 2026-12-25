@@ -22,7 +22,8 @@ export function createCarcasses({ scene, models, vehicle, actors }) {
           mesh.position.set(c.p[0], c.p[1], c.p[2]);
           list.set(c.id, e = { id: c.id, mesh, pos: [...c.p], target: [...c.p], ry: 0, targetRy: 0 });
         }
-        if (e.where && e.where !== 'ground' && c.where === 'ground') { e.pos = e.mesh.getWorldPosition(e.mesh.position.clone()).toArray(); e.target = [...c.p]; }
+        if (e.where && e.where !== 'ground' && c.where === 'ground') { e.pos = e.mesh.getWorldPosition(e.mesh.position.clone()).toArray(); }
+        if (c.where === 'ground') e.target = [...c.p];
         e.s = c.s; e.where = c.where; e.slot = c.slot; e.by = c.by; e.wild = c.wild; e.name = c.name;
       }
       for (const e of [...list.values()]) if (!seen.has(e.id)) { e.mesh.removeFromParent(); list.delete(e.id); }

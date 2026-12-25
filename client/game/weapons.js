@@ -1,17 +1,13 @@
 // The local hunter's guns: ammo, fire timing, spread, recoil, aiming, reloading. No DOM or three.js.
-import { UPGRADES, WEAPONS, WEAPON_IDS } from '../../shared/defs.js';
+import { LOADOUT, UPGRADES, WEAPONS, WEAPON_IDS, isExplosive as explosive } from '../../shared/defs.js';
 import { DEG, approach, clamp, damp } from './math.js';
 
-/** Keys 1-5. Repeated presses cycle inside the group. */
-const GROUPS = [
-  ['pistole'], ['samopaly', 'brokovnice'], ['pušky', 'odstřelovačky'], ['těžké', 'speciální'], ['výbušniny'],
-];
 const EQUIP_TIME = 0.28;
-const explosive = (id) => WEAPONS[id].cat === 'výbušniny';
 
 /** hooks: fire(id, weapon, spreadDeg), reload(id, seconds), empty(), equip(id), detonate() */
 export function createWeapons(hooks) {
   const ammo = {}; // id -> {mag, reserve}
+  const slots = Array(LOADOUT.size).fill(null); // what the keys 1-6 select
   let guns = [];
   let cool = 0, burstLeft = 0, reloadLeft = 0, equipLeft = 0, heat = 0, idle = 0, queued = 0;
   let kickP = 0, kickY = 0, recP = 0, recY = 0; // recoil target and the smoothed value in use
@@ -26,21 +22,34 @@ export function createWeapons(hooks) {
     /** Field-of-view divisor right now. */
     get zoom() { return w.def ? 1 + (w.def.zoom - 1) * w.aim : 1; },
 
-    /** Follows the server's inventory. New guns come loaded. */
-    setGuns(list) {
-      if (list.length === guns.length && list.every((g, i) => g === guns[i])) return;
-      guns = list.filter((g) => WEAPONS[g]);
+    slots,
+    /** Shots left of any owned weapon, magazine and reserve. */
+    left: (id) => (ammo[id] ? ammo[id].mag + ammo[id].reserve : 0),
+
+    /** Follows the server's inventory, [id|null x6]. New guns come loaded; replaced ones lose their ammunition. */
+    setSlots(list) {
+      if (slots.every((g, i) => g === (list[i] ?? null))) return;
+      const at = slots.indexOf(w.id);
+      for (let i = 0; i < slots.length; i++) slots[i] = WEAPONS[list[i]] ? list[i] : null;
+      guns = slots.filter(Boolean);
       for (const g of guns) if (!ammo[g]) fill(g);
       for (const g of Object.keys(ammo)) if (!guns.includes(g)) delete ammo[g];
-      if (!guns.includes(w.id)) equip(guns[0] ?? null);
+      if (!guns.includes(w.id)) equip(slots[at] ?? guns[0] ?? null);
+    },
+    /** After a reconnect: the server's count of shots left per weapon, magazine and reserve together. */
+    setLeft(left) {
+      for (const g of guns) if (left[g] >= 0) { ammo[g].mag = Math.min(ammo[g].mag, left[g]); ammo[g].reserve = left[g] - ammo[g].mag; }
     },
     refill() { for (const g of guns) fill(g); reloadLeft = 0; },
     fill,
     equip,
     has: (id) => guns.includes(id),
-    selectGroup(n) {
-      const list = guns.filter((g) => GROUPS[n].includes(WEAPONS[g].cat) && usable(g));
-      if (list.length) equip(list[(list.indexOf(w.id) + 1) % list.length]);
+    /** Returns false for an empty slot or a used-up explosive. */
+    select(slot) {
+      const id = slots[slot];
+      if (!id || !usable(id)) return false;
+      equip(id);
+      return true;
     },
     cycle(step) {
       const list = guns.filter(usable);

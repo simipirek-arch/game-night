@@ -1,6 +1,6 @@
 // Shared behaviour of hunters and animals: hit flash, one-shot timers, name tag, carry slot.
 import * as THREE from 'three';
-import { bodyMaterial, flashMaterial } from './materials.js';
+import { bodyMaterial, flashMaterial, revealMaterial } from './materials.js';
 import { Timers } from './anim.js';
 
 function createTag(text, color, y) {
@@ -24,8 +24,30 @@ function createTag(text, color, y) {
   return sprite;
 }
 
+let markMaterial = null;
+/** Red arrow of constant size on the screen, visible through everything. */
+function createMark(y) {
+  if (!markMaterial) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    ctx.beginPath(); ctx.moveTo(8, 12); ctx.lineTo(56, 12); ctx.lineTo(32, 54); ctx.closePath();
+    ctx.lineJoin = 'round'; ctx.lineWidth = 8; ctx.strokeStyle = '#1b130d'; ctx.stroke();
+    ctx.fillStyle = '#ff3b2f'; ctx.fill();
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = THREE.SRGBColorSpace;
+    markMaterial = new THREE.SpriteMaterial({ map, depthTest: false, depthWrite: false, fog: false, transparent: true, sizeAttenuation: false });
+  }
+  const sprite = new THREE.Sprite(markMaterial);
+  sprite.scale.set(0.045, 0.045, 1);
+  sprite.center.set(0.5, 0);
+  sprite.position.y = y;
+  sprite.renderOrder = 11;
+  return sprite;
+}
+
 export class Actor {
-  #flash = 0;
+  #flash = 0; #skin = bodyMaterial; #reveal = null;
 
   constructor(model, { name, color, headY, tagY, times }) {
     this.group = new THREE.Group();
@@ -35,6 +57,7 @@ export class Actor {
     mesh.castShadow = mesh.receiveShadow = true;
     this.group.add(mesh);
     this.headY = headY;
+    this.tagY = tagY;
     this.times = times;
     this.timers = new Timers();
     /** Parent a carried carcass here. */
@@ -45,13 +68,33 @@ export class Actor {
 
   setTagVisible(visible) { if (this.tag) this.tag.visible = visible; }
 
+  /** Usual material of the body; a hit flash covers it for a moment. */
+  setSkin(material) {
+    if (this.#skin === material) return;
+    if (this.mesh.material === this.#skin) this.mesh.material = material;
+    this.#skin = material;
+  }
+
+  /** Red silhouette and arrow that show through walls. */
+  setRevealed(on) {
+    if (on && !this.#reveal) {
+      const ghost = new THREE.SkinnedMesh(this.mesh.geometry, revealMaterial);
+      ghost.bind(this.mesh.skeleton, this.mesh.bindMatrix);
+      ghost.frustumCulled = false;
+      ghost.renderOrder = 9;
+      this.#reveal = [ghost, createMark(this.tagY)];
+      this.group.add(...this.#reveal);
+    }
+    if (this.#reveal) for (const part of this.#reveal) part.visible = on;
+  }
+
   flash() { this.#flash = 0.09; this.mesh.material = flashMaterial; }
 
   trigger(name, duration) { this.timers.start(name, duration ?? this.times[name] ?? 0.4); }
 
   setState(state) {
     this.timers.update(state.dt);
-    if (this.#flash > 0 && (this.#flash -= state.dt) <= 0) this.mesh.material = bodyMaterial;
+    if (this.#flash > 0 && (this.#flash -= state.dt) <= 0) this.mesh.material = this.#skin;
     this.animate(state);
   }
 

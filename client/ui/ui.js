@@ -113,6 +113,7 @@ export function createUI(root) {
     chat: feed.addChat,
     banner: feed.showBanner,
     shop(open, state) {
+      if (open && shop.node.hidden) shop.opened();
       if (state) shop.refresh(state);
       shop.node.hidden = !open;
     },

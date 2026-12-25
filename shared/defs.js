@@ -9,6 +9,7 @@ export const F = {
   GROUND: 1, SLIDE: 2, WALLRUN: 4, CROUCH: 8, AIM: 16, SPRINT: 32,
   LEAN_L: 64, LEAN_R: 128, FLY: 256, CARRY: 512, SEATED: 1024, RELOAD: 2048,
   ABILITY: 4096, WALL_LEFT: 8192, // WALL_LEFT: wall is on the left during WALLRUN
+  BURROW: 16384, TOUGH: 32768, // set by the server only: rabbit under the ground, boar with a thick skin
 };
 
 // kind: 'hitscan' | 'projectile'. dmg is per pellet. spread/aimSpread are cone half-angles in degrees.
@@ -53,28 +54,34 @@ export const HUNTER = {
   bleedTime: 15, reviveTime: 3, reviveHp: 50, regenDelay: 7, regen: 6,
 };
 
-// atk = primary attack, ability = right mouse button. Resolved on the server as a cone in front of the animal.
+// atk = primary attack, ability = right mouse button, special = key E. Resolved on the server as a cone in front of the animal.
 // cone is the half-angle in degrees. value = sale price in money. carry = can carry a carcass.
 export const ANIMALS = {
   duck:   { name: 'Kachna',  icon: '🦆', hp: 45,  radius: 0.35, height: 0.8, eye: 0.7,  walk: 6,   sprint: 9,    jump: 6,   gravity: 20, value: 90,  carry: false, fly: { speed: 13, boost: 19, stamina: 7, recover: 2.2 },
             atk: { name: 'Klovnutí', dmg: 14, range: 2.0, cone: 50, cooldown: 0.4, force: 3 },
             ability: { name: 'Bombička', type: 'poop', dmg: 45, radius: 3.5, cooldown: 3.0 },
+            special: { name: 'Střemhlavý útok', type: 'dive', dmg: 50, speed: 30, time: 1.4, force: 12, range: 2.0, cooldown: 8, desc: 'Ze vzduchu se vrhne tam, kam koukáš.' },
             desc: 'Létá a bombarduje shora. Nic nevydrží.' },
   rabbit: { name: 'Králík',  icon: '🐇', hp: 60,  radius: 0.35, height: 0.8, eye: 0.65, walk: 8.5, sprint: 13.5, jump: 9.5, gravity: 20, value: 70,  carry: false,
             atk: { name: 'Hryz', dmg: 20, range: 2.0, cone: 50, cooldown: 0.4, force: 4 },
             ability: { name: 'Superskok', type: 'leap', up: 13, forward: 13, dmg: 0, cooldown: 3.5 },
+            special: { name: 'Nora', type: 'burrow', time: 3, speed: 9, blast: 0.5, cooldown: 12, desc: '3 s pod zemí, kulky tě netrefí. Dalším E vyskočíš.' },
             desc: 'Nejrychlejší. Vyskočí i na střechu.' },
   wolf:   { name: 'Vlk',     icon: '🐺', hp: 115, radius: 0.5,  height: 1.1, eye: 1.0,  walk: 7,   sprint: 11.5, jump: 7.5, gravity: 21, value: 150, carry: true,
             atk: { name: 'Kousnutí', dmg: 30, range: 2.4, cone: 50, cooldown: 0.65, force: 4 },
             ability: { name: 'Skok na kořist', type: 'pounce', up: 5, forward: 17, dmg: 40, range: 2.4, cooldown: 5 },
+            special: { name: 'Vytí', type: 'howl', time: 5, radius: 20, haste: 1.2, cooldown: 14, desc: 'Zvěř 5 s vidí lovce i přes zdi a blízká běží rychleji.' },
             desc: 'Skočí na lovce a krade úlovky z korby.' },
   boar:   { name: 'Divočák', icon: '🐗', hp: 190, radius: 0.6,  height: 1.2, eye: 1.05, walk: 6,   sprint: 10,   jump: 6,   gravity: 22, value: 170, carry: true,
             atk: { name: 'Kly', dmg: 34, range: 2.5, cone: 55, cooldown: 0.8, force: 8 },
             ability: { name: 'Beranění', type: 'charge', speed: 19, time: 1.1, dmg: 60, force: 16, truckDmg: 180, range: 2.6, cooldown: 6 },
+            special: { name: 'Tlustá kůže', type: 'tough', time: 4, reduce: 0.6, cooldown: 12, desc: '4 s dostáváš o 60 % menší poškození.' },
             desc: 'Rozběhne se a odhodí všechno v cestě, i auto.' },
   bear:   { name: 'Medvěd',  icon: '🐻', hp: 340, radius: 0.85, height: 2.0, eye: 1.8,  walk: 5,   sprint: 8.8,  jump: 6,   gravity: 22, value: 320, carry: true,
             atk: { name: 'Tlapa', dmg: 55, range: 3.1, cone: 60, cooldown: 1.0, force: 12, truckDmg: 130 },
             ability: { name: 'Řev', type: 'roar', radius: 12, dmg: 0, slow: 0.5, time: 3, cooldown: 9 },
+            // windup = seconds from the key press to the slam; lift = upward speed of the tossed hunters
+            special: { name: 'Zemětřas', type: 'quake', dmg: 35, radius: 7, windup: 0.35, lift: 9.5, force: 4, truckDmg: 120, truckLift: 7.5, cooldown: 11, desc: 'Úder do země vyhodí lovce i auto do vzduchu.' },
             desc: 'Pomalý tank. Převrátí auto a řevem zpomalí lovce.' },
 };
 export const ANIMAL_IDS = Object.keys(ANIMALS); // index is sent over the network
@@ -105,6 +112,26 @@ export const UPGRADES = {
   rails:  { name: 'Vyšší bočnice',   desc: 'Úlovky nevypadávají z korby', who: 'truck', prices: [600], step: 1 },
 };
 export const AMMO_PRICE = 60; // refills everything
+
+/** What a hunter can carry. Slots 0-3 hold guns, slots 4-5 explosives. refund = share of the price for a replaced or sold weapon. */
+export const LOADOUT = { guns: 4, explosives: 2, size: 6, refund: 0.5 };
+export const isExplosive = (id) => WEAPONS[id].cat === 'výbušniny';
+/** Slot numbers [from, to) that fit a weapon. */
+export const slotRange = (id) => (isExplosive(id) ? [LOADOUT.guns, LOADOUT.size] : [0, LOADOUT.guns]);
+export const refundOf = (id) => Math.round(WEAPONS[id].price * LOADOUT.refund);
+/** Slot a new weapon goes to: a free one, else the wanted one, else the one with the cheapest weapon. slots = [id|null x6]. */
+export function slotFor(slots, id, wanted = null) {
+  const [from, to] = slotRange(id), fits = Number.isInteger(wanted) && wanted >= from && wanted < to;
+  if (fits && !slots[wanted]) return wanted;
+  let cheapest = from;
+  for (let i = from; i < to; i++) {
+    if (!slots[i]) return i;
+    if (WEAPONS[slots[i]].price < WEAPONS[slots[cheapest]].price) cheapest = i;
+  }
+  return fits ? wanted : cheapest;
+}
+/** The last gun cannot be sold; explosives can. */
+export const canSell = (slots, i) => !!slots[i] && (i >= LOADOUT.guns || slots.slice(0, LOADOUT.guns).filter(Boolean).length > 1);
 
 export const TEAM_MODE = {
   id: 'teams', name: 'Lovci proti zvěři', roundsPerHalf: 3, roundTime: 120, prepTime: 15, roundEndTime: 6,

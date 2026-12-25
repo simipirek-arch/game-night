@@ -21,7 +21,7 @@ audio.setVolume(ui.settings.volume);
 
 /** Set while a map is loading: {queue} of match messages that arrived in the meantime. */
 let pendingGame = null;
-let game = null, gameMap = null, lobby = null, lastFrame = performance.now(), notified = false;
+let game = null, gameMatch = null, lobby = null, lastFrame = performance.now(), notified = false;
 
 const input = createInput(canvas, {
   autotest,
@@ -41,7 +41,7 @@ function endGame() {
   if (!game) return;
   input.unlock();
   game.dispose();
-  game = null; gameMap = null;
+  game = null; gameMatch = null;
 }
 
 function goHome() {
@@ -64,7 +64,7 @@ const net = createNet({
     if (msg.state === 'lobby') { endGame(); ui.screen('lobby'); }
   },
   game(msg) {
-    if (game && gameMap === msg.map) return; // reconnected to the running match
+    if (game && gameMatch === msg.match) return; // reconnected to the running match
     endGame();
     ui.screen('loading');
     // Let the loading screen appear before the map build blocks the page.
@@ -72,7 +72,7 @@ const net = createNet({
     const mine = pendingGame;
     setTimeout(() => {
       if (pendingGame !== mine) return;
-      gameMap = msg.map;
+      gameMatch = msg.match;
       game = createGame({ map: buildMap(msg.map), renderer, ui, audio, net, input, models, createFx, createMapView });
       models.preload(renderer.gl, game.scene, game.camera); // compiles the shaders for this map's light and fog
       pendingGame = null;
@@ -101,14 +101,14 @@ function route(m) {
     else if (m.t === 'ev') lobbyEvents(m.l);
     return;
   }
-  if (m.t === 'S') game.onS(m);
+  if (m.t === 'S') { game.onS(m); if (m.shots.length && !document.hidden) game.onEvents(m.shots); }
   else if (m.t === 'R') game.onR(m);
   else if (m.t === 'C') game.carcasses.setList(m.list);
   else if (m.t === 'ev') game.onEvents(document.hidden ? m.l.filter(isLasting) : m.l);
 }
 
 /** While the tab is hidden only events with a lasting result are handled, so nothing piles up. */
-const LASTING = new Set(['spawn', 'push', 'boom', 'projend', 'stick', 'dmg', 'hold', 'bought', 'chat', 'msg', 'truckhit']);
+const LASTING = new Set(['spawn', 'push', 'boom', 'projend', 'stick', 'dmg', 'hold', 'bought', 'chat', 'msg', 'truckhit', 'specialend', 'howl']);
 const isLasting = (e) => LASTING.has(e.t);
 
 function lobbyEvents(list) {
@@ -127,7 +127,8 @@ ui.on('settings', (s) => net.send({ t: 'settings', ...s }));
 ui.on('start', () => net.send({ t: 'start' }));
 ui.on('end', () => net.send({ t: 'end' }));
 ui.on('leave', () => { net.leave(); net.forget(); goHome(); });
-ui.on('buy', ({ kind, id }) => net.send({ t: 'buy', kind, id }));
+ui.on('buy', ({ kind, id, slot }) => net.send({ t: 'buy', kind, id, slot }));
+ui.on('sell', ({ slot }) => net.send({ t: 'sell', slot }));
 ui.on('species', ({ s }) => net.send({ t: 'species', s }));
 ui.on('chat', ({ m }) => net.send({ t: 'chat', m }));
 ui.on('resume', () => { if (!game) return; game.setPaused(false); if (!game.menuOpen) input.lock(); });

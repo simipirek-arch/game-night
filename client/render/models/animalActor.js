@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ANIMALS, F } from '../../../shared/defs.js';
 import { Actor } from './actor.js';
 import { animalModel, BODY_Y } from './animals.js';
-import { bodyMaterial } from './materials.js';
+import { bodyMaterial, toughMaterial } from './materials.js';
 import { clamp, damp, lerp, plateau, pulse, setShown } from './anim.js';
 import { memo } from './rig.js';
 
@@ -44,13 +44,13 @@ function poseDead(bones, species, k) {
 
 class Animal extends Actor {
   #phase = Math.random(); #time = Math.random() * 10;
-  #run = 0; #air = 0; #crouch = 0; #dead = 0; #fly = 0; #rise = 0; #ability = 0; #pitch = 0; #tilt = 0;
+  #run = 0; #air = 0; #crouch = 0; #dead = 0; #fly = 0; #rise = 0; #ability = 0; #pitch = 0; #tilt = 0; #dive = 0; #tough = 0;
 
   constructor(species, { color = null, name = '' } = {}) {
     const spec = ANIMALS[species];
     super(animalModel(`${species}|${color ?? ''}`), {
       name, color, headY: spec.eye, tagY: spec.height + 0.45,
-      times: { attack: Math.min(spec.atk.cooldown * 0.9, 0.55), ability: { roar: 1.5, charge: 1.1, pounce: 0.7, leap: 0.7, poop: 0.5 }[spec.ability.type], quack: 0.5, kick: 0.4, shoot: 0.2 },
+      times: { attack: Math.min(spec.atk.cooldown * 0.9, 0.55), ability: { roar: 1.5, charge: 1.1, pounce: 0.7, leap: 0.7, poop: 0.5 }[spec.ability.type], special: { howl: 1.7, quake: 0.8, dive: 0.4, burrow: 0.3, tough: 0.6 }[spec.special.type], quack: 0.5, kick: 0.4, shoot: 0.2 },
     });
     this.species = species;
     this.gait = GAIT[species];
@@ -72,9 +72,16 @@ class Animal extends Actor {
     this.#ability = damp(this.#ability, flags & F.ABILITY || plateau(abilityTimer, 0, 1, 0.15) > 0.5 ? 1 : 0, 14, dt);
     this.#phase = (this.#phase + (speed * dt) / (gait.stride * (0.6 + 0.4 * Math.min(this.#run, 1)))) % 1;
 
+    const special = this.timers.get('special'), howling = species === 'wolf' ? plateau(special, 0, 1, 0.18) : 0;
+    this.#dive = damp(this.#dive, species === 'duck' && flags & F.ABILITY ? 1 : 0, 16, dt);
+    this.#tough = damp(this.#tough, flags & F.TOUGH ? 1 : 0, 12, dt);
+    this.setSkin(flags & F.TOUGH ? toughMaterial : bodyMaterial);
+    this.mesh.scale.setScalar(1 + this.#tough * (0.16 + Math.sin(this.#time * 9) * 0.025)); // puffs itself up
+
     const run = Math.min(this.#run, 1), angle = this.#phase * Math.PI * 2, attack = pulse(this.timers.get('attack'), 0.35);
     const roaring = species === 'bear' ? this.#ability : 0, swipe = species === 'bear' ? attack : 0;
-    this.#rise = damp(this.#rise, roaring + swipe * 0.45, 16, dt);
+    const slam = species === 'bear' && special > 0 && special < 0.42 ? 1.1 : 0; // up on the hind legs, then down with everything
+    this.#rise = damp(this.#rise, Math.max(slam, special > 0 && !slam ? 0 : roaring + swipe * 0.45), 18, dt);
     const charge = species === 'boar' ? this.#ability : 0;
     const leap = species === 'wolf' || species === 'rabbit' ? Math.max(this.#air, this.#ability * 0.8) : this.#air;
     const quack = pulse(this.timers.get('quack'), 0.3);
@@ -90,10 +97,13 @@ class Animal extends Actor {
       body.position.z += this.#rise * 0.35;
     }
 
-    head.rotation.set(this.#pitch * 0.7 - body.rotation.x * 0.7 - charge * 0.45 + attack * (species === 'boar' ? 0.65 : 0.12) + roaring * 0.15 + quack * 0.3, 0, 0);
+    if (this.#dive > 0.01) body.rotation.x = lerp(body.rotation.x, Math.atan2(vy, Math.max(speed, 1)), this.#dive);
+    body.rotation.x += howling * 0.22;
+
+    head.rotation.set(howling * 0.75 + this.#pitch * 0.7 - body.rotation.x * 0.7 - charge * 0.45 + attack * (species === 'boar' ? 0.65 : 0.12) + roaring * 0.15 + quack * 0.3, 0, 0);
     head.rotation.z = roaring * Math.sin(this.#time * 32) * 0.05;
     head.position.z = this.#headZ() - (swipe ? 0 : attack * height * 0.28);
-    jaw.rotation.x = -Math.max(attack * 0.75, roaring * 0.95, quack * 0.6, species === 'wolf' ? this.#ability * 0.7 : 0) - 0.03;
+    jaw.rotation.x = -Math.max(attack * 0.75, roaring * 0.95, quack * 0.6, species === 'wolf' ? Math.max(this.#ability * 0.7, howling * 0.55) : 0, special > 0 && species === 'bear' ? 0.6 : 0) - 0.03;
     tail.rotation.set(-this.#air * 0.4 + run * 0.35, Math.sin(this.#time * (4 + run * 8)) * 0.25, 0);
     if (species === 'duck') tail.rotation.x += this.#ability * Math.sin(this.#time * 40) * 0.5;
     if (bones.earR) {
@@ -130,7 +140,7 @@ class Animal extends Actor {
   }
 
   #poseWings(run, attack) {
-    const { wingR, wingL, tipR, tipL } = this.bones, fly = this.#fly;
+    const { wingR, wingL, tipR, tipL } = this.bones, fly = this.#fly * (1 - this.#dive * 0.75); // wings swept back in a dive
     const flap = this.#time * 19, beat = Math.sin(flap), flutter = (run * 0.18 + attack * 0.6) * Math.sin(this.#time * 26);
     for (const [wing, tip, s] of [[wingR, tipR, 1], [wingL, tipL, -1]]) {
       // Folded against the body on the ground, spread and beating in flight.

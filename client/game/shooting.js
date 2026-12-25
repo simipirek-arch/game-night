@@ -25,7 +25,7 @@ export function createShooting({ world, actors, vehicle, fx, audio, viewModel, n
   function actorsAlong(o, d, limit) {
     near.length = 0;
     for (const a of actors.list.values()) {
-      if (!a.visible || a.self || a.st !== 'alive') continue;
+      if (!a.visible || a.self || a.st !== 'alive' || a.flags & F.BURROW) continue;
       const dx = a.pos[0] - o[0], dy = a.pos[1] - o[1], dz = a.pos[2] - o[2];
       const along = dx * d[0] + dy * d[1] + dz * d[2];
       const off = dx * dx + dy * dy + dz * dz - along * along;
@@ -44,7 +44,7 @@ export function createShooting({ world, actors, vehicle, fx, audio, viewModel, n
 
   return {
     /**
-     * Fires a hitscan weapon. Returns 'head', 'hit' or null for the hit marker; predicted collects target ids.
+     * Fires a hitscan weapon. Returns 'head', 'hit', 'tough' or null for the hit marker; predicted collects target ids.
      */
     hitscan(id, def, o, aim, spreadDeg, seated, predicted) {
       const dirs = [], hits = new Map();
@@ -64,9 +64,9 @@ export function createShooting({ world, actors, vehicle, fx, audio, viewModel, n
           entry.n++; hits.set(key, entry);
           predicted(h.a.id);
           for (let j = 0; j < 3; j++) end[j] = o[j] + d[j] * h.dist;
-          fx.blood(end);
+          if (h.a.flags & F.TOUGH) { from[0] = -d[0]; from[1] = -d[1]; from[2] = -d[2]; fx.impact(end, from, 'metal'); } else fx.blood(end);
           if (h.a.kind === 'animal' && ANIMALS[h.a.species].fly) fx.feathers(end);
-          if (h.part === 'head') best = 'head'; else best ??= 'hit';
+          if (h.a.flags & F.TOUGH) best ??= 'tough'; else if (h.part === 'head') best = 'head'; else if (best !== 'head') best = 'hit';
           if (!def.pierce) { stop = h.dist; blocked = true; break; }
         }
         if (!blocked) {

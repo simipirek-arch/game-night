@@ -1,7 +1,7 @@
 // First-person view model. Lives under the camera; see materials.js for the trick that keeps it out of walls.
 import * as THREE from 'three';
 import { WEAPONS } from '../../../../shared/defs.js';
-import { viewMaterial, VIEW_F } from '../materials.js';
+import { toughViewMaterial, viewMaterial, VIEW_F } from '../materials.js';
 import { glow, memo, Rig } from '../rig.js';
 import { clamp, damp, lerp, plateau, pulse, setShown, smoothstep, Timers } from '../anim.js';
 import { GUNS, gunModel, poseString } from '../weapons/index.js';
@@ -20,7 +20,7 @@ const ELBOW_R = new THREE.Vector3(0.14, -0.26, 0.36);
 const ELBOW_L = new THREE.Vector3(-0.26, -0.34, 0.2);
 const WRIST_L = { fistL: new THREE.Vector3(-0.018, -0.02, 0.06), cradleL: new THREE.Vector3(-0.035, -0.055, 0.05) };
 const FORWARD = new THREE.Vector3(0, 0, 1);
-const DEFAULT_TIME = { shoot: 0.12, attack: 0.38, ability: 0.8, kick: 0.45, equip: 0.4, reload: 2 };
+const DEFAULT_TIME = { shoot: 0.12, attack: 0.38, ability: 0.8, special: 0.8, kick: 0.45, equip: 0.4, reload: 2 };
 
 const flashModel = memo(() => {
   const b = new Rig();
@@ -113,9 +113,13 @@ class ViewModel {
       }
       this.animal = this.#animals.get(species);
       this.animal.mesh.visible = true;
+      this.setTough(false);
       this.trigger('equip');
     }
   }
+
+  /** Boar with a thick skin glows. */
+  setTough(on) { if (this.animal) this.animal.mesh.material = on ? toughViewMaterial : viewMaterial; }
 
   trigger(name, duration) {
     const spec = this.weapon && WEAPONS[this.weapon];
@@ -397,7 +401,7 @@ class ViewModel {
   #updateAnimal() {
     const { mesh, bones, home } = this.animal, { snout, jaw, limbR, limbL } = bones;
     const phase = this.#bobPhase, size = this.#bobSize, equip = this.#timers.get('equip');
-    const attack = pulse(this.#timers.get('attack'), 0.35), ability = pulse(this.#timers.get('ability'), 0.25);
+    const attack = pulse(this.#timers.get('attack'), 0.35), ability = pulse(this.#timers.get('ability'), 0.25), special = this.#timers.get('special');
     const flying = this.species === 'duck' ? this.#air : 0;
     mesh.position.set(-this.#swayX * 0.6, -this.#swayY * 0.5 - (equip > 0 ? (1 - smoothstep(equip, 0, 1)) * 0.3 : 0), 0);
     mesh.rotation.set(0, 0, -this.#swayX * 0.8 + this.#slide * 0.2);
@@ -417,6 +421,7 @@ class ViewModel {
         limb.position.y += flying * (0.07 + flap * 0.05);
       }
     }
+    if (special > 0) this.#poseSpecial(special);
     switch (this.species) {
       case 'bear': // right paw swipes across, the roar raises both
         limbR.position.x -= attack * 0.42; limbR.position.y += attack * 0.2; limbR.position.z -= attack * 0.12;
@@ -445,6 +450,19 @@ class ViewModel {
         jaw.rotation.x -= Math.max(attack, ability * 0.7) * 0.6;
         for (const limb of [limbR, limbL]) { limb.position.z -= ability * 0.16; limb.position.y += ability * 0.1; limb.position.x *= 1 - ability * 0.35; }
     }
+  }
+
+  #poseSpecial(t) {
+    const { snout, jaw, limbR, limbL } = this.animal.bones, k = pulse(t, 0.3);
+    if (this.species === 'bear') { // both paws up, then down on the ground
+      const y = pulse(t, 0.4) * 0.34 - pulse(clamp((t - 0.42) / 0.58, 0, 1), 0.3) * 0.3;
+      for (const limb of [limbR, limbL]) { limb.position.y += y; limb.rotation.x += y * 2.4; limb.position.z -= Math.max(0, -y) * 0.4; }
+      jaw.rotation.x -= k * 0.5;
+    } else if (this.species === 'wolf') { // muzzle to the sky
+      snout.position.y += k * 0.09; snout.rotation.x += k * 0.75; jaw.rotation.x -= k * 0.4;
+    } else if (this.species === 'boar') {
+      snout.position.y += k * 0.04; snout.rotation.z += Math.sin(this.#time * 45) * k * 0.12;
+    } else if (this.species === 'duck') for (const limb of [limbR, limbL]) { limb.position.z += k * 0.2; limb.position.y -= k * 0.06; }
   }
 
   /** World position of the muzzle as it appears on the screen (tracers start here). Works for animals too (mouth). */

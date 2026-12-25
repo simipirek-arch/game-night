@@ -279,6 +279,59 @@ class Fx {
     for (let i = 0; i < 2; i++) this.#puff(_from, 0xc2ab86, random(0.1, 0.18), random(0.4, 0.8), UP, 0.8, 1);
   }
 
+  /** Dirt thrown up by something digging; amount 1 = the trail of a moving burrow, more = going in and out. */
+  dig(pos, amount = 1, mine = false) {
+    read(_from, pos);
+    const own = mine || this.#near(CLOSE); // no clouds in front of the digger's own eyes
+    for (let i = 0; i < 2 * amount; i++) { // clods that stay lying for a while and mark the way
+      const s = random(0.06, 0.15) * (own ? 0.5 : 1), o = this.chips.spawn(_from, random(1.2, 2.6), s, s * 0.7, s), d = this.chips.data;
+      d[o + PX] += random(-0.3, 0.3); d[o + PZ] += random(-0.3, 0.3);
+      this.chips.velocity(o, random(-1, 1) * (0.8 + amount * 0.35), random(1.5, 2.6 + amount * 0.5), random(-1, 1) * (0.8 + amount * 0.35));
+      d[o + GRAVITY] = 14; d[o + SPIN] = random(4, 14); d[o + FLOOR] = _from.y + 0.04;
+      this.chips.colors(o, pick(DIRT));
+    }
+    for (let i = 0; i < amount && !own; i++) this.#puff(_from, pick(DIRT_DUST), random(0.12, 0.2), random(0.5, 0.9), UP, 0.7, 0.9);
+  }
+
+  /** A hard landing: a flat ring of dust. */
+  slam(pos, mine = false) {
+    read(_from, pos);
+    const own = mine || this.#near(CLOSE);
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * 6.283 + random(-0.2, 0.2), v = random(3, 6), start = own ? 1.1 : 0.3;
+      _pos.set(_from.x + Math.cos(a) * start, _from.y, _from.z + Math.sin(a) * start);
+      const o = this.puffs.spawn(_pos, random(0.5, 0.9), random(0.12, 0.2) * (own ? 0.5 : 1));
+      this.puffs.velocity(o, Math.cos(a) * v, random(0.3, 1.6), Math.sin(a) * v);
+      this.puffs.data[o + GROW] = 1.8; this.puffs.data[o + DRAG] = 4;
+      this.puffs.colors(o, pick(DIRT_DUST));
+    }
+  }
+
+  /** The bear's slam: shock rings out to r, a wall of dust and flying clods. */
+  quake(pos, r) {
+    read(_from, pos);
+    const distance = this.camera ? this.camera.getWorldPosition(_to).distanceTo(_from) : 0;
+    this.shake(clamp(1.2 - distance / (r * 4), 0, 0.9));
+    for (const [radius, life, color, height] of QUAKE_RINGS) {
+      _pos.copy(_from).setY(_from.y + height);
+      const o = this.rings.spawn(_pos, life, r * radius, r * radius, r * 1.3);
+      this.rings.data[o + RX] = Math.PI / 2; this.rings.data[o + RY] = 0;
+      this.rings.colors(o, color, 0xffb14a, 0xffb14a, 1);
+    }
+    for (let i = 0; i < 40; i++) { // stops at the edge of the dangerous circle
+      const a = (i / 40) * 6.283 + random(-0.1, 0.1), v = r * random(2.6, 3.7), o = this.puffs.spawn(_from, random(0.6, 1.1), random(0.14, 0.28));
+      this.puffs.velocity(o, Math.cos(a) * v, random(0.5, 3), Math.sin(a) * v);
+      this.puffs.data[o + GROW] = 1.9; this.puffs.data[o + DRAG] = 3.6;
+      this.puffs.colors(o, pick(DIRT_DUST));
+    }
+    for (let i = 0; i < 26; i++) {
+      const a = random(0, 6.28), v = random(1.5, r), s = random(0.08, 0.26), o = this.chips.spawn(_from, random(0.9, 1.8), s, s * 0.7, s);
+      this.chips.velocity(o, Math.cos(a) * v, random(5, 11), Math.sin(a) * v);
+      this.chips.data[o + GRAVITY] = 19; this.chips.data[o + SPIN] = random(6, 20); this.chips.data[o + FLOOR] = _from.y + 0.04;
+      this.chips.colors(o, pick(DIRT));
+    }
+  }
+
   explosion(pos, r) {
     read(_from, pos);
     const distance = this.camera ? this.camera.getWorldPosition(_to).distanceTo(_from) : 0;
@@ -328,6 +381,9 @@ class Fx {
     }
   }
 
+  /** Is the camera within d metres of _from? */
+  #near(d) { return !!this.camera && this.camera.getWorldPosition(_to).distanceTo(_from) < d; }
+
   #puff(p, color, size, life, dir, speed, spread = 0.7) {
     const o = this.puffs.spawn(p, life, size), d = this.puffs.data;
     this.puffs.velocity(o, dir.x * speed + random(-spread, spread), dir.y * speed + random(-spread, spread) * 0.6 + 0.3, dir.z * speed + random(-spread, spread));
@@ -356,10 +412,13 @@ class Fx {
   dispose() { for (const pool of this.pools) pool.dispose(); }
 }
 
+const CLOSE = 1.6;
 const OWN_MUZZLE = 1.5; // metres from the camera
 const UP = new THREE.Vector3(0, 1, 0);
 const HOT = [0xfff2a0, 0xffd84a, 0xffc22e], WARM = [0xff8a1e, 0xff6a14, 0xe84a10], SOOT = [0x77716c, 0x8c8680, 0x625c58];
 const SMOKE = [0x8a8682, 0x9c9893, 0x77736f], DEBRIS = [0x3a3632, 0x5a4a38, 0x6f6a62];
+const DIRT = [0x6b4a2c, 0x54391f, 0x80603c], DIRT_DUST = [0xb39a74, 0xc2ab86, 0x9c8460];
+const QUAKE_RINGS = [[1, 0.5, 0xffffff, 0.2], [1, 0.75, 0xffd68a, 0.45], [0.6, 0.6, 0xffe9c0, 0.3]]; // [share of the radius, seconds, colour, height]
 const BEAM_LAYERS = [[0.05, 0.45, 0xffffff, 0xaef0ff], [0.12, 0.2, 0x5fdcff, 0x1f6cff]];
 const RING_LAYERS = [[1.15, 0.38, 0xffffff], [0.75, 0.55, 0xffe0a0]];
 
