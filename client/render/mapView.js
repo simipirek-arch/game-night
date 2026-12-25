@@ -83,7 +83,7 @@ export function createMapView(map, scene, { quality = 'high', renderer = null, g
 
   if (look.skirt) {
     // Snowfields beyond the fence, under the surrounding town
-    const g = new THREE.RingGeometry(map.half, map.half + 340, 4, 1, Math.PI / 4).rotateX(-Math.PI / 2);
+    const g = new THREE.RingGeometry(map.half * Math.SQRT2, map.half * Math.SQRT2 + 460, 4, 1, Math.PI / 4).rotateX(-Math.PI / 2);
     const mat = patchHeightFog(new THREE.MeshStandardMaterial({ color: look.skirt, roughness: 0.78, metalness: 0.0 }), heightFog.uniforms, 'skirt-hf');
     const mesh = new THREE.Mesh(g, mat);
     mesh.position.y = -0.06;
@@ -195,7 +195,7 @@ export function createMapView(map, scene, { quality = 'high', renderer = null, g
   updates.push(sky, foliage, plants, halos, smoke, birds, air, zone);
 
   root.traverse((o) => { if (o.isMesh || o.isPoints) { o.updateMatrixWorld(); o.matrixAutoUpdate = false; } });
-  zone.sprite.matrixAutoUpdate = true;
+  zone.group.traverse((o) => { o.matrixAutoUpdate = true; });
   scene.add(root);
 
   function applyQuality(q) {
@@ -221,6 +221,8 @@ export function createMapView(map, scene, { quality = 'high', renderer = null, g
     env: envTexture,
     /** Resolves when the photographed surfaces are in place; the map can be shown before that. */
     ready,
+    /** The shop has moved (map.shop changed in place): the ring, the beam and the sign follow. */
+    moveShop() { zone.move(); },
     get event() { return heightFog.event; },
     setEvent(ev) {
       heightFog.setEvent(ev === 'fog' ? 'fog' : null);
@@ -255,28 +257,30 @@ export function createMapView(map, scene, { quality = 'high', renderer = null, g
 
 /** Painted ring, a wall of light and a tall beam with a floating sign, so the shop is visible from anywhere. */
 function createSellZone(map) {
-  const { x, z, r } = map.shop, y = map.heightAt(x, z), group = new THREE.Group(), trash = [];
+  const { r } = map.shop, group = new THREE.Group(), trash = [];
   const [c, g] = canvas(1024), C = 512;
   g.translate(C, C);
   const R = 500, wedge = (a) => { for (let i = 0; i < 48; i++) { g.fillStyle = i % 2 ? '#1d1d20' : '#ffc22e'; g.beginPath(); g.arc(0, 0, R, (i * Math.PI) / 24, ((i + 1) * Math.PI) / 24); g.arc(0, 0, a, ((i + 1) * Math.PI) / 24, (i * Math.PI) / 24, true); g.fill(); } };
   g.fillStyle = 'rgba(255,190,40,.16)'; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill(); wedge(462);
   g.fillStyle = 'rgba(255,214,90,.92)'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '900 210px "Trebuchet MS", sans-serif'; g.fillText('VÝKUP', 0, -10);
   g.font = '700 74px "Trebuchet MS", sans-serif'; g.fillText('sem s úlovky', 0, 130);
-  const decal = texture(c, { repeat: false }), dg = new THREE.PlaneGeometry(r * 2, r * 2).rotateX(-Math.PI / 2).rotateY(map.shop.yaw + Math.PI);
+  const decal = texture(c, { repeat: false }), dg = new THREE.PlaneGeometry(r * 2, r * 2).rotateX(-Math.PI / 2);
   const dm = new THREE.MeshBasicMaterial({ map: decal, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }), disc = new THREE.Mesh(dg, dm);
-  disc.position.set(x, y + 0.03, z); disc.renderOrder = 1; group.add(disc);
+  disc.position.y = 0.03; disc.renderOrder = 1; group.add(disc);
   const uT = { value: 0 }, beamMat = (h, a, soft) => new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uT },
     vertexShader: 'varying float vY, vFar, vRim; void main(){ vec3 n = normalize(normalMatrix * vec3(normal.x, 0., normal.z)), v = (modelViewMatrix * vec4(position, 1.)).xyz; vRim = abs(dot(n, normalize(v))); vY = position.y; vFar = smoothstep(4., 22., length((modelMatrix * vec4(position, 1.)).xz - cameraPosition.xz)); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
     // Faint from close by, so that it does not hide what happens at the shop.
     fragmentShader: `varying float vY, vFar, vRim; uniform float uT; void main(){ float k = 1. - vY / ${h.toFixed(1)}; gl_FragColor = vec4(1., .66, .16, k * k * vRim * ${soft ? 'vRim * vRim * ' : ''}${a.toFixed(2)} * (.15 + .85 * vFar) * (.85 + .15 * sin(uT * 2. - vY * .8))); }`,
   });
-  for (const [rad, h, a] of [[r, 1.6, 0.4], [0.9, 60, 0.42]]) { const cg = new THREE.CylinderGeometry(rad, rad, h, 40, 1, true).translate(0, h / 2, 0), cm = beamMat(h, a, rad < 2), m = new THREE.Mesh(cg, cm); m.position.set(x, y, z); m.renderOrder = 3; group.add(m); trash.push(cg, cm); }
+  for (const [rad, h, a] of [[r, 1.6, 0.4], [0.9, 60, 0.42]]) { const cg = new THREE.CylinderGeometry(rad, rad, h, 40, 1, true).translate(0, h / 2, 0), cm = beamMat(h, a, rad < 2), m = new THREE.Mesh(cg, cm); m.renderOrder = 3; group.add(m); trash.push(cg, cm); }
   const [sc, s] = canvas(512, 192);
   s.fillStyle = 'rgba(28,20,12,.88)'; s.beginPath(); s.roundRect(6, 6, 500, 180, 34); s.fill(); s.strokeStyle = '#ffc22e'; s.lineWidth = 10; s.stroke();
   s.fillStyle = '#ffd86b'; s.textAlign = 'center'; s.textBaseline = 'middle'; s.font = '900 104px "Trebuchet MS", sans-serif'; s.fillText('VÝKUP', 256, 100);
   const st = texture(sc, { repeat: false }), sm = new THREE.SpriteMaterial({ map: st, fog: false, transparent: true }), sprite = new THREE.Sprite(sm);
-  sprite.position.set(x, y + 13, z); sprite.scale.set(8, 3, 1); sprite.renderOrder = 4; group.add(sprite);
+  sprite.position.y = 13; sprite.scale.set(8, 3, 1); sprite.renderOrder = 4; group.add(sprite);
   trash.push(dg, dm, decal, st, sm);
-  return { group, sprite, update(t) { uT.value = t; sprite.position.y = y + 13 + Math.sin(t * 1.3) * 0.3; }, dispose() { trash.forEach((d) => d.dispose()); } };
+  const move = () => { const { x, z, yaw } = map.shop; group.position.set(x, map.heightAt(x, z), z); disc.rotation.y = yaw + Math.PI; };
+  move();
+  return { group, move, update(t) { uT.value = t; sprite.position.y = 13 + Math.sin(t * 1.3) * 0.3; }, dispose() { trash.forEach((d) => d.dispose()); } };
 }
