@@ -16,7 +16,36 @@ const COLORS = {
 const shadeHex = (c, k) => (Math.round((c >> 16) * k) << 16) | (Math.round((c >> 8 & 255) * k) << 8) | Math.round((c & 255) * k);
 const canBlur = () => 'filter' in CanvasRenderingContext2D.prototype;
 
+/** Snow along the edges of the asphalt (not across crossings) and the lines on the road, which want more pixels than the rest. */
+function paintLines(map, g, N) {
+  const S = map.half * 2, k = N / S, X = (v) => (v + map.half) * k, r = rng(5), roads = map.paint.filter((o) => o.k === 'rect' && o.type === 'asphalt');
+  const inside = (x, z, own) => roads.some((o) => o !== own && x > o.x0 + 0.3 && x < o.x1 - 0.3 && z > o.z0 + 0.3 && z < o.z1 - 0.3);
+  g.strokeStyle = 'rgba(228,236,246,.52)'; g.lineWidth = 0.35 * k; g.lineCap = 'butt';
+  for (const o of roads) for (const [x0, z0, x1, z1] of [[o.x0, o.z0, o.x1, o.z0], [o.x0, o.z1, o.x1, o.z1], [o.x0, o.z0, o.x0, o.z1], [o.x1, o.z0, o.x1, o.z1]]) {
+    const n = Math.max(1, Math.round(Math.hypot(x1 - x0, z1 - z0) / 2)), at = (i) => [x0 + ((x1 - x0) * i) / n, z0 + ((z1 - z0) * i) / n];
+    g.beginPath();
+    for (let i = 0; i < n; i++) {
+      if (r() < 0.12 || inside(...at(i + 0.5), o)) continue;
+      const [a, b] = at(i), [c, d] = at(i + 1);
+      g.moveTo(X(a), X(b)); g.lineTo(X(c), X(d));
+    }
+    g.stroke();
+  }
+  for (const o of map.paint) {
+    if (o.k === 'mark') { g.fillStyle = css(o.c, 0.88); g.fillRect(X(o.x0), X(o.z0), (o.x1 - o.x0) * k, (o.z1 - o.z0) * k); }
+    if (o.k !== 'dash') continue;
+    g.strokeStyle = css(o.c, 0.88); g.lineWidth = o.w * k; g.setLineDash([2.2 * k, 2.2 * k]);
+    g.beginPath(); g.moveTo(X(o.x0), X(o.z0)); g.lineTo(X(o.x1), X(o.z1)); g.stroke(); g.setLineDash([]);
+  }
+}
+
 function paintGround(map, N) {
+  if (N > 2048) { // blurs take too long on such a canvas: only the lines are drawn in full
+    const [cv, g] = canvas(N);
+    g.imageSmoothingQuality = 'high'; g.drawImage(paintGround(map, 0), 0, 0, N, N); paintLines(map, g, N);
+    return cv;
+  }
+  const lines = N > 0; N ||= 2048;
   const [cv, g] = canvas(N), S = map.half * 2, k = N / S, r = rng(3), col = COLORS[map.id];
   const X = (v) => (v + map.half) * k, blur = (m) => { if (canBlur()) g.filter = m ? `blur(${m * k}px)` : 'none'; };
   g.fillStyle = css(col[map.baseType]); g.fillRect(0, 0, N, N);
@@ -59,12 +88,6 @@ function paintGround(map, N) {
       blur(o.soft); g.fillStyle = c; shape();
       if (o.tex) { g.globalAlpha = 0.52; g.fillStyle = pattern(o.tex); shape(); g.globalAlpha = 1; }
       blur(0);
-      if (o.type === 'asphalt') {
-        g.strokeStyle = 'rgba(228,236,246,.52)'; g.lineWidth = 0.35 * k;
-        g.setLineDash([r() * 90 + 40, 14, 60, 30]);
-        g.strokeRect(X(o.x0), X(o.z0), (o.x1 - o.x0) * k, (o.z1 - o.z0) * k);
-        g.setLineDash([]);
-      }
     } else if (o.k === 'path') {
       blur((o.soft || 0) * 0.45); g.strokeStyle = c; g.lineWidth = o.w * k; trace(o.pts); g.stroke();
       if (o.tracks) {
@@ -75,13 +98,6 @@ function paintGround(map, N) {
         g.strokeStyle = cold ? 'rgba(236,242,250,.7)' : 'rgba(72,102,40,.45)'; g.lineWidth = 0.85 * k; trace(o.pts); g.stroke();
       }
       blur(0);
-    } else if (o.k === 'mark') {
-      g.fillStyle = css(o.c, 0.88);
-      g.fillRect(X(o.x0), X(o.z0), (o.x1 - o.x0) * k, (o.z1 - o.z0) * k);
-    } else if (o.k === 'dash') {
-      g.strokeStyle = css(o.c, 0.88); g.lineCap = 'butt'; g.lineWidth = o.w * k;
-      g.setLineDash([2.2 * k, 2.2 * k]); trace([[o.x0, o.z0], [o.x1, o.z1]]); g.stroke();
-      g.setLineDash([]); g.lineCap = 'round';
     } else if (o.k === 'raster') {
       const n = S * 2, [rc, q] = canvas(n, n, true), im = q.createImageData(n, n), rgb = o.types.map((t) => new THREE.Color(col[t]).getHex());
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
@@ -92,9 +108,11 @@ function paintGround(map, N) {
     }
   }
 
+  if (lines) paintLines(map, g, N);
+
   // Paint soft overlays on a smaller 512px layer & blur there (much faster than blurring at full canvas resolution!)
   if (map.id === 'city') {
-    const L = 512, [lc, l] = canvas(L), e = L / S, E = (v) => (v + map.half) * e;
+    const L = S > 220 ? 1024 : 512, [lc, l] = canvas(L), e = L / S, E = (v) => (v + map.half) * e;
     for (let i = 0; i < 400; i++) {
       const x = r() * S - map.half, z = r() * S - map.half, t = map.groundType(x, z);
       if (t === 'snow') continue;
@@ -114,7 +132,7 @@ function paintGround(map, N) {
     blur(0);
   } else if (!map.env.snow) {
     const { x: sx, z: sz } = map.shop;
-    const L = 512, [lc, l] = canvas(L), e = L / S, E = (v) => (v + map.half) * e;
+    const L = S > 220 ? 1024 : 512, [lc, l] = canvas(L), e = L / S, E = (v) => (v + map.half) * e;
     for (let i = 0; i < 480; i++) {
       const x = r() * S - map.half, z = r() * S - map.half;
       const t = map.groundType(x, z);
@@ -157,7 +175,7 @@ function paintGround(map, N) {
   }
 
   // Contact AO blobs: rasterized & blurred on a fast 512px offscreen canvas before compositing onto N x N
-  const M = 512, [ac, a] = canvas(M), m = M / S, Y = (v) => (v + map.half) * m;
+  const M = S > 220 ? 1024 : 512, [ac, a] = canvas(M), m = M / S, Y = (v) => (v + map.half) * m;
   a.fillStyle = '#000';
   for (const c of map.colliders) {
     const box = c.t !== 'cyl', x = box ? (c.min[0] + c.max[0]) / 2 : c.x, z = box ? (c.min[2] + c.max[2]) / 2 : c.z, y = map.heightAt(x, z);

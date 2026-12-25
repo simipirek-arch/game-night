@@ -20,6 +20,9 @@ class Bucket { pos = []; nor = []; uv = []; col = []; }
 export const SCALE = { plain: 4, plaster: 5, brick: 2, roof: 2.4, stone: 4, cliffRock: 5, wood: 2, metal: 1.6, concrete: 5, moss: 4, cloth: 2, logs: 2.4, fencePanel: 3, crate: 0 };
 const FIT = { house: [3, 12.8], panel: [3, 11.2], church: [4, 34] }; // bay width, height of the whole texture (4 bays wide)
 
+/** Crates: whole pictures, one per face, several beside each other on long ones. */
+const whole = (w, h) => { const u = Math.max(1, Math.round(w / 1.6)), v = Math.max(1, Math.round(h / 1.6)); return [[0, 0], [u, 0], [u, v], [0, v]]; };
+
 export class Mesher {
   buckets = new Map();
   ox = 0; oy = 0; oz = 0; c = 1; s = 0; k = 1;
@@ -56,7 +59,7 @@ export class Mesher {
     const side = (a, b, len, off) => this.poly(mat, [[a[0], y0, a[1]], [b[0], y0, b[1]], [b[0], y1, b[1]], [a[0], y1, a[1]]], this.sideUV(mat, len, sy, off, y0, opt), cols);
     side([X0, Z1], [X1, Z1], sx, X0); side([X1, Z0], [X0, Z0], sx, -X1); side([X1, Z1], [X1, Z0], sz, -Z1); side([X0, Z0], [X0, Z1], sz, Z0);
     const [tm, tc] = opt.top || [FIT[mat] ? 'plain' : mat, color];
-    const k = SCALE[tm] ?? 4, uv = k ? [[X0 / k, -Z1 / k], [X1 / k, -Z1 / k], [X1 / k, -Z0 / k], [X0 / k, -Z0 / k]] : [[0, 0], [1, 0], [1, 1], [0, 1]];
+    const k = SCALE[tm] ?? 4, uv = k ? [[X0 / k, -Z1 / k], [X1 / k, -Z1 / k], [X1 / k, -Z0 / k], [X0 / k, -Z0 / k]] : whole(sx, sz);
     this.poly(tm, [[X0, y1, Z1], [X1, y1, Z1], [X1, y1, Z0], [X0, y1, Z0]], uv, lin(tc));
     if (y0 > 0.3 || opt.bottom) this.poly(FIT[mat] ? 'plain' : mat, [[X0, y0, Z0], [X1, y0, Z0], [X1, y0, Z1], [X0, y0, Z1]], uv, shade(color, 0.62));
   }
@@ -64,7 +67,7 @@ export class Mesher {
     const fit = FIT[mat];
     if (fit) { const n = Math.max(1, Math.round(len / fit[0])) / 4, u = (opt.seed || 0) / 4, v = h / fit[1]; return [[u, 0], [u + n, 0], [u + n, v], [u, v]]; }
     const k = SCALE[mat] ?? 4;
-    if (!k) return [[0, 0], [1, 0], [1, 1], [0, 1]];
+    if (!k) return whole(len, h);
     return [[off / k, y0 / k], [(off + len) / k, y0 / k], [(off + len) / k, (y0 + h) / k], [off / k, (y0 + h) / k]];
   }
 

@@ -65,11 +65,35 @@ function poster(m, x, y, z, w, h, faceDir, idx) {
   }
 }
 
+const WALLS = new Set(['plaster', 'brick', 'concrete', 'metal', 'wood']);
+/** Thin outer and inner walls are plain boxes in the maps: gives them a foot, a cornice, pillars, high windows and posters on both sides. */
+function dressWall(m, p, ctx, r) {
+  const x = p.sx >= p.sz, L = x ? p.sx : p.sz, T = x ? p.sz : p.sx;
+  if (T > 0.6 || L < 0.8 || p.sy < 0.3 || !WALLS.has(p.mat)) return;
+  const wood = p.mat === 'wood', base = shade(p.c, 0.6), edge = p.mat === 'plaster' ? mix(p.c, 0xffffff, 0.45) : shade(p.c, 0.78), top = p.y + p.sy, full = p.y < 0.5 && p.sy > 2.6;
+  const strip = (at, y, w, h, o, c, mat = 'plaster') => (x ? m.box(mat, at, y, 0, w, h, T + o * 2, c, { bottom: y > 0.4 }) : m.box(mat, 0, y, at, T + o * 2, h, w, c, { bottom: y > 0.4 }));
+  if (p.y < 0.5 && p.sy >= 0.8) strip(0, 0, L, 0.32, 0.035, base, wood ? 'wood' : 'plaster');
+  if (p.sy > 3.2 || p.y > 1.5 && p.sy < 3) strip(0, p.sy - 0.16, L, 0.16, 0.05, edge, wood ? 'wood' : 'plaster');
+  if (!full || top < 3) return;
+  const n = L >= 6.5 ? Math.round(L / 4.2) : 0, w = n && L / n;
+  for (let i = 1; i < n; i++) strip(-L / 2 + i * w, 0.32, 0.3, p.sy - 0.48, 0.07, edge, wood ? 'wood' : 'plaster');
+  if (n && p.sy >= 4.4 && p.mat !== 'metal') for (let i = 0; i < n; i++) {
+    const at = -L / 2 + (i + 0.5) * w, y = p.sy - 1.55;
+    strip(at, y - 0.08, 1.96, 1.06, 0.03, shade(p.c, 0.5), 'metal'); strip(at, y, 1.8, 0.9, 0.05, 0xf0cd8a, 'glass'); strip(at, y, 0.07, 0.9, 0.07, 0x3a4048, 'metal');
+  }
+  if (!ctx.city || L < 2.6 || p.mat === 'metal') return;
+  for (const s of [-1, 1]) if (r() < 0.4) {
+    const free = (n ? w : L) - 1.5, at = (n ? -L / 2 + (Math.floor(r() * n) + 0.5) * w : 0) + (r() - 0.5) * free * 0.8, d = s * (T / 2 + 0.02), k = Math.floor(r() * 6);
+    if (x) poster(m, at, 1.0, d, 0.72, 1.02, s > 0 ? 'z+' : 'z-', k); else poster(m, d, 1.0, at, 0.72, 1.02, s > 0 ? 'x+' : 'x-', k);
+  }
+}
+
 const PROPS = {
   box(m, p, ctx) {
     m.box(p.mat, 0, 0, 0, p.sx, p.sy, p.sz, p.c, { top: p.top, seed: p.seed, bottom: p.y > 0.4 });
     const r = rng((Math.round(p.x * 13 + p.z * 29 + p.sx * 7) >>> 0) + 1);
 
+    if (!p.trim && !p.far) dressWall(m, p, ctx, r);
     if (p.trim) {
       const base = shade(p.c, 0.58), pale = mix(p.c, 0xffffff, 0.52), logs = p.mat === 'logs' || p.mat === 'wood';
       const band = (y, h, o, c, topSnow = false) => {

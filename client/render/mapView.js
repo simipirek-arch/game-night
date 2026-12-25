@@ -80,7 +80,8 @@ export async function createMapView(map, scene, { quality = 'high', renderer = n
   const aniso = resolvedQuality === 'low' ? 2 : 8;
   await breathe();
   const ground = own(createGround(map, {
-    size: resolvedQuality === 'low' ? 1024 : 2048,
+    // A large map needs more points, or the lines on its roads are only a blur.
+    size: (map.half > 110 ? { low: 2048, medium: 2048 }[resolvedQuality] : resolvedQuality === 'low' && 1024) || (map.half > 110 && (activeGL?.capabilities.maxTextureSize ?? 0) >= 4096 ? 4096 : 2048),
     aniso,
     fogUniforms: heightFog.uniforms,
   }));
