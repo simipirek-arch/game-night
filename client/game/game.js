@@ -23,6 +23,7 @@ import { createPace } from './pace.js';
 import { createSfx } from './sfx.js';
 import { createVehicle, copyPose } from './vehicle.js';
 import { createWeapons } from './weapons.js';
+import { createZone } from './zone.js';
 import { resolveOnTruck, toTruckLocal, truckPoint } from './truck.js';
 import { resetState } from './movement.js';
 import { DEG, angleDiff, clamp, damp, lerp, lookDir, round, roundVec } from './math.js';
@@ -51,7 +52,7 @@ const WITH_PICTURE = new Set(['shot', 'atk', 'swing', 'saw', 'reload', 'quack'])
 /** ctx = {map, world?, scene?, mapView? (built by the caller during loading), renderer, ui, audio, net, input, models, createFx, createMapView} */
 export function createGame(ctx) {
   const { map, ui, audio, net, input, models, renderer } = ctx;
-  const world = ctx.world ?? createWorld(map);
+  const world = ctx.world ?? createWorld(map), zone = createZone(map);
   const scene = ctx.scene ?? new THREE.Scene();
   const rig = createCameraRig(world), camera = rig.camera;
   scene.add(camera);
@@ -71,8 +72,9 @@ export function createGame(ctx) {
   const gear = createTruckGear({ vehicle, shooting, actors, audio, sfx, fx, net, feel, hitmarker: (kind) => ui.hitmarker(kind) });
   const moods = createMoods({ scene, actors, fx, camera });
   const killcam = createKillcam({ ui, rig, actors, vehicle, world });
-  const interact = createInteract({ vehicle, carcasses, actors });
+  const interact = createInteract({ vehicle, carcasses, actors, zone });
   const freeCam = createFreeCam(map);
+  ui.map?.setMap(map);
   const delay = createDelay();
   vehicle.onContact = (kind, speed) => {
     if (me?.seat == null) return;
@@ -109,7 +111,7 @@ export function createGame(ctx) {
   const isFoe = (a) => (rules().solo ? a.id !== net.id : a.kind !== me?.role);
   /** May I choose what I am, or at least which animal? */
   const canPick = () => rules().pick || me?.role === 'animal';
-  let placedAt = -99;
+  let placedAt = -99, placeAt = 0;
   let R = null, me = null, body = hunter, spec = HUNTER;
   let accumulator = 0, time = 0, lastSend = 0, lastTruck = 0, prevYaw = 0, stride = 0, riding = false;
   let rootUntil = 0, rootKind, rootTime = 1, boostUntil = 0, boostTime = 1;
@@ -138,7 +140,7 @@ export function createGame(ctx) {
   });
 
   const game = {
-    gadgets, gear, world, scene, camera, fx, vehicle, actors, carcasses, projectiles, weapons, shooting, mapView, delay, predicted, feel, melee, sfx, moods,
+    zone, gadgets, gear, world, scene, camera, fx, vehicle, actors, carcasses, projectiles, weapons, shooting, mapView, delay, predicted, feel, melee, sfx, moods,
     isFoe, get solo() { return !!rules().solo; },
     /** For blows of any weapon: contacts(range, cone) in view direction, feedback for them in this frame. */
     blow, landed, foresee, damageNumber, stopHands: (after = 0) => { stopIn = after; hitStop = HIT_STOP; },
@@ -217,6 +219,8 @@ export function createGame(ctx) {
     actors.setRoster(R.players, net.id);
     vehicle.flipped = R.truck.flipped;
     vehicle.setOwner(R.truck.owner === net.id);
+    const ground = zone.sync(R);
+    if (ground) moveZone(ground, before);
     if (R.event?.id !== eventShown) { eventShown = R.event?.id; announceEvent(); }
     if (!me) return;
 
@@ -289,6 +293,14 @@ export function createGame(ctx) {
       ui.matchEnd(R, net.id);
       audio.play((R.end ? R.end.won === false || R.end.winners.length > 0 && !R.end.winners.includes(net.id) : R.winner && R.winner !== me.team) ? 'lose' : 'win');
     }
+  }
+
+  /** Another hunting ground: the shop, the truck and the spawns are somewhere else. */
+  function moveZone(z, before) {
+    leash.x = map.shop.x; leash.z = map.shop.z;
+    mapView.moveShop?.();
+    // With a new round or wave the banner of the phase says it.
+    if (before && before.phase === R.phase && before.round === R.round) ui.banner(`Loviště se stěhuje: ${z.name}`, 'Výkup s obchodem je teď tam. Ukáže ti ho kompas i mapa (M).', 5000);
   }
 
   /** The news of the own death and the new state may come in either order. */
@@ -383,6 +395,7 @@ export function createGame(ctx) {
     if (take('Enter')) { if (!paused) { ui.openChat(); input.releaseAll(); } return; }
     if (take('KeyB') && !paused) toggleShop();
     if (take('KeyN') && !paused) toggleSpecies();
+    if (take('KeyM') && !paused) ui.map.show(!ui.map.open);
     const tab = input.held('Tab') && !paused && R.phase !== 'matchEnd';
     if (tab !== scoreShown || tab && time > scoreAt) { scoreShown = tab; scoreAt = time + 0.5; ui.scoreboard(tab, R, net.id); }
     if (!active) { input.clearPresses(); stopHold(); return; }
@@ -650,6 +663,7 @@ export function createGame(ctx) {
     mapView.update(dt, camera, time);
     listener[0] = camera.position.x; listener[1] = camera.position.y; listener[2] = camera.position.z;
     audio.setListener(listener, camera.rotation.y);
+    if (time > placeAt) { placeAt = time + 0.25; const name = zone.entered(listener); if (name) ui.place(name, zone.zone?.name === name); }
     ownSteps(dt);
     countdown();
     if (me) updateHud();
@@ -669,7 +683,7 @@ export function createGame(ctx) {
     screenFx.speed = feel.speed;
     screenFx.scope = game.alive && me.role === 'hunter' && weapons.scoped ? 1 : 0;
     screenFx.slow += ((game.alive && time < slowUntil ? 1 : 0) - screenFx.slow) * k;
-    screenFx.down += ((me?.st === 'down' ? 1 : 0) - screenFx.down) * k;
+    screenFx.down += ((me?.st === 'down' || rootKind === 'burrow' && time < rootUntil ? 1 : 0) - screenFx.down) * k;
     screenFx.underwater = map.waterLevel != null && camera.position.y < map.waterLevel ? 1 : 0;
     renderer.setFx?.(screenFx);
     audio.heartbeat?.(low);
@@ -832,7 +846,7 @@ export function createGame(ctx) {
   function ownStatus() {
     const show = (label, left, total) => { status.label = label; status.left = left; status.total = total; return status; };
     if (!game.alive) return null;
-    if (time < rootUntil) return show(rootKind === 'trap' ? 'Jsi v pasti!' : 'Jsi v síti!', rootUntil - time, rootTime);
+    if (time < rootUntil) return show(rootKind === 'burrow' ? 'Jsi v noře…' : rootKind === 'trap' ? 'Jsi v pasti!' : 'Jsi v síti!', rootUntil - time, rootTime);
     if (moods.burns(net.id) > 0) return show('Hoříš! Voda tě uhasí', moods.burns(net.id), WEAPONS.flamer.burn.time);
     if (me.role === 'hunter') return null;
     if (animal.burrow > 0) return show('Jsi pod zemí · E = vylézt', animal.burrow, ANIMALS.rabbit.special.time);
@@ -845,6 +859,13 @@ export function createGame(ctx) {
     const isHunter = me.role === 'hunter';
     compass.length = 0;
     mark('shop', map.shop.x, map.shop.z);
+    const hunt = zone.zone;
+    if (hunt) {
+      mark('zone', hunt.x, hunt.z, hunt.name);
+      const c = compass[compass.length - 1];
+      c.dist = Math.max(0, c.dist - hunt.r); // to the edge; 0 = inside
+    }
+    if (!isHunter && game.alive) for (const b of zone.burrows(feet)) mark('burrow', b.x, b.z, b.name);
     if (vehicle.ready && me.seat == null) mark('truck', vehicle.view.p[0], vehicle.view.p[2]);
     const reveal = !isHunter && time < revealUntil;
     for (const a of actors.list.values()) {
@@ -872,6 +893,18 @@ export function createGame(ctx) {
     else if (game.eating > 0) { hold.label = 'Žereš úlovek'; hold.pct = game.eating; hud.hold = hold; }
     hud.truck = R.truck; hud.fps = renderer.fps; hud.ping = net.ping;
     ui.hud(hud);
+    if (ui.map?.open) drawMap(isHunter);
+  }
+
+  const mapState = { me: { x: 0, z: 0, yaw: 0 }, zone: null, shop: map.shop, truck: { x: 0, z: 0 }, mates: [], burrows: null };
+  function drawMap(isHunter) {
+    const s = mapState;
+    s.me.x = camera.position.x; s.me.z = camera.position.z; s.me.yaw = camera.rotation.y;
+    s.zone = zone.zone; s.burrows = isHunter ? null : map.burrows ?? null;
+    s.truck.x = vehicle.view.p[0]; s.truck.z = vehicle.view.p[2];
+    s.mates.length = 0;
+    for (const a of actors.list.values()) if (a.team === me.team && a.visible && !a.self && a.id < 100) s.mates.push({ x: a.pos[0], z: a.pos[2], yaw: a.pos[3] ?? 0, name: a.name, down: a.st === 'down' });
+    ui.map.draw(performance.now(), s);
   }
   /** Progress of a held action from the server. */
   game.holdProgress = (e) => {
@@ -914,7 +947,7 @@ export function createGame(ctx) {
     disposed = true;
     stopHold();
     renderer.onResize = null;
-    killcam.stop(); later.length = 0; arms.clear();
+    killcam.stop(); later.length = 0; ui.map?.show(false); arms.clear();
     renderer.setFx?.(NO_FX); audio.heartbeat?.(0); audio.setMusic?.(null);
     gadgets.dispose(); gear.dispose();
     moods.clear(); actors.clear(); carcasses.clear(); projectiles.clear(); vehicle.dispose(); mapView.dispose();

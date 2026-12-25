@@ -17,6 +17,7 @@ const CAP = { radius: HUNTER.radius, height: HUNTER.height, step: 0.45 };
 
 // Material buckets provided by client/render/map/textures.js and client/render/mapView.js.
 const VALID_MATS = new Set([
+  'ice', // icicles on snowy maps
   'plain', 'plaster', 'concrete', 'brick', 'stone', 'wood', 'logs',
   'metal', 'roof', 'moss', 'cloth', 'crate', 'fencePanel',
   'house', 'panel', 'church', 'sign', 'glow',

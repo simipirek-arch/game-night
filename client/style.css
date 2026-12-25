@@ -223,6 +223,21 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0 0.35em; border: 0.1rem
 .mark-hunter { color: #ff8d86; }
 .mark-down b { color: var(--rust); font-size: 1.45rem; }
 .mark-bounty b { color: var(--sun); }
+.mark-zone b { color: #ffb52e; }
+.mark-zone span { color: #ffd48a; }
+.mark-burrow b { color: #e0a873; font-size: 0.8rem; }
+
+.place { position: absolute; top: 12.6rem; left: 50%; transform: translateX(-50%); font: 1.7rem/1.1 var(--display); color: var(--cream); text-shadow: var(--drop); text-align: center; white-space: nowrap; animation: place 3.2s ease-out both; }
+.place small { display: block; font: 700 0.8rem/1.3 inherit; color: #ffb52e; }
+@keyframes place { 0% { opacity: 0; } 12%, 78% { opacity: 1; } 100% { opacity: 0; } }
+
+.fullmap { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+.fullmap[hidden] { display: none; }
+.fullmap-window { padding: 0.5rem 0.7rem 0.45rem; background: rgb(28 19 12 / 0.93); border: 0.16rem solid var(--cream); border-radius: 0.4rem; box-shadow: var(--drop); }
+.fullmap-window header { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding-bottom: 0.3rem; font: 1.15rem var(--display); color: var(--sun); }
+.fullmap-window header small { font: 0.75rem sans-serif; color: var(--cream); }
+.fullmap-canvas { display: block; width: min(78vh, 90vw); height: min(78vh, 90vw); border-radius: 0.2rem; }
+.fullmap-legend { padding-top: 0.35rem; font-size: 0.78rem; white-space: pre; text-align: center; }
 
 .net { position: absolute; top: 0.4rem; left: 0.6rem; padding: 0.12rem 0.45rem; border-radius: 0.2rem; background: rgb(20 14 9 / 0.62); font-size: 0.7rem; text-shadow: var(--outline); }
 

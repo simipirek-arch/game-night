@@ -1,108 +1,74 @@
-# Landmarks Notes — Batch 1 (City) & Shared Architecture
+# Landmarks Notes — All 25 V3 Landmarks (Batches 1–5) & Integration Guide
 
-## Files Created / Maintained
-- `shared/maps/landmarks.js` — Shared local-coordinate frame helper (`landmarkFrame`, `turnPoint`, `turnDir`) and the `LANDMARKS` registry with Batch 1 (5 City landmarks) plus explicit `skyExceptions`.
+## Files Maintained
+- `shared/maps/landmarks.js` — Shared local-coordinate frame helper (`landmarkFrame`, `turnPoint`, `turnDir`) and the complete `LANDMARKS` registry with all 25 landmarks across all 5 maps (`city`, `mountains`, `jungle`, `dogpark`, `bay`), including `entrances`, `ways`, and explicit `skyExceptions`.
 - `client/render/map/landmarks.js` — `LANDMARK_PROPS` visual builders (`lm_*`) targeting the same `Mesher` buckets and materials as `props.js` and `props-maps.js`.
-- `test/landmarks.test.js` — Automated test suite verifying all landmarks across all 4 quarter turns (`q = 0..3`), including upward front-facing roof/ceiling verification.
-- `docs/tasks/landmarks-notes.md` — These integration & design notes.
+- `test/landmarks.test.js` — Automated Node test suite verifying all 25 landmarks across all 4 quarter turns (`q = 0..3`): collider/triangle budgets, footprint bounds, determinism, entrance passability in both directions, non-jumping way walkability, and upward front-facing roof/ceiling raycasts.
+- `docs/tasks/landmarks-notes.md` — Complete 25-landmark reference table, design invariants, and integration checklist.
 
-## Integration Hooks Needed (Do Not Edit Here — Supervisor / Map Branch)
-To render landmarks in the live client and place them in V3 maps:
-1. **`client/render/map/props.js`**:
+## Integration Steps (For Map & Render Branches — Do Not Edit Here)
+1. **Register `LANDMARK_PROPS` in `client/render/map/props.js`:**
    - Import `{ LANDMARK_PROPS } from './landmarks.js';`
-   - In `buildProps(m, map, ctx)`, resolve the builder as:
+   - In `buildProps(m, map, ctx)`, resolve prop builders via:
      ```js
      const f = PROPS[p.type] ?? MAP_PROPS[p.type] ?? LANDMARK_PROPS[p.type];
      ```
-2. **`shared/maps/city.js` (or V3 map builders)**:
-   - Import `{ LANDMARKS } from './landmarks.js';`
-   - Flatten a pad of at least `lm.w x lm.d` (swapped when `q` is odd) at ground level `y`, then call `LANDMARKS[id].build(k, x, z, q, y)`.
-   - Use `LANDMARKS[id].entrances` (rotated with `turnPoint`) to keep roads, spawns, and random trees/bushes clear of doorways.
+2. **Place landmarks in V3 map builders (`shared/maps/city.js`, `mountains.js`, `jungle.js`, `dogpark.js`, `bay.js`):**
+   - Import `{ LANDMARKS, turnPoint } from './landmarks.js';`
+   - Choose a district center `(x, z)` and quarter turn `q` (`0..3`).
+   - Flatten the terrain to a constant elevation `y` over at least the rotated footprint (`(q & 1) ? lm.d : lm.w` in X by `(q & 1) ? lm.w : lm.d` in Z, plus a `2–3 m` approach apron around entrances).
+   - Call `LANDMARKS[id].build(k, x, z, q, y)`.
+   - Use `LANDMARKS[id].entrances` (transformed with `turnPoint(x, z, q, e.x, e.z)`) to connect district roads and keep random trees, rocks, lamps, and spawn points at least `2.5 m` clear of every doorway.
+3. **Skip grass/foliage scatter inside landmark footprints:**
+   - Record every placed landmark's rotated bounding rectangle (`[x - hx, z - hz, x + hx, z + hz]`) in the map builder / ground scatter pass and **skip procedural grass blades, wildflowers, bushes, and ground clutter inside all landmark footprints** so grass never pokes through interior floors, piers, ship holds, pools, or paved courts.
+4. **Environment snow flag (`ctx.city`):**
+   - Pass `ctx.city = true` only on snowy maps (`city`, `mountains`). On `jungle`, `dogpark`, and `bay`, `ctx.city` is `false` so no landmarks or `lm_*` props emit snow caps or icicles.
 
 ## Shared Helpers & Rendering Invariants
 - `turnPoint(x, z, q, lx, lz)` and `turnDir(dir, q)` match `kit.js` (`Q = [[1,0],[0,1],[-1,0],[0,-1]]`, `DIRS = ['z+','x+','z-','x-']`) and `mesh.js` (`ry = q * PI/2`).
-- `landmarkFrame(k, x, z, q, y)` wraps `k.box`, `k.solid`, `k.cylinder`, `k.ramp`, `k.prop`, `k.local`, `k.sign`, `k.garland` and adds `wallX`, `wallZ`, `slab`, `thing`, and elevation-safe `bench`/`lamp`/`crate`/`barrel`/`dumpster` helpers using `y + ly` rather than `heightAt(x, z)`.
-- **Single-sided roof/ramp rule:** `props.js` calls `m.ramp(p.mat, 0, 0, 0, ...)` (so `y0` is always `0` and `Mesher.ramp` never emits a bottom face, while roof slope faces point upward). Therefore, every pitched roof over an enterable space MUST pair with `lm_roof_underside` (downward-facing plank slopes, inward-facing gable triangles, and trusses), and every stair/bridge ramp players walk under pairs with `lm_ramp_underside`.
-- **No baked-in facade window clash:** Never place 3D `lm_window` props on walls using `mat: 'panel'` or `mat: 'house'` (which bake painted windows into their textures). Use clean `'plaster'`/`'concrete'` walls + `lm_panel_seam` + a numerically spaced `lm_window` grid.
+- `landmarkFrame(k, x, z, q, y)` wraps `k.box`, `k.solid`, `k.cylinder`, `k.ramp`, `k.prop`, `k.local`, `k.sign`, `k.garland` and adds `rampCol`, `wallX`, `wallZ`, `slab`, `thing`, and elevation-safe `bench`/`lamp`/`crate`/`barrel`/`dumpster` helpers using `y + ly` rather than `heightAt(x, z)`.
+- **Double-sided roofs, ceilings, stairs & lamps:** `PROPS.ramp` never emits a bottom face (`y0 = 0`), so every pitched roof pairs with `lm_roof_underside` (downward-facing plank slopes, inward gables, trusses), every walked-under ramp pairs with `lm_ramp_underside`, octagonal/conical roofs (`lm_oct_roof`, `lm_lighthouse_tower`, `lm_parasol`) emit inner `ny < 0` ceilings, and `lm_lantern` (`style: 'pendant'`) includes a downward-facing inner reflector cap.
+- **No snow leaks on warm maps:** `jungle`, `dogpark`, and `bay` never use `SNOW_TOP`, `L.ramp(..., 'roof', ...)` above `y = 3`, `L.lamp`, `L.dumpster`, or `PROPS.van`/`car`/`container`/`fence`/`wagon`.
+- **Physics & headroom:** All steps `<= 0.45 m`, all stair/ramp slopes `<= 0.60`, all doorways `>= 1.2 × 2.2 m` with `>= 2 m` clear outside, and all stair openings provide `>= 2.2 m` vertical headroom along the full flight.
 
-## Physics & Headroom Design Notes
-- In `shared/world.js`, `ramp` colliders are solid wedges down to `min[1]` and `ceilingAt` checks `c.y0` across the whole ramp footprint.
-  - Stacked switchback stairs (`panelak`) climb a full `3.0 m` floor per lane (`run = 6.0 m`, slope `0.50`), giving `3.0 m` vertical clearance below the next overlapping flight (`>> 1.8 m` hunter height).
-  - The church belfry stair spirals around all 4 inner walls (`6` flights, `>= 2.6 m` headroom over ground archways, open stair hole in the belfry deck above the upper half of Flight 5 and all of Flight 6).
-  - The football stadium stand separates solid front tiers (`y = 0..3.05`) from under-stand rooms (`y = 0..2.8`), placing upper tiers (`y = 3.05..6.2`) cleanly on top of the `y = 2.8..3.05` ceiling slab.
-- All steps are `<= 0.36 m` (below the `0.45 m` test cap) and all stairs use `k.ramp(..., { steps: true })`.
+## Complete Registry of All 25 Landmarks
 
-## Batch 1 — City Landmarks Summary (Post Visual Review Pass)
-
-| ID | Czech Name | Footprint (`w x d x h`) | Entrances | Highest Playable Vantage | Colliders |
-|---|---|---|---|---|---|
-| `church` | Gotický kostel sv. Kvakislava | `22 x 34 x 28 m` | 3 (S portal, W/E nave doors) | Open-arched Belfry (`y = 13.2 m`) + Choir Loft (`y = 4.6 m`) | 84 |
-| `mall` | Obchodní centrum Kachna Plaza | `32 x 26 x 12 m` | 4 (N, S, W, E portals) | Wrap-around 2nd-floor Gallery & Food Court (`y = 4.0 m`) | 75 |
-| `panelak` | Panelový dům č.p. 1984 | `24 x 18 x 19.5 m` | 3 (S main, N courtyard, E bike room) | Accessible Flat Roof with parapet & penthouse (`y = 12.0 m`) | 93 |
-| `station` | Železniční nádraží Horní Lhota | `36 x 24 x 12 m` | 4 (S concourse, W/E wings, N platform gate) | Steel Pedestrian Overpass above standing train (`y = 4.6 m`) | 86 |
-| `stadium` | Fotbalová tribuna SK Kvak | `34 x 20 x 13.5 m` | 4 (3 S room doors + N pitch tunnel) | Top Promenade & Commentator/Press Box (`y = 6.2 m`) | 59 |
-
-## Batch 2 — Mountains Landmarks Summary (`maps: ['mountains']`)
-
-| ID | Czech Name | Footprint (`w x d x h`) | Entrances | Highest Playable Vantage | Colliders | Est. Triangles |
+| # | ID | Map | Czech Name | Footprint (`w × d × h`) | Entrances | Highest Walkable `y` |
 |---|---|---|---|---|---|---|
-| `ski_lift` | Lanovka na Sněžný kvák | `24 x 36 x 15 m` | 3 (S main, W ski door, N boarding portal) | Covered Upper Observation Deck & Bar (`y = 4.6 m`) | 63 | ~7,500 |
-| `hut` | Horská chata U Zmrzlé kachny | `24 x 22 x 11.5 m` | 3 (S terrace, N back, E boot room) | Bunk Room & Covered Upper Gable Balcony (`y = 3.4 m`) | 56 | ~8,000 |
-| `observatory` | Hvězdárna Kvakova vyhlídka | `24 x 24 x 17.5 m` | 2 (S main, N rear) | Octagonal Telescope Gallery & 360° Outer Balcony (`y = 4.0 m`) | 61 | ~7,900 |
-| `sawmill` | Horská pila U Třísek | `32 x 24 x 13 m` | 3 (S main bay, E log-infeed, W service door) | Upper Timber Foreman's Loft (`y = 3.8 m`) | 43 | ~7,400 |
-| `bridge` | Kamenný most přes Vlčí strž | `36 x 20 x 14.6 m` | 4 (N/S gorge arch, S guardroom, S smuggler vault) | Covered Fortified Gatehouse Watchdeck (`y = 8.8 m`) | 78 | ~7,600 |
+| 1 | `church` | `city` | Gotický kostel sv. Kvakislava | `22 × 34 × 28 m` | 3 | `13.2 m` (belfry) |
+| 2 | `mall` | `city` | Obchodní centrum Kachna Plaza | `32 × 26 × 12 m` | 4 | `4.0 m` (2F gallery) |
+| 3 | `panelak` | `city` | Panelový dům č.p. 1984 | `24 × 18 × 19.5 m` | 3 | `12.0 m` (flat roof) |
+| 4 | `station` | `city` | Železniční nádraží Horní Lhota | `36 × 24 × 12 m` | 4 | `4.6 m` (overpass) |
+| 5 | `stadium` | `city` | Fotbalová tribuna SK Kvak | `34 × 20 × 13.5 m` | 4 | `6.2 m` (press box) |
+| 6 | `ski_lift` | `mountains` | Lanovka na Sněžný kvák | `24 × 36 × 15 m` | 3 | `4.6 m` (upper deck) |
+| 7 | `hut` | `mountains` | Horská chata U Zmrzlé kachny | `24 × 22 × 11.5 m` | 3 | `3.4 m` (bunk room & balcony) |
+| 8 | `observatory` | `mountains` | Hvězdárna Kvakova vyhlídka | `24 × 24 × 17.5 m` | 2 | `4.0 m` (dome gallery & balcony) |
+| 9 | `sawmill` | `mountains` | Horská pila U Třísek | `32 × 24 × 13 m` | 3 | `3.8 m` (foreman's loft) |
+| 10 | `bridge` | `mountains` | Kamenný most přes Vlčí strž | `36 × 20 × 14.6 m` | 4 | `8.8 m` (gatehouse deck) |
+| 11 | `temple` | `jungle` | Chrámová pyramida boha Kvaka | `32 × 32 × 16 m` | 3 | `9.0 m` (summit shrine) |
+| 12 | `plane` | `jungle` | Vrak letadla Kvak Air 04 | `36 × 28 × 10.5 m` | 3 | `3.65 m` (fuselage spine) |
+| 13 | `treevillage` | `jungle` | Stromová vesnice Větvov | `34 × 30 × 17.5 m` | 3 | `7.2 m` (chief's longhouse) |
+| 14 | `camp` | `jungle` | Výzkumný tábor Džungle-7 | `32 × 26 × 15 m` | 4 | `6.0 m` (watchtower) |
+| 15 | `idol` | `jungle` | Hlava kamenného boha Kvakotl | `28 × 30 × 17.5 m` | 3 | `10.8 m` (crown terrace) |
+| 16 | `agility` | `dogpark` | Agility aréna Packa Cup | `36 × 28 × 10.5 m` | 4 | `3.2 m` (commentator box) |
+| 17 | `kennel` | `dogpark` | Psí hotel U Zlaté misky | `28 × 24 × 11.5 m` | 3 | `6.8 m` (roof dog-run) |
+| 18 | `bonepark` | `dogpark` | Obří kost – psí prolézačka | `32 × 24 × 10.5 m` | 3 | `4.3 m` (giant bone spine) |
+| 19 | `pond` | `dogpark` | Rybniční pavilon U Kachního mola | `32 × 28 × 11.5 m` | 3 | `4.8 m` (octagonal lookout) |
+| 20 | `vet` | `dogpark` | Veterinární klinika Packa & Čumák | `32 × 24 × 10.5 m` | 3 | `4.0 m` (roof recovery terrace) |
+| 21 | `lighthouse` | `bay` | Maják Kvakův útes | `26 × 28 × 24 m` | 3 | `10.8 m` (lantern room & gallery) |
+| 22 | `harbour` | `bay` | Rybářský přístav U Slané tresky | `36 × 28 × 12.5 m` | 3 | `4.8 m` (crane deck & control box) |
+| 23 | `shipwreck` | `bay` | Ztroskotaná loď MS Kvak | `36 × 24 × 12.5 m` | 3 | `6.4 m` (captain's wheelhouse) |
+| 24 | `mill` | `bay` | Vodní mlýn U Klapačky | `30 × 24 × 12.5 m` | 3 | `3.6 m` (grain loft) |
+| 25 | `beachbar` | `bay` | Plážový bar U Kokosu & Tobogán | `34 × 28 × 10.5 m` | 3 | `3.6 m` (cocktail terrace & slide) |
 
-### Batch 2 Mountains Design Notes
-- `test/landmarks.test.js` sets `ctx.city = lm.maps.includes('city') || lm.maps.includes('mountains')` so snow caps and icicles are counted in Node tests consistently with `mountains` (`env.snow: true`), while jungle landmarks have `ctx.city = false` (no snow/icicles).
-- `hut` and `sawmill` use wood/log interior cladding (`lowMat: 'wood', hiMat: 'logs'`) plus mounted cabin gear (`lm_wall_gear`: snowshoes, trail maps, crosscut saws, tool racks) and a fully furnished sawmill loft (`lm_bedroll`, table, extra crates, tools).
-- `observatory` seals the 4 diagonal outer-balcony corners in `lm_oct_drum` (both top snow/stone face at `y = 4.015` and underside at `y = 3.735`, plus 4 corner `L.solid` footings) so no brown interior floor shows through.
-- `ski_lift` mounts `"POZOR KOLO – NEKRMTE KLADKY"` off-axis at `x = -6.4` so the bull wheel shaft never hides the text from the main door.
-
-## Batch 3 — Jungle Landmarks Summary (`maps: ['jungle']`)
-
-| ID | Czech Name | Footprint (`w x d x h`) | Entrances | Highest Playable Vantage | Colliders | Est. Triangles |
-|---|---|---|---|---|---|---|
-| `temple` | Chrámová pyramida boha Kvaka | `32 x 32 x 16 m` | 3 (N, W, E ground portals) | Covered Summit Shrine (`y = 9.0 m`) via both outer grand stair & inner stairs | 81 | ~9,400 |
-| `plane` | Vrak letadla Kvak Air 04 | `36 x 28 x 10.5 m` | 3 (rear cargo ramp + both halves of torn break) | Walkable Fuselage Spine (`y = 3.65 m`) via bent South wing ramp | 38 | ~7,400 |
-| `treevillage` | Stromová vesnice Větvov | `34 x 30 x 17.5 m` | 3 (S, N, W ground lodge doors) | Chief's Longhouse on Mother Tree 3 (`y = 7.2 m`) via zigzag stair & rope bridges | 69 | ~9,200 |
-| `camp` | Výzkumný tábor Džungle-7 | `32 x 26 x 15 m` | 4 (Lab S/E, Command Tent N, Bunk Tent W) | Covered Timber Watchtower (`y = 6.0 m`) + 15 m Radio Mast | 68 | ~7,800 |
-| `idol` | Hlava kamenného boha Kvakotl | `28 x 30 x 17.5 m` | 3 (open fanged mouth, back exit, W fissure) | Panoramic Feathered Crown Terrace (`y = 10.8 m`) via 3-flight cave stair | 60 | ~9,100 |
-
-### Batch 3 Jungle Design Notes
-- Zero snow or icicles: none of the jungle landmarks use `SNOW_TOP`, `PROPS.container`, `PROPS.dumpster`, `PROPS.fence`, or `L.ramp(..., 'roof', ...)` (which add snow in `props.js`). Instead they use moss tops, vines (`lm_vine_curtain`), roots (`lm_roots`), ferns (`lm_fern`), fire bowls (`lm_fire_bowl`), torches (`lm_torch`), and jade crystals (`lm_cave_crystals`).
-- Organic silhouettes with fitted colliders:
-  - `plane` builds two curved 10-segment double-sided ribbed aluminum fuselage sections (`lm_plane_fuselage`) with aerodynamic nose cone, cockpit console (`lm_cockpit_dash`), torn break plates, 9.8 m tail fin, radial engines (`lm_plane_engine`), and tapered double-sided wings (`lm_plane_wing`) paired with `L.rampCol` on the walkable South wing.
-  - `treevillage` builds 3 vertical-grain wood kapok trunks (`lm_giant_trunk`) with fluted twisting bark ridges, knots, moss patches, 6 buttress roots, and 16-clump two-tone canopies, linked by 3 suspended plank rope bridges (`lm_rope_bridge` + elevated `L.rampCol`). Platform 1 clears the entire Flight 2 stairwell (`x in [-13.8, -11.8], z in [4.4, 10.4]`).
-  - `camp` builds authentic canvas expedition tents (`lm_expedition_tent`: sagging double-sided canvas roof, protruding poles, guy ropes with wooden pegs, rolled-up tied door flaps, repair patches) alongside the mossy container lab, 6 m watchtower, generator, and 15 m radio mast.
-  - `temple` populates both inner sanctum levels with guardian statues, broken columns, mossy rubble cover, offering pedestals (`lm_temple_ruin`), and glyph wall reliefs, with the north summit landing split strictly clear of the north rear stair (`x >= 0.4` and `z >= -7.8`).
-  - `idol` wraps a 360° sculpted stone head (`lm_idol_head` — rounded temples/jawline with overlapped cheek columns & joint bosses eliminating temple slits, stacked carved bands, ornate ear spools with jade plugs & pendants, sloped upper-third skull taper + inward-curving rear braids + faceted skull-cap bevels + rear crown plumes so it reads as a head from behind, front sign moved clear of the upper lip to `z = 8.95`) strictly outside the watertight `[-7.2, 7.2] x [-7.8, 7.5]` inner cave shell (`y = 0..10.8`).
-  - `temple` keeps triangles under `11,500` (~9,400) via front-quad `lm_glyph_wall` reliefs and 6-sided `lm_fire_bowl` cylinders.
-
-## Batch 4 — Dog Park Landmarks Summary (`maps: ['dogpark']`)
-
-| ID | Czech Name | Footprint (`w x d x h`) | Entrances | Highest Playable Vantage | Colliders | Est. Triangles |
-|---|---|---|---|---|---|---|
-| `agility` | Agility aréna Packa Cup | `36 x 28 x 10.5 m` | 4 (N, W, E clubhouse + S arena portal) | Covered Commentator Box & Giant Scoreboard (`y = 3.2 m`) | ~66 | ~8,400 |
-| `kennel` | Psí hotel U Zlaté misky | `28 x 24 x 11.5 m` | 3 (S lobby, N garden, E salon) | Accessible Turf Roof Dog-Run & Covered Pergola (`y = 6.8 m`) | ~83 | ~10,100 |
-| `bonepark` | Obří kost – psí prolézačka | `32 x 24 x 10.5 m` | 3 (N, S, W compact café under bone) | Walkable 19 m Hero Bone Spine & Shade Canopy (`y = 4.3 m`) | ~60 | ~8,100 |
-| `pond` | Rybniční pavilon U Kachního mola | `32 x 28 x 11.5 m` | 3 (S, W, E wooden pier heads at `y = 1.4`) | Covered Upper Octagonal Pagoda Lookout (`y = 4.8 m`) | ~95 | ~9,800 |
-| `vet` | Veterinární klinika Packa & Čumák | `32 x 24 x 10.5 m` | 3 (S waiting room, N back, E emergency) | Roof Recovery Terrace, Gazebo & Glowing Vet Cross (`y = 4.0 m`) | ~84 | ~8,600 |
-
-### Batch 4 Dog Park Design Notes
-- **Friendly colourful park look, ZERO snow/icicles/jungle ruins:** `ctx.city` is `false` for `dogpark`, and none of the 5 landmarks use `SNOW_TOP`, `L.ramp(..., 'roof', ...)`, `PROPS.van`, `PROPS.container`, `PROPS.dumpster`, `PROPS.fence`, or `L.lamp`. All roofs use painted `'wood'` with `lm_roof_underside` or double-sided `lm_oct_roof`, and `lm_lantern` pendants include a downward-facing inner reflector cap (`ny < 0`) so pendant lamp shades never trigger single-sided back-face raycast faults.
-- **Double-sided roofs & play structures:**
-  - `agility` includes a walk-through double-sided striped canvas tunnel (`lm_agility_tunnel`, `2.68 m` inner ceiling height), climbable A-frame, seesaw (`lm_seesaw`), 2 jumping hoops (`lm_agility_hoop`), weave poles (`lm_weave_poles`), North Grandstand with furnished under-stand clubhouse, twin outer stairs, covered Commentator Box + Scoreboard, and South Treats Kiosk.
-  - `kennel` features 3 named ground kennel rooms (`APARTMÁN ŠTĚKOT`, `VIP BOUDA REX`, `KOMNATA GAUČ`), reception, East grooming salon (`lm_grooming_table`), a richly furnished 2F dog lounge (`lm_dog_tv`, `lm_ball_pool`, row of 3 named beds `ALÍK`/`PUNŤA`/`BÁRA`, treats & bowls bar, rugs, wall pictures, and `lm_room_screen` cover screens), two non-overlapping interior stairs with full slab openings, and a green-turf Roof Dog-Run with covered pergola.
-  - `bonepark` makes the **19 m gleaming ivory dog bone** (`lm_giant_bone`) the unmistakable 60 m hero: `1.60 m`-thick shaft (`y = 2.75..4.35`) fully visible above & past the compact `7.2 x 5.2 x 2.75 m` ground Doggy Bistro hut, four massive `2.96 m`-diameter round knuckles rising `1.4 m` above the narrow `1.56 m` boardwalk to `y = 5.70 m`, climbed via a 2-stage West timber/rope-net frame (`lm_climb_net`, `0 -> 2.15 -> 4.30 m`) and descended via an East double-sided curved slide (`lm_park_slide`).
-  - `pond` sits on a flat ground-height shallow pond water plate (`noCol: true` — zero terrain digging, walkable/wadeable everywhere without getting stuck) with 3 ramped wooden piers rising to `y = 1.4 m` flat pier heads, a richly furnished boathouse tea-room & upper octagonal pagoda lookout (`lm_oct_roof`) stocked with tea-room counter, café tables, fishing racks (`lm_fishing_rack`), life rings (`lm_life_ring`), duck feeding machines (`lm_duck_feeder`), brass spotting telescopes (`lm_pond_telescope`), flower boxes, cushions, and low cover screens (`lm_room_screen`), plus 2 rowing boats (`lm_park_boat`) and shoreline reeds (`lm_reeds`).
-  - `vet` lines every corridor and room wall with clean two-colour clinic walls (spotless white + mint wainscot + teal stripe + paw prints, zero blotchy plaster/concrete), corridor-side funny room signs above all 4 doorways, reception desk beside the `+Z` entrance, corridor dog weighing scales (`lm_vet_scale`), waiting benches with a cone-collared dog figure (`lm_vet_dog`), Operating Surgery (`lm_surgery_table`, glowing `lm_xray_wall`, `lm_vet_sink`, `lm_vet_curtain`), Pharmacy (`lm_pharmacy_shelf`s packed with bottles), Recovery Ward (two stacked stainless `lm_vet_ward_cages` banks, sink, curtain), parked snow-free Pet Ambulance (`lm_ambulance`), and West stair to the Roof Recovery Terrace topped by `lm_vet_cross`.
+## Batch 5 — The Bay Design Notes (`maps: ['bay']`)
+- **`lighthouse` (~76 colliders, ~8,850 tris):** Genuinely round 12-sided tapered red-and-white striped tower (`lm_lighthouse_tower`, `22.8 m` tall) with a 6-flight counter-clockwise spiral inner stair (`0 → 10.8 m`, L-shaped top stairwell hole keeping `>= 2.56 m` headroom on Flight 5), open-sightline Lantern Room (`0.98 m` knee-wall sill, unobstructed 360° view and line of fire at eye height `1.6–1.8 m`, narrow glowing amber upper transom, glowing central `lm_fresnel_lens`, double-sided red conical cupola dome), 360° cantilevered iron gallery balcony, and attached coastal Keeper's Cottage linked by a flush-trimmed covered breezeway (`x in [-2.2, -0.15]`).
+- **`harbour` (~84 colliders, ~9,400 tris):** Timber fishing pier on pilings (`y = 1.4 m`) over a flat shallow harbour basin (`noCol: true`), two tall rusted-red/teal cargo cranes (`lm_harbour_crane`), gabled Fish Hall (`lm_fish_stall`, lobster pots, weighing scale, barrels), steel stair to an elevated Crane Deck & covered control cabin (`y = 4.8 m`), moored rowing boats, crate stacks, and draped fishing nets (`lm_fish_net`).
+- **`shipwreck` (~81 colliders, ~9,150 tris):** 30 m organic stranded steel coastal cargo trawler (`lm_ship_hull`) with curved tapered pointed bow (`+X`), weathered navy/rust exterior with vertical rust streaks, 10 glowing brass portholes, twin hanging anchors, and `'MS KVAK'` name boards on both bow sides; lighter warm-rusty ribbed interior Cargo Hold (`y = 0`) lit by 6 warm pendant lamps and stocked with crates, barrels, draped nets, sailor hammocks (`lm_hammock`), open smuggler treasure chest (`lm_treasure_chest`), and cargo manifest sign; aft-north companionway to Main Weather Deck (`y = 3.6 m`) and stern stair to covered Captain's Wheelhouse (`y = 6.4 m`) with wooden ship's wheel (`lm_ship_helm`).
+- **`mill` (~78 colliders, ~9,100 tris):** Stone-and-timber water mill with a `6.2 m` exterior wooden water wheel (`lm_water_wheel`) over a flat wadeable millrace stream (`noCol: true`) crossed by a walkable timber arch footbridge, grinding room with working millstones (`lm_millstone`), flour sack stacks (`lm_flour_sacks`), and a furnished Grain Loft (`y = 3.6 m`) under a steep double-sided wood roof.
+- **`beachbar` (~70 colliders, ~10,100 tris):** Straw-roofed Tiki beach bar (`y = 0..3.6 m`) with backlit back-bar bottle shelves, smoothie blender, tropical fruit basket, carved Tiki masks (`lm_tiki_backbar`), joke cocktail menu sign, and surfboards inside; covered Upper Cocktail Terrace (`y = 3.6 m`, double-sided thatched roof) with 4 cocktail tables, lounge sofa, beach pouf cushions (`lm_beach_cushion`), and terrace planters; curved turquoise-and-coral Water Slide (`lm_water_slide`, `slope = 0.474`) sweeping into a flat shallow splash pool (`noCol: true`), surfboards, double-sided striped parasols, deck chairs, and beach volleyball net.
+- **Global pendant lamp & idol polish:** `lm_lantern` (`style: 'pendant'`) now uses a true 8-sided round double-sided cone shade (warm downward-facing inner cone, zero flat square plate), and `lm_idol_head`'s upper rear/side stone boulders use light weathered sandstone masonry shades of varied sizes topped with lush moss caps.
 
 ## Test Suite Notes (`test/landmarks.test.js`)
-- Runs natively in Node (`node --test test/landmarks.test.js`) including full `Mesher` triangle counting and vertical upward raycasts against the built geometry.
-- Verifies all landmarks (Batches 1–4 = 20 landmarks) across all 4 quarter turns (`q = 0..3`) at non-zero world placement `(12, -8, 2)`:
-  - Collider count `<= 120`, valid bounds, inside rotated footprint, finite values.
-  - Deterministic rebuilds (`deepEqual` colliders & props).
-  - Every prop type emits `> 0` triangles via `LANDMARK_PROPS`, `PROPS`, or `MAP_PROPS`, uses only valid material buckets, emits finite vertices/normals, and stays `<= 12,000` triangles total.
-  - Upward front-face roof/ceiling check: from every `ways` point and one point `1.6 m` inside every entrance (unless explicitly declared in `skyExceptions` with a non-empty `reason`), a vertical ray straight up hits a front-facing triangle (`ny < 0`) at or below any back-facing triangle (`frontY <= backY + 0.05`). Even on declared `skyExceptions`, hitting a single-sided back-face without a front-face below it fails.
-  - At least 2 entrances per landmark, every entrance passable both inward and outward by a `HUNTER` capsule (`step: 0.45`) using `createWorld` + `moveCapsule`.
-  - Every `way` walkable from start to finish by simple steering without jumping within a strict time limit.
+- Runs natively in Node (`node --test test/landmarks.test.js`) for all **25 landmarks × 4 quarter turns = 501 tests**.
+- Checks collider budget (`<= 120`), footprint bounds, finite coordinates, determinism, `Mesher` triangle budget (`<= 12,000`), upward front-face roof/ceiling raycasts at all `ways` points and entrance interiors, bidirectional entrance passability, and non-jumping `way` walkability within the speed budget.

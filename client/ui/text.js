@@ -55,7 +55,7 @@ export const CONTROLS = {
   common: [
     ['WASD', 'pohyb'], ['Myš', 'rozhlížení'], ['Mezerník', 'skok / vzlet'], ['Shift', 'sprint'],
     ['C', 'skluz / přikrčení'], ['V', 'kopanec'], ['F', 'použít, nasednout, oživit'],
-    ['T', 'kvák / klakson'], ['Tab', 'tabulka'], ['Enter', 'chat'], ['Esc', 'menu'],
+    ['T', 'kvák / klakson'], ['Tab', 'tabulka'], ['M', 'mapa'], ['Enter', 'chat'], ['Esc', 'menu'],
   ],
   hunter: [
     ['LMB', 'střelba'], ['RMB', 'míření'], ['R', 'přebít'], ['1–4', 'zbraně'], ['5–6', 'výbušniny'], ['kolečko', 'další zbraň'], ['Q / E', 'náklon'],
@@ -70,7 +70,7 @@ export const CONTROLS = {
 /** Shown at the start of the first round of each half. */
 export const GOALS = {
   hunter: ['B: nakup zbraně', 'F: nasedni do auta a najdi zvěř', 'F: seber úlovek, G: hoď ho na korbu', 'Odvez ho do kruhu VÝKUP: body a peníze', 'Kámoš leží? Drž u něj F'],
-  animal: ['N: vyber si zvíře, B: Černý trh', '1–3: přepínej drápy a nakoupené zbraně', 'LMB: útok, RMB: schopnost, E: speciální', 'Za každého lovce má tým body a ty peníze', 'Vlk, divočák a medvěd: F krade z korby'],
+  animal: ['N: vyber si zvíře, B: Černý trh', '1–3: přepínej drápy a nakoupené zbraně', 'LMB: útok, RMB: schopnost, E: speciální', 'Za každého lovce má tým body a ty peníze', 'Vlk, divočák a medvěd: F krade z korby', 'F u nory: rychle na druhý konec revíru'],
 };
 
 /** Compact lobby how-to-play cards for both roles. */
