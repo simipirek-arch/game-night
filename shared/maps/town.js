@@ -3,6 +3,7 @@
 // outer walls stand on even metres and the middle of a door on an odd metre (`shell` moves doors there by itself).
 
 import { lerp } from './kit.js';
+import { fitShop } from './shopkit.js';
 import { createParts } from './parts.js';
 import { PLACES } from './places.js';
 import { LANDMARKS } from './lots.js';
@@ -46,6 +47,7 @@ export function createTown(k, { top = SNOW } = {}) {
       for (const lx of [-3.4, 3.4]) { const g = turn(x, z, q, lx, -10.44); k.prop('gate', g[0], y, g[1], side * PI / 2, { w: 3.4, h: 2.4 }); }
       for (const [lx, lz, s] of [[-9.6, -11.4, 1.3], [-8.2, -11.6, 0.9], [9.4, -11.4, 1.2]]) { const g = turn(x, z, q, lx, lz); k.crate(g[0], g[1], s); }
       for (const lx of [-11.4, 11.4]) { const g = turn(x, z, q, lx, 9.5); k.lamp(g[0], g[1], q); }
+      fitShop(k, x, z, q, map.shops.length, { front: -10.5, half: 6, back: -15, eaves: 3.8, roof: [4.1, -11.3], gates: true });
       k.areas.push(r);
       const truck = turn(x, z, q, 6, 0);
       map.shops.push({

@@ -2,6 +2,7 @@
 // towers, rope bridges, cabins and the shops of the districts. Like the kit: whatever is solid gets its collider together with its prop.
 
 import { curve, lerp, smooth } from './kit.js';
+import { fitShop } from './shopkit.js';
 import { landmarkFrame } from './landmarks.js';
 
 const PI = Math.PI;
@@ -108,13 +109,14 @@ export function createWild(k, t, { snow, rock, wood = 0x9c6b3f, dark = 0x6e4a2b,
       const y = k.h(x, z), L = landmarkFrame(k, x, z, q, y), r = L.rect(-12, -15, 12, 14.5), [h0, h1, h2, h3] = L.rect(-6.4, -15.4, 6.4, -10.4), yaw = q * PI / 2, i = made++;
       k.rect(...r, ground, { soft: 1 });
       t.house(h0, h1, h2, h3, 3.3, 2.4, q & 1 ? 'z' : 'x', pick(walls, i), { mat: 'logs', roofC: pick(roofs, i), y, snow });
-      L.sign(0, 3.15, -10.32, 2, 8.4, 1, 'VÝKUP ZVĚŘINY', '#5b3a1c', '#ffe7a8', { border: true });
+      L.sign(0, 2.93, -10.3, 2, 7.4, 0.7, 'VÝKUP ZVĚŘINY', '#5b3a1c', '#ffe7a8', { border: true });
       L.prop('door', -3.6, 0, -10.36, 2, { c: 0x5b3a1c }); L.prop('door', 3.6, 0, -10.36, 2, { c: 0x5b3a1c });
       for (const s of [-1.7, 1.7]) L.prop('window2', s, 0.95, -10.38, 2);
       L.thing('grill', 10.8, 0, -5.5, 1, [2.2, 1, 0.9], 'metal'); L.crate(9.4, 0, -11.6, 1.3); L.crate(9.6, 0, -13.2, 1); L.barrel(-9.4, 0, -11.2, 0x3b6ea8); L.barrel(-10.2, 0, -10.8, 0xb03a2e);
       L.box(-10.6, 0, -14.6, -7.4, 1.4, -12.6, 'logs', pick(walls, i), lit);
       for (const s of [-11.5, 11.5]) { const [a, b] = L.pt(s, 10); if (snow) k.lamp(a, b, q); else t.lamp(a, b, q); }
       if (snow) L.garland([-11.5, 4.6, 10], [-6.3, 3.5, -10.3], 1); L.garland([11.5, snow ? 4.6 : 4.3, 10], [6.3, 3.5, -10.3], 1);
+      fitShop(k, x, z, q, t.map.shops.length, { front: -10.4, half: 6.4, back: -15.4, eaves: 3.3, roof: [5.8, -12.9], snow });
       k.areas.push(r);
       const truck = L.pt(6, 0), place = ([lx, lz]) => { const p = L.pt(lx, lz); return { x: p[0], z: p[1], yaw: yaw + Math.atan2(lx, lz) }; };
       t.map.shops.push({ x, z, r: 9, yaw: yaw + PI, truck: { x: truck[0], z: truck[1], yaw: yaw - PI / 2 }, hunters: [[-6, 9.6], [-2, 9.8], [2, 9.8], [6, 9.6], [-8, 11.2], [-4, 11.4], [0, 11.4], [4, 11.4]].map(place) });

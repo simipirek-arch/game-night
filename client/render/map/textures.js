@@ -868,6 +868,7 @@ export function signAtlas(signs) {
     const q = g.createLinearGradient(0, y, 0, y + h); q.addColorStop(0, 'rgba(255,255,255,.16)'); q.addColorStop(1, 'rgba(0,0,0,.2)'); g.fillStyle = q; g.fillRect(x, y, w, h);
     g.strokeStyle = s.fg; g.lineWidth = Math.max(2, h * 0.035); const m = h * 0.08; g.strokeRect(x + m, y + m, w - 2 * m, h - 2 * m);
     g.fillStyle = s.fg; g.textAlign = 'center'; g.textBaseline = 'middle';
+    if (s.text.includes('|')) { priceBoard(g, s, x, y, w, h); cell.rect = [(x + 1) / W, 1 - (y + h - 1) / H, (x + w - 1) / W, 1 - (y + 1) / H]; continue; }
     const lines = s.h > 2 && s.text.includes(' ') ? split(s.text) : [s.text];
     let size = (h * 0.62) / lines.length;
     g.font = `800 ${size}px "Trebuchet MS", "Segoe UI", sans-serif`;
@@ -877,6 +878,19 @@ export function signAtlas(signs) {
     cell.rect = [(x + 1) / W, 1 - (y + h - 1) / H, (x + w - 1) / W, 1 - (y + 1) / H];
   }
   return { texture: texture(c, { repeat: false }), rects: signs.map((s) => cells.get(key(s)).rect) };
+}
+/** Board of several lines: 'HEAD|name ... price|...', written in chalk. */
+function priceBoard(g, s, x, y, w, h) {
+  const [head, ...rows] = s.text.split('|'), font = (px, bold) => { g.font = `${bold ? 800 : 600} ${px}px "Trebuchet MS", "Segoe UI", sans-serif`; }, m = w * 0.07, step = (h * 0.7) / rows.length;
+  font(h * 0.15, true); g.fillStyle = '#ffd86b'; g.fillText(head, x + w / 2, y + h * 0.15); g.fillRect(x + w * 0.2, y + h * 0.235, w * 0.6, Math.max(1, h * 0.008));
+  rows.forEach((row, i) => {
+    const [name, price = ''] = row.split(' ... '), yy = y + h * 0.31 + step * i; let px = Math.min(step * 0.66, h * 0.11); font(px);
+    const wide = g.measureText(name + price).width; if (wide > w - 2.6 * m) { px *= (w - 2.6 * m) / wide; font(px); }
+    g.fillStyle = s.fg; g.textAlign = 'left'; g.fillText(name, x + m, yy); const a = x + m + g.measureText(name).width + 6;
+    g.fillStyle = '#ffb765'; g.textAlign = 'right'; g.fillText(price, x + w - m, yy); const b = x + w - m - g.measureText(price).width - 6;
+    g.fillStyle = 'rgba(255,255,255,.4)'; for (let q = a; q < b; q += px * 0.4) g.fillRect(q, yy + px * 0.28, 2, 2);
+  });
+  g.textAlign = 'center';
 }
 function split(t) { const w = t.split(' '); let i = Math.ceil(w.length / 2); return [w.slice(0, i).join(' '), w.slice(i).join(' ')]; }
 
