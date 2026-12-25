@@ -14,6 +14,8 @@ const COLORS = {
   ...PALETTES,
 };
 const shadeHex = (c, k) => (Math.round((c >> 16) * k) << 16) | (Math.round((c >> 8 & 255) * k) << 8) | Math.round((c & 255) * k);
+/** A soft edge in three steps: how far beyond the shape, and how strong. */
+const SOFT = [[1, 0.22], [0.6, 0.3], [0.25, 0.42]];
 const canBlur = () => 'filter' in CanvasRenderingContext2D.prototype;
 
 /** Long asphalt rects. The pavement of a road drawn later must not run across them. */
@@ -45,11 +47,39 @@ function paintLines(map, g, N) {
     }
     g.stroke();
   }
+  paintWear(map, g, k, X);
   for (const o of map.paint) {
     if (o.k === 'mark') { g.fillStyle = css(o.c, 0.88); g.fillRect(X(o.x0), X(o.z0), (o.x1 - o.x0) * k, (o.z1 - o.z0) * k); }
     if (o.k !== 'dash') continue;
     g.strokeStyle = css(o.c, 0.88); g.lineWidth = o.w * k; g.setLineDash([2.2 * k, 2.2 * k]);
     g.beginPath(); g.moveTo(X(o.x0), X(o.z0)); g.lineTo(X(o.x1), X(o.z1)); g.stroke(); g.setLineDash([]);
+  }
+}
+
+/** What years leave on hard ground: lanes, repairs, tar, oil, covers and kerbs; seeded, so that everyone sees the same. */
+function paintWear(map, g, k, X) {
+  const r = rng(77), snowy = !!lookOf(map).snow;
+  for (const o of map.paint) {
+    if (o.k !== 'rect') continue;
+    const w = o.x1 - o.x0, d = o.z1 - o.z0, along = w > d, W = Math.min(w, d), L = Math.max(w, d), P = (a, b) => (along ? [o.x0 + a, o.z0 + b] : [o.x0 + b, o.z0 + a]);
+    const line = (a0, b0, a1, b1) => { g.beginPath(); g.moveTo(...P(a0, b0).map(X)); g.lineTo(...P(a1, b1).map(X)); g.stroke(); };
+    const slab = (a, b, u, v) => { const [x, z] = P(a, b), [q, e] = along ? [u, v] : [v, u]; g.fillRect(X(x), X(z), q * k, e * k); g.strokeRect(X(x), X(z), q * k, e * k); };
+    if (o.type === 'asphalt') {
+      if (W > 5 && W < 14 && L > 24) for (const t of [0.19, 0.36, 0.64, 0.81]) { g.strokeStyle = 'rgba(16,17,21,.13)'; g.lineWidth = 0.62 * k; line(0, W * t, L, W * t); g.lineWidth = 0.3 * k; line(0, W * t, L, W * t); }
+      const n = Math.min(60, Math.ceil(w * d / 130));
+      for (let i = 0; i < n; i++) { // cut out and filled again
+        const u = 1 + r() * 4, v = 0.7 + r() * 1.8, a = r() * (L - u), b = r() * Math.max(0.1, W - v), t = r();
+        if (u > L || v > W) continue;
+        g.fillStyle = t < 0.65 ? `rgba(22,23,27,${0.16 + r() * 0.2})` : `rgba(150,146,140,${0.1 + r() * 0.12})`; g.strokeStyle = 'rgba(10,10,12,.42)'; g.lineWidth = 0.05 * k; slab(a, b, u, v);
+      }
+      g.strokeStyle = 'rgba(9,9,11,.5)'; // tar in the cracks
+      for (let i = 0; i < n; i++) { let a = r() * L, b = r() * W; const dir = r() < 0.6 ? 1.57 : 0; g.lineWidth = (0.05 + r() * 0.06) * k; g.beginPath(); g.moveTo(...P(a, b).map(X)); for (let j = 0; j < 7; j++) { a += Math.cos(dir) * 0.8 + (r() - 0.5) * 0.7; b += Math.sin(dir) * 0.8 + (r() - 0.5) * 0.7; if (a < 0 || a > L || b < 0 || b > W) break; g.lineTo(...P(a, b).map(X)); } g.stroke(); }
+      for (let i = 0; i < n * 0.7; i++) { const [x, z] = P(r() * L, r() * W), q = 0.2 + r() * 0.7; for (const e of [1, 0.6]) { g.fillStyle = `rgba(12,11,14,${0.1 + r() * 0.12})`; g.beginPath(); g.ellipse(X(x), X(z), q * e * k, q * e * 0.7 * k, r() * 3, 0, 7); g.fill(); } }
+      for (let i = 0; i < n / 7; i++) { const [x, z] = P(2 + r() * (L - 4), W * (0.3 + r() * 0.4)); g.fillStyle = 'rgba(58,56,56,.95)'; g.beginPath(); g.arc(X(x), X(z), 0.36 * k, 0, 7); g.fill(); g.strokeStyle = 'rgba(18,18,20,.8)'; g.lineWidth = 0.08 * k; g.stroke(); g.lineWidth = 0.05 * k; for (const e of [-0.15, 0, 0.15]) { g.beginPath(); g.moveTo(X(x - 0.24), X(z + e)); g.lineTo(X(x + 0.24), X(z + e)); g.stroke(); } }
+      if (W > 14) for (let i = 0; i < n / 5; i++) { const [x, z] = P(4 + r() * (L - 8), 4 + r() * (W - 8)), q = 2.5 + r() * 3, a = r() * 6.28, b = a + 1 + r() * 3; g.strokeStyle = 'rgba(14,14,17,.22)'; g.lineWidth = 0.22 * k; for (const e of [0, 1.5]) { g.beginPath(); g.arc(X(x), X(z), (q + e) * k, a, b); g.stroke(); } } // somebody turned here
+    } else if (o.tex === 'slabs' && W > 1.2 && W < 5 && L > 10) { // kerbs of a pavement
+      for (const b of [0.1, W - 0.1]) { g.strokeStyle = snowy ? 'rgba(196,200,208,.85)' : 'rgba(190,184,172,.8)'; g.lineWidth = 0.24 * k; line(0, b, L, b); g.strokeStyle = 'rgba(30,30,34,.4)'; g.lineWidth = 0.05 * k; line(0, b < 1 ? 0.24 : W - 0.24, L, b < 1 ? 0.24 : W - 0.24); }
+    }
   }
 }
 
@@ -61,7 +91,7 @@ function paintGround(map, N) {
   }
   const lines = N > 0; N ||= 2048;
   const [cv, g] = canvas(N), S = map.half * 2, k = N / S, r = rng(3), col = COLORS[map.id];
-  const X = (v) => (v + map.half) * k, blur = (m) => { if (canBlur()) g.filter = m ? `blur(${m * k}px)` : 'none'; };
+  const X = (v) => (v + map.half) * k;
   g.fillStyle = css(col[map.baseType]); g.fillRect(0, 0, N, N);
 
   const [bl, b] = canvas(128, 128, true), id = b.createImageData(128, 128);
@@ -100,27 +130,28 @@ function paintGround(map, N) {
         else g.arc(X(o.x), X(o.z), o.r * k, 0, 7);
         g.fill();
       };
-      blur(o.soft); g.fillStyle = c; shape();
+      g.fillStyle = g.strokeStyle = c;
+      if (o.soft) for (const [q, a] of SOFT) { g.globalAlpha = a; g.lineWidth = o.soft * 2 * q * k; shape(); g.stroke(); }
+      g.globalAlpha = 1; shape();
       if (o.tex) { g.globalAlpha = 0.52; g.fillStyle = pattern(o.tex); shape(); g.globalAlpha = 1; }
-      blur(0);
       for (const q of over) if (q.i === at) { g.fillStyle = css(q.c ?? col.asphalt); g.fillRect(X(q.x0), X(q.z0), (q.x1 - q.x0) * k, (q.z1 - q.z0) * k); }
     } else if (o.k === 'path') {
-      blur((o.soft || 0) * 0.45); g.strokeStyle = c; g.lineWidth = o.w * k; trace(o.pts); g.stroke();
+      g.strokeStyle = c; trace(o.pts);
+      if (o.soft) for (const [q, a] of SOFT) { g.globalAlpha = a; g.lineWidth = (o.w + o.soft * q) * k; g.stroke(); }
+      g.globalAlpha = 1; g.lineWidth = o.w * k; g.stroke();
       if (o.tracks) {
-        blur(0.18);
         const cold = map.env.snow; // trodden snow instead of mud and grass
         g.strokeStyle = cold ? 'rgba(126,136,154,.5)' : 'rgba(58,38,20,.52)'; g.lineWidth = 3.1 * k; trace(o.pts); g.stroke();
         g.strokeStyle = css(col.dirt, 0.92); g.lineWidth = 1.45 * k; trace(o.pts); g.stroke();
         g.strokeStyle = cold ? 'rgba(236,242,250,.7)' : 'rgba(72,102,40,.45)'; g.lineWidth = 0.85 * k; trace(o.pts); g.stroke();
       }
-      blur(0);
     } else if (o.k === 'raster') {
       const n = S * 2, [rc, q] = canvas(n, n, true), im = q.createImageData(n, n), rgb = o.types.map((t) => new THREE.Color(col[t]).getHex());
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
         const t = o.types.indexOf(map.groundType((i + 0.5) / 2 - map.half, (j + 0.5) / 2 - map.half));
         if (t >= 0) im.data.set([rgb[t] >> 16, (rgb[t] >> 8) & 255, rgb[t] & 255, 235], (j * n + i) * 4);
       }
-      q.putImageData(im, 0, 0); blur(0.3); g.drawImage(rc, 0, 0, N, N); blur(0);
+      q.putImageData(im, 0, 0); g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high'; g.drawImage(rc, 0, 0, N, N);
     }
   });
 
@@ -140,12 +171,11 @@ function paintGround(map, N) {
     lb.drawImage(lc, 0, 0);
     g.drawImage(lbc, 0, 0, N, N);
 
-    blur(0.2); g.strokeStyle = 'rgba(24,26,32,.2)'; g.lineWidth = 0.55 * k;
+    g.strokeStyle = 'rgba(24,26,32,.16)'; g.lineWidth = 0.7 * k;
     for (const v of [-60, 60]) for (const lane of [-2.8, -1.3, 1.3, 2.8]) {
       trace([[-60, v + lane], [60, v + lane]]); g.stroke();
       trace([[v + lane, -60], [v + lane, 60]]); g.stroke();
     }
-    blur(0);
   } else if (!map.env.snow) {
     const { x: sx, z: sz } = map.shop;
     const L = S > 220 ? 1024 : 512, [lc, l] = canvas(L), e = L / S, E = (v) => (v + map.half) * e;
@@ -169,14 +199,12 @@ function paintGround(map, N) {
     g.drawImage(lbc, 0, 0, N, N);
 
     // Truck tyre tracks curving through the camp yard
-    blur(0.14);
-    g.strokeStyle = 'rgba(54,34,16,0.46)';
+    g.strokeStyle = 'rgba(54,34,16,0.4)';
     g.lineWidth = 0.55 * k;
     for (const off of [-0.95, 0.95]) {
       trace([[sx - 15 + off, sz + 11], [sx - 6 + off, sz + 5], [sx - 1 + off, sz + 2], [sx + 3 + off, sz - 4], [sx + 6 + off, sz - 9]]); g.stroke();
       trace([[sx - 11, sz + 15 + off], [sx - 4, sz + 9 + off], [sx + 4, sz + 6 + off], [sx + 9, sz + 1 + off]]); g.stroke();
     }
-    blur(0);
 
     // Crisp unblurred pebbles scattered over dirt roads and the camp yard
     for (let i = 0; i < 1200; i++) {
@@ -229,13 +257,15 @@ function buildGroundTypeMask(map) {
     return false;
   };
 
-  const data = new Uint8Array(n * n * 4);
+  const data = new Uint8Array(n * n * 4), more = new Uint8Array(n * n * 4), hard = new Float32Array(n * n);
   for (let j = 0; j < n; j++) {
     const z = ((j + 0.5) / n) * S - map.half;
     for (let i = 0; i < n; i++) {
       const x = ((i + 0.5) / n) * S - map.half;
       const t = map.groundType(x, z);
       const o = ((n - 1 - j) * n + i) * 4;
+      if (t === 'asphalt') more[o] = 255; else if (t === 'sand') more[o + 1] = 255; else if (t === 'dirt') more[o + 2] = 255;
+      hard[o >> 2] = t === 'asphalt' || t === 'stone' ? 1 : 0;
       if (city) {
         data[o] = t === 'asphalt' ? 255 : 0;      // R: wet asphalt
         data[o + 1] = t === 'stone' ? 255 : 0;    // G: cobbles / stone slabs
@@ -257,18 +287,40 @@ function buildGroundTypeMask(map) {
     }
   }
   const cell = (v) => Math.max(0, Math.min(n, Math.round(((v + map.half) / S) * n)));
-  if (city) for (const o of crossings(map)) for (let j = cell(o.z0); j < cell(o.z1); j++) for (let i = cell(o.x0); i < cell(o.x1); i++) { const q = ((n - 1 - j) * n + i) * 4; if (data[q + 1]) { data[q] = 255; data[q + 1] = 0; } }
-  const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
-  tex.minFilter = tex.magFilter = THREE.LinearFilter;
-  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.needsUpdate = true;
-  return tex;
+  if (city) for (const o of crossings(map)) for (let j = cell(o.z0); j < cell(o.z1); j++) for (let i = cell(o.x0); i < cell(o.x1); i++) { const q = ((n - 1 - j) * n + i) * 4; if (data[q + 1]) { data[q] = 255; data[q + 1] = 0; more[q] = 255; } }
+  // A of the second mask: how much hard ground there is within some metres (1 = in the middle of it), for what gathers along its edges
+  for (const step of [1, n]) for (let pass = 0; pass < 2; pass++) {
+    const src = hard.slice(), R = n > 512 ? 3 : 2;
+    for (let i = 0; i < n * n; i++) { let v = 0; for (let e = -R; e <= R; e++) v += src[Math.min(n * n - 1, Math.max(0, i + e * step))]; hard[i] = v / (2 * R + 1); }
+  }
+  for (let i = 0; i < n * n; i++) more[i * 4 + 3] = hard[i] * 255;
+  const make = (d) => { const tex = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.needsUpdate = true; return tex; };
+  return { types: make(data), more: make(more) };
 }
 
+/** Wear, tileable: R = cracks, G = grain, B = height of ripples in sand or drifts, A = blots. */
+function wearTexture(aniso) {
+  const S = 512, r = rng(909), out = new Uint8Array(S * S * 4), layer = (draw) => { const [c, g] = canvas(S, S, true); g.fillStyle = '#808080'; g.fillRect(0, 0, S, S); draw(g); return g.getImageData(0, 0, S, S).data; };
+  const tiled = (x, y, q, f) => { for (const dx of [0, -S, S]) for (const dy of [0, -S, S]) if (x + dx > -q && x + dx < S + q && y + dy > -q && y + dy < S + q) f(x + dx, y + dy); };
+  const cracks = layer((g) => {
+    g.fillStyle = '#000'; g.fillRect(0, 0, S, S); g.lineJoin = 'round';
+    const run = (x, y, a, n, w) => { const pts = [[0, 0]]; for (let i = 0; i < n; i++) { a += (r() - 0.5) * 1.1; const [px, py] = pts[i]; pts.push([px + Math.cos(a) * 14, py + Math.sin(a) * 14]); if (n > 6 && r() < 0.22) run(x + px, y + py, a + (r() < 0.5 ? 1 : -1) * (0.6 + r()), Math.floor(n / 2), w * 0.7); } tiled(x, y, n * 14, (X, Y) => { g.strokeStyle = `rgba(255,255,255,${0.5 + w * 0.2})`; g.lineWidth = w; g.beginPath(); pts.forEach(([a1, b1]) => g.lineTo(X + a1, Y + b1)); g.stroke(); }); };
+    for (let i = 0; i < 11; i++) run(r() * S, r() * S, r() * 6.28, 10 + Math.floor(r() * 12), 1.5 + r() * 1.2);
+  });
+  const blots = layer((g) => { for (let i = 0; i < 260; i++) { const q = 8 + r() * 46, v = r() < 0.5 ? 0 : 255, x = r() * S, y = r() * S; tiled(x, y, q, (X, Y) => { const l = g.createRadialGradient(X, Y, 0, X, Y, q); l.addColorStop(0, `rgba(${v},${v},${v},.34)`); l.addColorStop(1, `rgba(${v},${v},${v},0)`); g.fillStyle = l; g.fillRect(X - q, Y - q, q * 2, q * 2); }); } });
+  const T = 6.28318 / S;
+  for (let y = 0, i = 0; y < S; y++) for (let x = 0; x < S; x++, i += 4) {
+    const warp = Math.sin(x * T * 2 + Math.sin(y * T * 3) * 1.3) * 1.5 + Math.sin(x * T * 5 + y * T * 2) * 0.6 + (blots[i] - 128) / 60, w = Math.sin(y * T * 26 + warp * 1.7);
+    out[i] = cracks[i]; out[i + 1] = 128 + (r() - 0.5) * 190 * (0.4 + 0.6 * r()); out[i + 2] = 128 + 100 * (w > 0 ? w ** 0.7 : -((-w) ** 1.4)) * (0.55 + 0.45 * Math.sin(x * T * 3 + y * T + 1)); out[i + 3] = blots[i];
+  }
+  const t = new THREE.DataTexture(out, S, S, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = aniso; t.needsUpdate = true;
+  return t;
+}
 export function createGround(map, { size, aniso, fogUniforms = null }) {
   const city = map.id === 'city', snowy = !city && !!map.env.snow, winter = city || snowy; // the shader of the winter maps
   const tex = texture(paintGround(map, size), { repeat: false, aniso });
-  const typeMask = buildGroundTypeMask(map);
+  const { types: typeMask, more: typeMask2 } = buildGroundTypeMask(map), wear = wearTexture(aniso), look = lookOf(map), warm = COLORS[map.id];
   const details = createGroundDetailMaps(aniso, city ? 'city' : snowy ? 'snow' : 'green');
   const noise = noiseTexture();
 
@@ -283,12 +335,14 @@ export function createGround(map, { size, aniso, fogUniforms = null }) {
   mat.onBeforeCompile = (s) => {
     s.uniforms.uTypeMask = { value: typeMask };
     s.uniforms.uNoise = { value: noise };
+    s.uniforms.uTypeMask2 = { value: typeMask2 }; s.uniforms.uWear = { value: wear };
+    s.uniforms.uDrift = { value: new THREE.Color(look.snow ? 0xe6edf6 : warm[look.litter ?? 'dirt']) };
     for (const [k, layer] of [['A', details.a], ['B', details.b], ['C', details.c], ['D', details.d]]) {
       s.uniforms[`uNrm${k}`] = { value: layer.normal }; s.uniforms[`uInf${k}`] = { value: layer.info }; s.uniforms[`uTile${k}`] = layer.tile;
     }
     s.uniforms.uIsCity = { value: winter ? 1.0 : 0.0 };
-    s.uniforms.uWet = { value: city ? 1.0 : 0.0 };
-    s.uniforms.uWaterY = { value: waterY };
+    s.uniforms.uWet = { value: look.wet ?? 0 };
+    s.uniforms.uWaterY = { value: waterY }; s.uniforms.uMud = { value: look.mud ?? 0 }; s.uniforms.uGather = { value: look.gather ?? 0.8 }; s.uniforms.uWobble = { value: 1.7 / (map.half * 2) };
 
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vGPos;\nvarying vec2 vGUv;\nvarying vec3 vTanX;')
@@ -302,14 +356,21 @@ export function createGround(map, { size, aniso, fogUniforms = null }) {
         varying vec3 vGPos;
         varying vec2 vGUv;
         varying vec3 vTanX;
-        uniform sampler2D uTypeMask;
+        uniform sampler2D uTypeMask, uTypeMask2, uWear;
+        uniform vec3 uDrift;
         uniform sampler2D uNoise;
         uniform sampler2D uNrmA, uInfA, uNrmB, uInfB, uNrmC, uInfC, uNrmD, uInfD;
         uniform float uTileA, uTileB, uTileC, uTileD;
-        uniform float uIsCity, uWet;
+        uniform float uIsCity, uWet, uWobble, uGather, uMud;
         uniform float uWaterY;`)
-      .replace('#include <map_fragment>', `#include <map_fragment>
-        vec4 gMask = texture2D(uTypeMask, vGUv);
+      .replace('#include <map_fragment>', `
+        // Borders between two kinds of ground waver, except inside the hard ones with their lines
+        vec4 gMore = texture2D(uTypeMask2, vGUv);
+        vec2 gWob = vec2(texture2D(uNoise, vGPos.xz * 0.19).r - 0.5, texture2D(uNoise, vGPos.zx * 0.19 + 0.4).r - 0.5) + 0.5 * vec2(texture2D(uNoise, vGPos.xz * 0.61).r - 0.5, texture2D(uNoise, vGPos.zx * 0.61).r - 0.5);
+        vec2 gUv = vGUv + gWob * uWobble * (1.0 - smoothstep(0.55, 0.95, gMore.a));
+        diffuseColor *= texture2D(map, gUv);
+        gMore = texture2D(uTypeMask2, gUv);
+        vec4 gMask = texture2D(uTypeMask, gUv);
         float wSum = max(gMask.r + gMask.g + gMask.b + gMask.a, 0.001);
         gMask /= wSum;
 
@@ -332,11 +393,39 @@ export function createGround(map, { size, aniso, fogUniforms = null }) {
           ? infA * (gMask.r + gMask.a) + infB * gMask.g + infC * gMask.b
           : infA * gMask.r + infB * gMask.g + infD * gMask.b + infC * gMask.a;
         gInf = mix(vec4(0.5, 0.5, 0.5, 0.9), gInf, step(0.5, dot(gMask, vec4(1.0))));
+        // What the photos do not know: old asphalt and sand (outside of the city they share a layer with the soil)
+        vec4 wA = texture2D(uWear, vGPos.xz * 0.155), wB = texture2D(uWear, vec2(vGPos.x * 0.047 - vGPos.z * 0.021, vGPos.x * 0.021 + vGPos.z * 0.047));
+        float gFine = 1.0 - smoothstep(10.0, 46.0, gCamDist), asp = gMore.r, snd = gMore.g, grain = texture2D(uWear, vGPos.xz * 0.61).g - 0.5;
+        vec3 oldAsp = vec3(0.5 + grain * 0.24 * gFine), dune = vec3(0.5 + grain * 0.12 * gFine + (wA.b - 0.5) * 0.09 * smoothstep(0.35, 0.62, wB.a * 0.7 + 0.15) * (0.35 + 0.65 * gFine));
+        float own = uIsCity > 0.5 ? 0.0 : asp;
+        gInf = mix(gInf, vec4(oldAsp, 0.86), own * 0.85); gInf = mix(gInf, vec4(dune, 0.93), snd * 0.9);
         diffuseColor.rgb *= gInf.rgb * 2.0 * mix(0.84, 1.14, dn);
+        float blot = wB.a, blot2 = wA.a, big = texture2D(uWear, vGPos.zx * 0.0117 + 0.3).a;
+        // Cracks, thicker ones towards the edges, and lighter, worn and stained parts
+        float crack = asp * smoothstep(0.15, 0.75, max(wA.r * smoothstep(0.42, 0.6, blot + (1.0 - gMore.a) * 0.3), wB.r * 0.8 * gFine));
+        diffuseColor.rgb *= 1.0 - crack * 0.6;
+        diffuseColor.rgb *= 1.0 + asp * ((blot - 0.5) * 0.5 + (big - 0.5) * 0.5);
+        // Sand: dark damp hollows and pale crests, shell grit
+        diffuseColor.rgb *= 1.0 + snd * ((blot - 0.5) * 0.3 + (big - 0.5) * 0.34);
+        float grit = step(0.93, texture2D(uWear, vGPos.xz * 0.37 + 0.21).g) * gFine; diffuseColor.rgb += snd * grit * vec3(0.16, 0.14, 0.11);
+        // Soil and meadow: patches of other tones
+        float soil = gMore.b, meadow = uIsCity > 0.5 ? 0.0 : gMask.b;
+        diffuseColor.rgb *= 1.0 + soil * ((blot - 0.5) * 0.44 + (big - 0.5) * 0.3) * (uIsCity > 0.5 ? 0.45 : 1.0);
+        diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.76, 0.88, 0.72), vec3(1.26, 1.12, 0.86), smoothstep(0.32, 0.68, big * 0.6 + blot * 0.4)), meadow);
+        // Snow: blue hollows between wind-packed drifts, ice where it is trodden
+        float snowK = uIsCity * gMask.b, packed = snowK * soil;
+        float driftH = texture2D(uWear, vec2(vGPos.x * 0.034 + vGPos.z * 0.012, vGPos.z * 0.055)).b;
+        diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.80, 0.87, 0.97), vec3(1.0, 0.995, 0.98), smoothstep(0.25, 0.75, driftH * 0.45 + big * 0.35 + blot * 0.2)), snowK);
+        diffuseColor.rgb *= 1.0 - packed * (0.10 + 0.16 * smoothstep(0.5, 0.62, blot2));
+        // Sand, leaves' dust or snow gathers along the edges of hard ground and in its blots
+        float rim = (asp + gMask.g * 0.6) * (1.0 - smoothstep(0.62, 0.98, gMore.a + (blot2 - 0.5) * 0.5));
+        float drifted = clamp(rim * 0.85 + (asp + gMask.g * 0.5) * smoothstep(0.62, 0.74, blot * 0.6 + big * 0.5) * 0.4, 0.0, 0.92) * uGather;
+        diffuseColor.rgb = mix(diffuseColor.rgb, uDrift * (0.8 + 0.4 * blot2) * mix(0.84, 1.14, dn), drifted);
 
         // City wet asphalt puddles
         float puddleN = texture2D(uNoise, vGPos.xz * 0.068).r * 0.6 + texture2D(uNoise, vGPos.zx * 0.14).r * 0.4;
-        float gPuddle = uWet * gMask.r * smoothstep(0.50, 0.66, puddleN);
+        float gPuddle = uWet * (uIsCity > 0.5 ? gMask.r : clamp(asp * 1.3 + soil * 0.9 * uMud, 0.0, 1.0)) * smoothstep(0.50, 0.66, puddleN) * (1.0 - drifted);
+        float gShore = uWet * (uIsCity > 0.5 ? gMask.r : asp + soil * uMud) * smoothstep(0.40, 0.52, puddleN) * 0.22; diffuseColor.rgb *= 1.0 - gShore; // wet around it
         diffuseColor.rgb *= 1.0 - gPuddle * 0.34;
 
         // Jungle wet riverbank darkening near water level
@@ -344,7 +433,7 @@ export function createGround(map, { size, aniso, fogUniforms = null }) {
         diffuseColor.rgb *= 1.0 - gWetBank * 0.32;`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         roughnessFactor = clamp(gInf.a, 0.08, 0.98);
-        roughnessFactor = mix(roughnessFactor, 0.09, gPuddle);
+        roughnessFactor = mix(roughnessFactor, 0.09, gPuddle); roughnessFactor = mix(roughnessFactor, 0.42, packed * smoothstep(0.52, 0.66, blot2) * 0.8);
         roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.78, uWet * gMask.g * smoothstep(0.50, 0.78, puddleN));
         roughnessFactor = mix(roughnessFactor, 0.18, gWetBank);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
@@ -361,6 +450,12 @@ export function createGround(map, { size, aniso, fogUniforms = null }) {
         vec3 gMapN = uIsCity > 0.5
           ? (nA * (gMask.r * 0.78 + gMask.a * 0.55) + nB * (gMask.g * cobbleStr) + nC * (gMask.b * 0.50 * (0.35 + 0.65 * nDistFade)))
           : (nA * (gMask.r * 0.78) + nD * (gMask.b * 0.75) + nB * (gMask.g * cobbleStr) + nC * (gMask.a * 0.82 * (0.4 + 0.6 * nDistFade)));
+        vec2 e2 = vec2(0.004, 0.0); // relief of ripples in the sand and drifts in the snow
+        vec2 rip = vec2(texture2D(uWear, vGPos.xz * 0.155 + e2.xy).b - texture2D(uWear, vGPos.xz * 0.155 - e2.xy).b, texture2D(uWear, vGPos.xz * 0.155 + e2.yx).b - texture2D(uWear, vGPos.xz * 0.155 - e2.yx).b);
+        gMapN.xy = mix(gMapN.xy, vec2(-rip.x, rip.y) * 1.15 * smoothstep(0.38, 0.62, blot * 0.7 + big * 0.3) * nDistFade + grain * 0.12 * gFine, snd * 0.85);
+        gMapN.xy = mix(gMapN.xy, vec2(grain * 0.35 * gFine) + vec2(-crack, crack) * 0.2, own * 0.85);
+        vec2 dUv = vec2(vGPos.x * 0.034 + vGPos.z * 0.012, vGPos.z * 0.055);
+        gMapN.xy += snowK * (1.0 - soil) * vec2(texture2D(uWear, dUv - e2.xy).b - texture2D(uWear, dUv + e2.xy).b, texture2D(uWear, dUv + e2.yx).b - texture2D(uWear, dUv - e2.yx).b) * 0.5;
         gMapN.xy *= 1.0 - gPuddle * 0.92;
         vec3 gT = normalize(vTanX - normal * dot(normal, vTanX));
         vec3 gB = cross(gT, normal); // +z, where the texture's v grows
@@ -384,7 +479,7 @@ export function createGround(map, { size, aniso, fogUniforms = null }) {
       mesh.dispose();
       mat.dispose();
       tex.dispose();
-      typeMask.dispose();
+      typeMask.dispose(); typeMask2.dispose(); wear.dispose();
       details.dispose();
       noise.dispose();
     },
