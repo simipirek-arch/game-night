@@ -87,7 +87,7 @@ function callWolves(g, w) {
   const wolves = [...g.wildlife.values()].filter((x) => x.species === 'wolf').length, n = Math.min(B.wolves.max - wolves, Math.round(B.wolves.count[0] + B.wolves.count[1] * w.players));
   if (n <= 0) return;
   say(g, w, 'howl');
-  const spots = [...g.map.spawns.wildlife].sort((a, b) => Math.abs(Math.hypot(a.x - w.pos[0], a.z - w.pos[2]) - 25) - Math.abs(Math.hypot(b.x - w.pos[0], b.z - w.pos[2]) - 25));
+  const spots = [...g.world.map.spawns.wildlife].sort((a, b) => Math.abs(Math.hypot(a.x - w.pos[0], a.z - w.pos[2]) - 25) - Math.abs(Math.hypot(b.x - w.pos[0], b.z - w.pos[2]) - 25));
   for (let i = 0; i < n; i++) addWild(g, 'wolf', [spots[i % 3].x + i * 0.7, 0, spots[i % 3].z], { orders: 'hunt' });
 }
 /** In an arc to where the target will be. */

@@ -108,7 +108,7 @@ export class Bot {
   /** Hunters with work to do near the truck and the carcasses. Returns a place to walk to or null. */
   errand(now) {
     const act = (m) => { if (now > this.nextAct) { this.nextAct = now + 1000; this.send({ t: 'act', ...m }); } };
-    const { shop } = this.world.map, t = this.tr;
+    const { map } = this.world, shop = map.shops?.[this.R.zone?.i] ?? map.shop, t = this.tr;
     if (this.me.carry != null) return [shop.x, 0, shop.z];
     const near = (p) => Math.hypot(p[0] - this.pos[0], p[2] - this.pos[2]);
     const c = this.carcasses.filter((x) => x.where === 'ground' && near(x.p) < 25).sort((a, b) => near(a.p) - near(b.p))[0];

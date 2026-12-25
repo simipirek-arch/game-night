@@ -10,21 +10,47 @@ export const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 export const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 export const lerp = (a, b, t) => a + (b - a) * t;
 
-/** Height samples every metre with bilinear lookup. The client draws the terrain from the same samples. */
-export function heightGrid(half, fn) {
+/**
+ * Height samples every metre with bilinear lookup. The client draws the terrain from the same samples.
+ * Big maps: samples lie `step` metres apart outside of the core square [-core, core], where they stay a metre apart. heightAt.max = highest sample.
+ */
+export function heightGrid(half, fn, { core = half, step = 1 } = {}) {
+  if (core < half && step > 1) return twoGrids(half, fn, core, step);
   const n = half * 2 + 1;
   const data = new Float32Array(n * n);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) data[j * n + i] = fn(i - half, j - half);
+  const at = sampler(data, n, half, 1);
+  at.max = highest(data);
+  return at;
+}
+const highest = (data) => { let m = -Infinity; for (let i = 0; i < data.length; i++) if (data[i] > m) m = data[i]; return m; };
+function sampler(data, n, half, k) {
   const max = n - 1.0001;
   return (x, z) => {
-    let u = x + half, v = z + half;
+    let u = (x + half) * k, v = (z + half) * k;
     u = u < 0 ? 0 : u > max ? max : u;
     v = v < 0 ? 0 : v > max ? max : v;
-    const i = u | 0, j = v | 0, fu = u - i, fv = v - j, k = j * n + i;
-    const a = data[k] + (data[k + 1] - data[k]) * fu;
-    const b = data[k + n] + (data[k + n + 1] - data[k + n]) * fu;
+    const i = u | 0, j = v | 0, fu = u - i, fv = v - j, q = j * n + i;
+    const a = data[q] + (data[q + 1] - data[q]) * fu;
+    const b = data[q + n] + (data[q + n + 1] - data[q + n]) * fu;
     return a + (b - a) * fv;
   };
+}
+function twoGrids(half, fn, core, step) {
+  const n = half * 2 / step + 1, m = core * 2 + 1, far = new Float32Array(n * n), near = new Float32Array(m * m);
+  if (n % 1 || core % step) throw new Error('half * 2 and core must be multiples of step');
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+    const x = i * step - half, z = j * step - half;
+    if (Math.abs(x) <= core - step && Math.abs(z) <= core - step) continue; // never read
+    far[j * n + i] = fn(x, z);
+  }
+  const outer = sampler(far, n, half, 1 / step);
+  // On the seam both grids say the same, or the terrain would have a crack.
+  for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) near[j * m + i] = i === 0 || j === 0 || i === m - 1 || j === m - 1 ? outer(i - core, j - core) : fn(i - core, j - core);
+  const inner = sampler(near, m, core, 1);
+  const at = (x, z) => (x > -core && x < core && z > -core && z < core ? inner(x, z) : outer(x, z));
+  at.max = Math.max(highest(far), highest(near));
+  return at;
 }
 
 /** Hot in map building (every height sample), hence no destructuring. */
@@ -58,30 +84,63 @@ export function curve(points, closed, seg = 8) {
   return out;
 }
 
-export function createKit({ half, seed, baseType }) {
+const BIG = 110;          // half size from which a map has a core and districts
+const CELL = 8;           // metres of the grid that knows what stands where while the map is being built
+
+/** core = half size of the finely sampled square in the middle; the whole map when it is small. */
+export function createKit({ half, seed, baseType, core = half > BIG ? 80 : half }) {
   const colliders = [], props = [], paint = [];
   const rand = rng(seed);
   const range = (a, b) => a + (b - a) * rand();
   const pick = (list) => list[Math.floor(rand() * list.length)];
   let heightAt = () => 0;
 
-  // Ground types on a half-metre raster; later shapes cover earlier ones.
-  const gn = half * 4;
+  // Ground types on a raster of half metres, of whole metres outside of the core; later shapes cover earlier ones.
   const types = [baseType];
-  const raster = new Uint8Array(gn * gn);
+  const raster = (size, k) => ({ size, k, n: size * 2 * k, data: new Uint8Array((size * 2 * k) ** 2) });
+  const fine = raster(core, 2), rough = core < half ? raster(half, 1) : null;
   const typeId = (t) => { let i = types.indexOf(t); if (i < 0) i = types.push(t) - 1; return i; };
-  const gi = (v) => clamp(Math.floor((v + half) * 2), 0, gn - 1);
-  function fill(x0, z0, x1, z1, type, inside) {
-    const id = typeId(type);
-    for (let j = gi(z0); j <= gi(z1 - 0.01); j++) for (let i = gi(x0); i <= gi(x1 - 0.01); i++) {
-      if (!inside || inside((i + 0.5) / 2 - half, (j + 0.5) / 2 - half)) raster[j * gn + i] = id;
+  const gi = (R, v) => { const i = Math.floor((v + R.size) * R.k); return i < 0 ? 0 : i >= R.n ? R.n - 1 : i; };
+  function fillIn(R, x0, z0, x1, z1, id, inside) {
+    const { n, k, size, data } = R;
+    if (x1 <= -size || z1 <= -size || x0 >= size || z0 >= size) return;
+    const i0 = gi(R, x0), i1 = gi(R, x1 - 0.01), j1 = gi(R, z1 - 0.01);
+    for (let j = gi(R, z0); j <= j1; j++) {
+      if (!inside) { data.fill(id, j * n + i0, j * n + i1 + 1); continue; }
+      for (let i = i0; i <= i1; i++) if (inside((i + 0.5) / k - size, (j + 0.5) / k - size)) data[j * n + i] = id;
     }
   }
-  const groundType = (x, z) => types[raster[gi(z) * gn + gi(x)]];
+  function fill(x0, z0, x1, z1, type, inside) {
+    const id = typeId(type);
+    fillIn(fine, x0, z0, x1, z1, id, inside);
+    if (rough) fillIn(rough, x0, z0, x1, z1, id, inside);
+  }
+  const groundType = rough
+    ? (x, z) => { const R = x > -core && x < core && z > -core && z < core ? fine : rough; return types[R.data[gi(R, z) * R.n + gi(R, x)]]; }
+    : (x, z) => types[fine.data[gi(fine, z) * fine.n + gi(fine, x)]];
 
   const keep = []; // points that random placement must leave free
+  const areas = []; // [x0, z0, x1, z1] that random placement must leave free: lots, yards, roads
+
+  // What stands where. Filled on demand, because colliders are also pushed past the kit.
+  const cells = new Map();
+  let known = 0, kept = 0;
+  const cellKey = (i, j) => i * 4096 + j;
+  const put = (o, x0, z0, x1, z1) => {
+    for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++) for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) {
+      const key = cellKey(i, j), list = cells.get(key);
+      if (list) list.push(o); else cells.set(key, [o]);
+    }
+  };
+  function learn() {
+    for (; known < colliders.length; known++) {
+      const c = colliders[known];
+      if (c.t === 'cyl') put(c, c.x - c.r, c.z - c.r, c.x + c.r, c.z + c.r); else put(c, c.min[0], c.min[2], c.max[0], c.max[2]);
+    }
+    for (; kept < keep.length; kept++) { const p = keep[kept]; put({ t: 'keep', x: p.x, z: p.z }, p.x - 0.9, p.z - 0.9, p.x + 0.9, p.z + 0.9); }
+  }
   const kit = {
-    keep, half, rand, range, pick, colliders, props, paint, groundType, fill,
+    keep, areas, half, core, rand, range, pick, colliders, props, paint, groundType, fill,
     setHeight(fn) { heightAt = fn; },
     h: (x, z) => heightAt(x, z),
 
@@ -92,7 +151,13 @@ export function createKit({ half, seed, baseType }) {
       paint.push({ k: 'path', pts, w, type, ...opt });
       for (let s = 0; s < pts.length - 1; s++) {
         const p = [pts[s], pts[s + 1]], r = w / 2;
-        fill(Math.min(p[0][0], p[1][0]) - r, Math.min(p[0][1], p[1][1]) - r, Math.max(p[0][0], p[1][0]) + r, Math.max(p[0][1], p[1][1]) + r, type, (a, b) => distToPath(p, a, b) < r);
+        const [[ax, az], [bx, bz]] = p, dx = bx - ax, dz = bz - az, l2 = dx * dx + dz * dz || 1;
+        fill(Math.min(ax, bx) - r, Math.min(az, bz) - r, Math.max(ax, bx) + r, Math.max(az, bz) + r, type, (a, b) => {
+          let t = ((a - ax) * dx + (b - az) * dz) / l2;
+          t = t < 0 ? 0 : t > 1 ? 1 : t;
+          const ex = a - ax - dx * t, ez = b - az - dz * t;
+          return ex * ex + ez * ez < r * r;
+        });
       }
     },
     mark(x0, z0, x1, z1, c = 0xf2f2ee) { paint.push({ k: 'mark', x0, z0, x1, z1, c }); },
@@ -204,13 +269,19 @@ export function createKit({ half, seed, baseType }) {
 
     /** True when a disc at (x, z) is clear of colliders near the ground. */
     free(x, z, r, h = 2) {
+      learn();
       const y = heightAt(x, z);
-      for (const p of keep) if (Math.hypot(x - p.x, z - p.z) < r + 0.9) return false;
-      for (const c of colliders) {
-        if (c.t === 'cyl') { if (c.y0 < y + h && c.y1 > y + 0.05 && Math.hypot(x - c.x, z - c.z) < r + c.r) return false; continue; }
-        if (c.min[1] > y + h || c.max[1] < y + 0.05) continue;
-        const dx = x - clamp(x, c.min[0], c.max[0]), dz = z - clamp(z, c.min[2], c.max[2]);
-        if (dx * dx + dz * dz < r * r) return false;
+      for (const [x0, z0, x1, z1] of areas) if (x > x0 - r && x < x1 + r && z > z0 - r && z < z1 + r) return false;
+      const i1 = Math.floor((x + r) / CELL), j0 = Math.floor((z - r) / CELL), j1 = Math.floor((z + r) / CELL);
+      for (let i = Math.floor((x - r) / CELL); i <= i1; i++) for (let j = j0; j <= j1; j++) {
+        const list = cells.get(cellKey(i, j));
+        if (list) for (const c of list) {
+          if (c.t === 'keep') { if (Math.hypot(x - c.x, z - c.z) < r + 0.9) return false; continue; }
+          if (c.t === 'cyl') { if (c.y0 < y + h && c.y1 > y + 0.05 && Math.hypot(x - c.x, z - c.z) < r + c.r) return false; continue; }
+          if (c.min[1] > y + h || c.max[1] < y + 0.05) continue;
+          const dx = x - clamp(x, c.min[0], c.max[0]), dz = z - clamp(z, c.min[2], c.max[2]);
+          if (dx * dx + dz * dz < r * r) return false;
+        }
       }
       return true;
     },

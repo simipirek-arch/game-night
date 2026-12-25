@@ -54,7 +54,7 @@ for (const id of Object.keys(MAPS)) {
 
   test(`${id}: basic shape`, () => {
     assert.equal(map.id, id);
-    assert.ok(map.colliders.length < 900, `${map.colliders.length} colliders`);
+    assert.ok(map.colliders.length < (map.districts ? 12000 : 900), `${map.colliders.length} colliders`);
     assert.ok(hunters.length >= 8 && animals.length >= 16 && wildlife.length >= 20);
     for (const c of map.colliders) {
       if (c.t === 'cyl') assert.ok(c.y1 > c.y0 && c.r > 0, JSON.stringify(c));

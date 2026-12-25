@@ -242,8 +242,9 @@ export function moveToOpenSpot(g) {
 }
 
 /** Moves the empty truck somewhere, standing on its wheels. */
-export function placeTruck(g, x, z) {
+export function placeTruck(g, x, z, yaw = g.truck.yaw) {
   const t = g.truck;
+  t.yaw = yaw;
   for (const id of t.seats) if (id !== null && g.players.has(id)) exitTruck(g, g.players.get(id));
   Object.assign(t, { pos: [x, g.world.groundAt(x, z), z], vel: [0, 0, 0], pitch: 0, roll: 0, steer: 0, owner: null, holdUntil: g.now + HANDOVER, repeats: 0, anchor: null, flipped: false, hp: t.maxHp });
   updateMatrix(t);

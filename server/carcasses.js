@@ -2,6 +2,7 @@
 import { ANIMALS, TRUCK } from '../shared/defs.js';
 import { r2, rv } from './protocol.js';
 import { dist, dist2d, isAlive, isHunter } from './actors.js';
+import { shareAt } from './zones.js';
 import { closestOnTruck, toLocal, toWorld } from './truck.js';
 
 const BODY = { radius: 0.3, height: 0.5, step: 0.15 };
@@ -19,7 +20,7 @@ export function spawnCarcass(g, actor) {
     id: g.nextCarcass++, s: actor.species, where: 'ground', slot: null, by: null,
     pos: [actor.pos[0], actor.pos[1] + 0.3, actor.pos[2]],
     vel: [actor.vel[0] * 0.4, 3, actor.vel[2] * 0.4], ry: actor.yaw,
-    wild: actor.wild === true, gold: actor.gold === true, boss: actor.boss === true, name: actor.name, asleep: false, moved: true, noCatchUntil: 0, touchedBy: null,
+    wild: actor.wild === true, gold: actor.gold === true, boss: actor.boss === true, name: actor.name, asleep: false, moved: true, noCatchUntil: 0, touchedBy: null, share: shareAt(g, actor.pos), // what it is worth: half when it died outside of the zone
   };
   g.carcasses.set(c.id, c);
   g.dirtyC = true;

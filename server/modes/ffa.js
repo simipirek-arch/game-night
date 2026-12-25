@@ -4,7 +4,8 @@ import { isAlive, isHunter, nameOf } from '../actors.js';
 import { populate, removeWild } from '../ai.js';
 import { dropCarried, spawnCarcass } from '../carcasses.js';
 import { maxHpOf, refillAmmo, resetEconomy } from '../economy.js';
-import { exitTruck, leaveSeat } from '../truck.js';
+import { exitTruck, leaveSeat, resetTruck } from '../truck.js';
+import { hiddenSpot, pointsFor, shareAt, useZone } from '../zones.js';
 import { assists, farSpot, revive, setPhase, settle, spawnAnimalAt } from './common.js';
 
 const T = FFA_MODE, P = T.points;
@@ -14,7 +15,7 @@ const rank = (a, b) => b.pts - a.pts || b.kills - a.kills || a.deaths - b.deaths
 /** Far from everybody else, looking towards the middle. */
 function spawn(g, p) {
   const { animals, wildlife, hunters } = g.map.spawns, others = all(g).filter((q) => q !== p);
-  const s = farSpot(g, [...animals, ...wildlife, ...hunters.slice(0, 2)], others), spot = { x: s.x, z: s.z, yaw: Math.atan2(s.x, s.z) };
+  const s = g.match.phase === 'live' && hiddenSpot(g, others) || farSpot(g, [...animals, ...wildlife, ...hunters.slice(0, 2)], others), spot = { x: s.x, z: s.z, yaw: Math.atan2(s.x, s.z) };
   p.role = p.nextRole;
   p.lives = 1;
   arise(g, p, spot);
@@ -49,11 +50,11 @@ function score(g, p, pts, money = 0) {
 }
 
 function kill(g, a, by, w) {
-  const killer = by && !by.wild && by !== a ? by : null;
+  const killer = by && !by.wild && by !== a ? by : null, share = shareAt(g, a.pos);
   let as;
   if (a.wild) {
     spawnCarcass(g, a);
-    if (killer) score(g, killer, a.boss ? BOSS.points : 0, a.boss ? BOSS.reward : T.wildKillMoney);
+    if (killer) score(g, killer, a.boss ? BOSS.points : 0, a.boss ? BOSS.reward : Math.round(T.wildKillMoney * share));
     removeWild(g, a);
   } else {
     dropCarried(g, a);
@@ -66,7 +67,7 @@ function kill(g, a, by, w) {
     if (killer) {
       const wanted = g.match.leader === a.id;
       killer.kills++;
-      score(g, killer, (isHunter(a) ? P.hunterKill : P.animalKill) + (wanted ? P.bounty : 0), T.killMoney + (wanted ? T.bounty : 0));
+      score(g, killer, pointsFor(g, killer.id, isHunter(a) ? P.hunterKill : P.animalKill, share) + (wanted ? P.bounty : 0), Math.round(T.killMoney * share) + (wanted ? T.bounty : 0));
     }
   }
   g.dirtyR = true;
@@ -89,7 +90,9 @@ export default {
   rules: { wildlife: T.wildlife, eatTime: T.eatTime, prepTime: T.prepTime, wildHuntsAll: true, buyAnywhere: T.shopTime },
 
   start(g) {
-    g.match = { score: { A: 0, B: 0 }, half: 1, round: 1, hunters: null, leader: null, spotAt: Infinity, event: null };
+    useZone(g, 0);
+    if (g.zone) resetTruck(g.truck, g.map, g.world);
+    g.match = { zone: 0, zoneAt: Infinity, score: { A: 0, B: 0 }, half: 1, round: 1, hunters: null, leader: null, spotAt: Infinity, event: null };
     for (const p of g.players.values()) enter(g, p);
     populate(g);
     g.bossAt = g.now + (T.prepTime + g.settings.ffaTime * (0.4 + g.random() * 0.2)) * 1000; // Brumla visits every match once
@@ -100,6 +103,10 @@ export default {
     const m = g.match;
     if (m.phase === 'live') {
       for (const p of g.players.values()) if (p.st === 'dead' && g.now >= p.respawnAt) spawn(g, p);
+      if (g.now >= m.zoneAt) { // the hunt moves on, and the shop with it
+        m.zoneAt = g.now + T.zoneTime * 1000;
+        if (useZone(g, ++m.zone)) g.emit({ t: 'msg', m: `Lov se stěhuje, nový revír: ${g.zone.name}. Výkup je teď tam.` });
+      }
       if (g.now >= m.spotAt) {
         m.spotAt = g.now + T.spotEvery * 1000;
         const p = g.players.get(m.leader);
@@ -110,11 +117,12 @@ export default {
     if (m.phase === 'prep') {
       for (const p of g.players.values()) p.spawnedAt = g.now; // the shield and the shop start now
       m.spotAt = g.now + T.spotEvery * 1000;
+      if (g.zone) m.zoneAt = g.now + T.zoneTime * 1000;
       setPhase(g, 'live', g.settings.ffaTime);
     } else if (m.phase === 'live') finish(g);
     else g.finished = true;
   },
-  resume(g, away) { g.match.spotAt += away; g.bossAt += away; },
+  resume(g, away) { g.match.spotAt += away; g.match.zoneAt += away; g.bossAt += away; },
 
   join(g, p) { enter(g, p); if (g.match.phase === 'matchEnd') p.st = 'spectate'; },
   leave(g, p) { if (g.match.leader === p.id) { g.match.leader = null; findLeader(g); } g.dirtyR = true; },
@@ -146,9 +154,9 @@ export default {
   bountyOf: (g, p) => (g.match.leader === p.id ? T.bounty : 0),
   onFlip(g, by) { if (!by.wild && !isHunter(by)) score(g, by, 0, ANIMAL_MONEY.truckFlip); },
   onSale(g, c, by) {
-    const money = ANIMALS[c.s].value * (c.boss ? BOSS.value : 1), pts = c.wild ? P.wildSale : P.sale;
+    const share = c.share ?? 1, money = Math.round(ANIMALS[c.s].value * (c.boss ? BOSS.value : 1) * share), pts = pointsFor(g, by?.id ?? 0, c.wild ? P.wildSale : P.sale, share);
     if (by) { by.sold++; score(g, by, pts, money); }
-    g.emit({ t: 'sold', by: by?.id ?? null, money, pts, s: c.s });
+    g.emit({ t: 'sold', by: by?.id ?? null, money, pts, s: c.s, half: share < 1 || undefined });
   },
   onEaten(g, p, c) {
     p.hp = p.maxHp;

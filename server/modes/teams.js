@@ -10,6 +10,7 @@ import { resetTruck } from '../truck.js';
 import { endSpecial } from '../specials.js';
 import { endArms } from '../arms.js';
 import { endEffects } from '../effects.js';
+import { hiddenSpot, pointsFor, shareAt, useZone } from '../zones.js';
 import { around, assists as sharedAssists, byRole, setPhase, settle, spawnAnimalAt, spawnHunter } from './common.js';
 
 const T = TEAM_MODE;
@@ -44,6 +45,7 @@ function startRound(g) {
   g.projectiles.clear();
   g.carcasses.clear();
   g.dirtyC = true;
+  if (useZone(g, g.match.round - 1) || g.match.half === 2 && g.match.round === 1 && g.zone) g.emit({ t: 'msg', m: `Dnešní revír: ${g.zone.name}.` });
   resetTruck(g.truck, g.map, g.world);
   let i = 0;
   for (const p of g.players.values()) {
@@ -58,6 +60,8 @@ function startRound(g) {
 /** Animals appear at a random spot among those farthest from the hunters. */
 function spawnAnimal(g, p) {
   const hunters = side(g, 'hunter').filter(isAlive), animals = side(g, 'animal').filter((a) => a !== p && isAlive(a));
+  const hidden = g.match.phase === 'live' && hiddenSpot(g, hunters);
+  if (hidden) { spawnAnimalAt(g, p, hidden); return; }
   const near = (s, list) => list.reduce((d, h) => Math.min(d, Math.hypot(h.pos[0] - s.x, h.pos[2] - s.z)), 80);
   const ranked = g.map.spawns.animals
     .map((s) => ({ s, d: near(s, hunters) + Math.min(near(s, animals), 8) * 3 + g.random() * 20 }))
@@ -112,16 +116,16 @@ function killHunter(g, p) {
   p.deaths++;
   g.dirtyR = true;
   const by = g.players.get(d.by);
-  if (by && by.role === 'animal') { by.kills++; by.pts += T.hunterKillPoints; g.match.score[by.team] += T.hunterKillPoints; by.money += ANIMAL_MONEY.kill + bountyOf(g, p); }
+  if (by && by.role === 'animal') { by.kills++; const n = pointsFor(g, by.team, T.hunterKillPoints, shareAt(g, p.pos)); by.pts += n; g.match.score[by.team] += n; by.money += ANIMAL_MONEY.kill + bountyOf(g, p); }
   g.emit({ t: 'kill', id: p.id, by: d.by, w: d.w, name: p.name, byName: d.byName, as: d.as });
 }
 
 function killAnimal(g, a, by, w) {
-  const m = g.match;
+  const m = g.match, share = shareAt(g, a.pos);
   spawnCarcass(g, a);
   a.st = 'dead';
   const hunter = by && isHunter(by) ? by : null;
-  if (hunter) hunter.money += a.wild ? T.wildKillMoney : T.killMoney;
+  if (hunter) hunter.money += Math.round((a.wild ? T.wildKillMoney : T.killMoney) * share);
   if (a.wild) {
     if (hunter) m.score[m.hunters] += T.wildKillPoints;
     if (a.boss && hunter) bossDown(g, a, hunter);
@@ -136,8 +140,9 @@ function killAnimal(g, a, by, w) {
     a.respawnAt = a.lives > 0 ? g.now + T.respawnTime * 1000 : null;
     if (hunter) {
       hunter.kills++;
-      hunter.pts += T.killPoints;
-      m.score[m.hunters] += T.killPoints;
+      const n = pointsFor(g, m.hunters, T.killPoints, share);
+      hunter.pts += n;
+      m.score[m.hunters] += n;
     }
   }
   const as = a.wild ? undefined : assists(g, a, hunter);
@@ -214,13 +219,13 @@ export default {
   },
 
   onSale(g, c, by) {
-    const m = g.match, hunters = side(g, 'hunter'), money = ANIMALS[c.s].value * (c.gold ? EVENTS.goldduck.value : c.boss ? BOSS.value : 1);
-    const pts = c.wild ? T.wildSalePoints : T.salePoints;
+    const m = g.match, hunters = side(g, 'hunter'), share = c.share ?? 1, money = Math.round(ANIMALS[c.s].value * (c.gold ? EVENTS.goldduck.value : c.boss ? BOSS.value : 1) * share);
+    const pts = pointsFor(g, m.hunters, c.wild ? T.wildSalePoints : T.salePoints, share);
     for (const p of hunters) p.money += Math.round(money / hunters.length);
     m.score[m.hunters] += pts;
     if (by) { by.sold++; by.sales++; by.pts += pts; }
     g.dirtyR = true;
-    g.emit({ t: 'sold', by: by?.id ?? null, money, pts, s: c.s, gold: c.gold || undefined });
+    g.emit({ t: 'sold', by: by?.id ?? null, money, pts, s: c.s, gold: c.gold || undefined, half: share < 1 || undefined });
   },
 
   bountyOf,

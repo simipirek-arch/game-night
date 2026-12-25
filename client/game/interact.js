@@ -5,7 +5,8 @@ import { toTruckLocal } from './truck.js';
 const REACH = 2.6, REVIVE_REACH = 2.4, RIGHT_REACH = 2.2, STEAL_REACH = 3;
 const SEAT_LABELS = ['za volant', 'vedle řidiče', 'na korbu vlevo', 'na korbu vpravo'];
 
-export function createInteract({ vehicle, carcasses, actors }) {
+/** zone (client/game/zone.js) is optional: without it there are no burrows. */
+export function createInteract({ vehicle, carcasses, actors, zone = null }) {
   const local = [0, 0, 0], seat = [0, 0, 0];
   const dist = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
   const NONE = { prompt: null, press: null, hold: null };
@@ -41,6 +42,16 @@ export function createInteract({ vehicle, carcasses, actors }) {
     return best;
   }
 
+  /** An animal at a burrow travels to the one it looks at. */
+  function burrow(p, yaw) {
+    const from = zone.at(p);
+    if (from < 0) return NONE;
+    const wait = zone.wait(performance.now()), to = wait > 0 ? null : zone.pick(from, p, yaw);
+    if (wait > 0) return { prompt: `Nora se čistí ještě ${Math.ceil(wait)} s`, press: null, hold: null };
+    if (!to) return { prompt: 'Nora: podívej se směrem, kam chceš', press: null, hold: null };
+    return { prompt: `F – norou: ${to.name} (${Math.round(to.dist)} m)`, press: { a: 'burrow', to: to.i }, hold: null };
+  }
+
   return {
     /** me = own row of R.players, p = feet position. Returns {prompt, press: message|null, hold: {k, id, label}|null}. */
     find(me, R, p, yaw) {
@@ -73,6 +84,7 @@ export function createInteract({ vehicle, carcasses, actors }) {
         if (i >= 0) return { prompt: me.carry != null ? 'F – naložit a nasednout' : `F – nasednout ${SEAT_LABELS[i]}`, press: { a: 'enter', seat: i }, hold: null };
       }
       if (me.carry != null) return { prompt: 'G – hodit úlovek', press: { a: 'drop' }, hold: null };
+      if (!hunter && zone) return burrow(p, yaw);
       return NONE;
     },
   };

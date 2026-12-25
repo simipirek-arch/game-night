@@ -77,6 +77,7 @@ async function main([map = 'city', seconds = '60', cpu = '0.1', count = '8', bra
   const server = spawn('sh', ['-c', `${group ? `echo $$ > ${group.dir}/cgroup.procs; ` : ''}exec "$0" "$@"`, process.execPath, entry, 'serve'], { env: { ...process.env, PORT: String(port), BRAWL: brawl === '-' ? '' : brawl, WAVE: wave }, stdio: ['ignore', 'inherit', 'inherit'] });
   const url = `http://127.0.0.1:${port}`, bots = [];
   const usage = () => { const f = readFileSync(`/proc/${server.pid}/stat`, 'utf8').split(' '); return (Number(f[13]) + Number(f[14])) * 10; }; // ms of CPU
+  const system = () => Number(readFileSync(`/proc/${server.pid}/stat`, 'utf8').split(' ')[14]) * 10;
   const rss = () => Number(/VmRSS:\s+(\d+)/.exec(readFileSync(`/proc/${server.pid}/status`, 'utf8'))[1]) / 1024;
   const peak = () => Number(/VmHWM:\s+(\d+)/.exec(readFileSync(`/proc/${server.pid}/status`, 'utf8'))[1]) / 1024;
   try {
@@ -96,7 +97,7 @@ async function main([map = 'city', seconds = '60', cpu = '0.1', count = '8', bra
     console.log(`map ${map}: first snapshot ${Math.round(performance.now() - t1)} ms after start`);
     while (bots[0].R?.phase !== 'live') await sleep(50);
     for (const b of bots) { b.arrivals.length = b.rtts.length = b.bytes = 0; b.types = {}; }
-    const before = usage(), lag = [], from = performance.now();
+    const before = usage(), kernel = system(), lag = [], from = performance.now();
     const stat0 = group?.stat();
     const probe = setInterval(async () => { const t = performance.now(); try { await fetch(`${url}/healthz`); lag.push(performance.now() - t); } catch { /* closing */ } }, 250);
     await sleep(Number(seconds) * 1000);
@@ -105,7 +106,7 @@ async function main([map = 'city', seconds = '60', cpu = '0.1', count = '8', bra
     const gaps = bots.flatMap((b) => b.arrivals.slice(1).map((a, i) => a[0] - b.arrivals[i][0]));
     const ticks = bots[0].arrivals.slice(1).map((a, i) => a[1] - bots[0].arrivals[i][1]);
     const late = bots.flatMap((b) => { const d = b.arrivals.map((a) => a[0] - a[1]), m = Math.min(...d); return d.map((x) => x - m); });
-    console.log(`server CPU ${((usage() - before) / wall).toFixed(1)} ms/s, RSS ${rss().toFixed(0)} MB, peak ${peak().toFixed(0)} MB, down ${(bots.reduce((n, b) => n + b.bytes, 0) / bots.length / wall / 1024).toFixed(1)} KB/s per client`);
+    console.log(`server CPU ${((usage() - before) / wall).toFixed(1)} ms/s (${((system() - kernel) / wall).toFixed(1)} of it in the kernel), RSS ${rss().toFixed(0)} MB, peak ${peak().toFixed(0)} MB, down ${(bots.reduce((n, b) => n + b.bytes, 0) / bots.length / wall / 1024).toFixed(1)} KB/s per client`);
     const types = {};
     for (const b of bots) for (const [k, n] of Object.entries(b.types)) types[k] = (types[k] ?? 0) + n / bots.length / wall;
     console.log(`bytes/s per client by type:  ${Object.entries(types).sort((a, b) => b[1] - a[1]).filter(([, n]) => n >= 1).map(([k, n]) => `${k} ${n.toFixed(0)}`).join('  ')}`);

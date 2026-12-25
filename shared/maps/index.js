@@ -12,7 +12,7 @@ export function buildMap(id) {
   const build = BUILDERS[id];
   if (!build) throw new Error(`Unknown map: ${id}`);
   const map = build();
-  map.gadgets = gadgetsOf(id);
+  map.gadgets = gadgetsOf(id, map.heightAt);
   map.colliders.push(...gadgetColliders(map.gadgets));
   return map;
 }

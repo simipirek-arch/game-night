@@ -12,6 +12,7 @@ import { nextPoint, routeTo, stopWay, unwedge } from './nav.js';
 import { launchPoop } from './projectiles.js';
 import { devour, dropCarried, ejectFromBed, pickup, steal } from './carcasses.js';
 import { closestOnTruck, damageTruck, ramGuard } from './truck.js';
+import { WILD_GONE, hiddenSpot, wildSpot } from './zones.js';
 import { trampleGadgets } from './gadgets.js';
 
 const SHY = new Set(['duck', 'rabbit']);
@@ -54,6 +55,7 @@ function spawnWild(g, gold = false, boss = false) {
   const species = boss ? 'bear' : gold ? 'duck' : nextSpecies(g), spots = g.map.spawns.wildlife;
   // Ducks and wolves join their own kind.
   const mate = !boss && (species === 'duck' || species === 'wolf') ? [...g.wildlife.values()].find((w) => w.species === species && !w.gold) : null;
+  if (g.zone && live(g)) { const s = wildSpot(g, mate); return addWild(g, species, [s.x, 0, s.z], { gold, boss }); }
   let best = spots[0], score = -Infinity;
   for (let i = 0; i < 6; i++) { // random spot, preferring one away from hunters
     const s = spots[Math.floor(g.random() * spots.length)];
@@ -70,7 +72,7 @@ export function addWild(g, species, [x, , z], more = {}) {
   const spec = more.boss ? BOSS : ANIMALS[species], hp = more.hp ?? spec.hp;
   const w = {
     id: g.nextWild++, wild: true, gold: false, boss: false, role: 'animal', online: true, st: 'alive', species, maxHp: hp,
-    pos: [x, g.world.groundAt(x, z), z], vel: [0, 0, 0], yaw: g.random() * TAU, flags: F.GROUND,
+    pos: [x, g.world.groundAt(x, z, g.map.heightAt(x, z) + 1.8), z], vel: [0, 0, 0], yaw: g.random() * TAU, flags: F.GROUND,
     mood: 'idle', heading: 0, speed: 0, thinkAt: g.now + g.random() * 500, moodUntil: 0, target: null, way: null, wayTo: null,
     biteAt: 0, stunUntil: 0, hurtAt: -1e9, stuck: 0, grounded: true, carry: null, seat: null, special: null,
     said: null, saidAt: 0, readyAt: 0, home: [x, 0, z], bombs: 0, hurtOnce: false, loot: null, floor: 0,
@@ -285,9 +287,10 @@ function thinkDuck(g, w, near, d) {
 /** Somewhere quiet: water when there is some, else a roof or a meadow. */
 function landing(g, w) {
   const { spawns, waterLevel, heightAt, half } = g.map;
+  const near = g.zone ? g.world.map.spawns.wildlife.filter((s) => Math.hypot(s.x - w.pos[0], s.z - w.pos[2]) < 90) : null, pool = near?.length ? near : spawns.wildlife;
   let best = null, score = -Infinity;
   for (let i = 0; i < 8; i++) {
-    const s = spawns.wildlife[Math.floor(g.random() * spawns.wildlife.length)], lim = half - 8;
+    const s = pool[Math.floor(g.random() * pool.length)], lim = half - 8;
     const x = Math.max(-lim, Math.min(lim, s.x + (g.random() - 0.5) * 30)), z = Math.max(-lim, Math.min(lim, s.z + (g.random() - 0.5) * 30));
     const [, d] = nearestHunter(g, [x, 0, z]);
     const wet = waterLevel !== null && heightAt(x, z) < waterLevel, roof = g.world.groundAt(x, z) - heightAt(x, z) > 2.5;
@@ -706,7 +709,20 @@ function bite(g, w) {
   damage(g, t, leap ? WILD.wolf.pounce.dmg : atk.dmg * WILD.biteScale, { by: w, w: w.species, p: centre(t) });
 }
 
+/** Big maps: whoever has lost all hunters is taken away and comes back near them. */
+function gather(g) {
+  for (const w of g.wildlife.values()) {
+    if (w.brain || w.carry !== null || nearestHunter(g, w.pos)[1] < WILD_GONE || nearestHunter(g, w.pos)[0] === null) continue;
+    g.wildlife.delete(w.id);
+    g.dirtyW = true;
+    if (w.sawing) saw(g, w, false);
+    if (!w.gold && !w.boss && g.mode.rules.wildlife) { if (w.loot) giveBack(g, w); g.wildQueue.unshift(g.now); continue; }
+    const s = hiddenSpot(g, [...g.players.values()].filter((p) => isPrey(g, p)), [45, 95], g.world.map.spawns.wildlife);
+    if (s) addWild(g, w.species, [s.x, 0, s.z], { gold: w.gold, boss: w.boss, hp: w.hp, maxHp: w.maxHp, arm: w.arm, orders: w.orders, hurtBy: w.hurtBy, loot: w.loot });
+  }
+}
 export function stepWildlife(g) {
+  if (g.zone && g.tick % 20 === 0 && live(g)) gather(g);
   while (g.wildQueue.length && g.wildQueue[0] <= g.now && live(g)) { g.wildQueue.shift(); spawnWild(g); }
   if (g.now >= g.bossAt && live(g)) wakeBoss(g);
   for (const w of g.wildlife.values()) {

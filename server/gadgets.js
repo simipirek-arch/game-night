@@ -10,7 +10,7 @@ import { root } from './effects.js';
 import { toLocal } from './truck.js';
 
 export const READY = 0, BURNING = 1, USED = 2;
-const TICKET = /^g(\d{1,2})$/;     // id of a thing in the hits of a shot
+const TICKET = /^g(\d{1,3})$/;     // id of a thing in the hits of a shot
 const AIM_SLACK = 1.2;             // metres a reported hit may pass beside the thing
 const BOUNCE_AGAIN = 500, SNACK_BELOW = 0.6; // ms; share of the health below which a bot eats
 const def = (x) => GADGETS[x.type];

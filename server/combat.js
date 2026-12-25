@@ -32,6 +32,7 @@ export function push(g, a, v) {
 /** Apply damage after the mode's team rules. src = {by: actor|null, w, part?, p?, blast?: true for explosions}. */
 export function damage(g, a, raw, { by = null, w = null, part = 'body', p = null, blast = false }) {
   if (g.match.phase !== 'live' || !isAlive(a)) return;
+  if (a.travel) return; // deep under the ground
   if (isBurrowed(a)) { if (!blast) return; raw *= ANIMALS[a.species].special.blast; } else if (a.special?.type === 'tough') raw *= 1 - ANIMALS[a.species].special.reduce;
   const amt = Math.min(a.hp, Math.round(raw * (by ? g.mode.damageScale(g, by, a, w, part) : 1)));
   if (!(amt > 0)) return;

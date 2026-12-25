@@ -52,10 +52,10 @@ export class FakeSocket {
 }
 
 /** Room with n joined players, a manual clock and seeded randomness. */
-export function setup(n = 2, settings = {}) {
+export function setup(n = 2, settings = {}, getWorld = testWorld) {
   const clock = { ms: 1000 };
   const errors = [];
-  const room = new Room({ code: 'TESTX', now: () => clock.ms, getWorld: testWorld, random: rng(7), log: (...a) => errors.push(a) });
+  const room = new Room({ code: 'TESTX', now: () => clock.ms, getWorld, random: rng(7), log: (...a) => errors.push(a) });
   const players = Array.from({ length: n }, (_, i) => room.join(new FakeSocket(), `P${i + 1}`, null).player);
   room.message(players[0], { t: 'settings', ...settings });
   const h = {
