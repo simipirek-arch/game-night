@@ -4,7 +4,7 @@ import { el, setText, setShown, setClass, setTransform, setVar, replay } from '.
 import { weaponSvg } from './weapons.js';
 import { GOALS, TEAM_NAMES, SEAT_NAMES, causeName, clock, money, plural } from './text.js';
 
-const COMPASS_ICONS = { shop: '🏪', truck: '🛻', mate: '▲', down: '✚', hunter: '🎯', bounty: '★' };
+const COMPASS_ICONS = { shop: '🏪', truck: '🛻', mate: '▲', down: '✚', hunter: '🎯', zone: '◎', burrow: '●', bounty: '★' };
 const GOALS_TIME = 25; // seconds of the first hunt with the quick-start checklist
 const COMPASS_RANGE = Math.PI / 2; // bearing shown at the ends of the strip
 const LABEL_WIDTH = 3.4; // rem
@@ -132,6 +132,18 @@ export function createHud(crosshair, { onStreak } = {}) {
   const compass = el('div', 'compass');
 
   const net = el('div', 'net');
+
+  // Name of the district the player has just entered
+  const place = el('div', 'place');
+  place.hidden = true;
+  let placeTimer = 0;
+  function showPlace(name, hunted) {
+    place.replaceChildren(name, el('small', null, hunted ? 'loviště' : ''));
+    replay(place, 'show');
+    setShown(place, true);
+    clearTimeout(placeTimer);
+    placeTimer = setTimeout(() => setShown(place, false), 3200);
+  }
 
   // Low-HP peripheral red vignette (keeps screen centre completely clear)
   const lowHpVignette = el('div', 'low-hp-vignette');
@@ -280,7 +292,7 @@ export function createHud(crosshair, { onStreak } = {}) {
   }
 
   const node = el('div', 'hud',
-    lowHpVignette, crosshair.node, topbar, roundEvent, objective, compass, net, goals,
+    lowHpVignette, crosshair.node, topbar, roundEvent, objective, compass, place, net, goals,
     vitals, armoury, animalHud, status, staminaBox, truckPanel, carry, stateBox, spectatorBar, killcamNode,
   );
 
@@ -415,7 +427,7 @@ export function createHud(crosshair, { onStreak } = {}) {
       const bare = labelled.some((other) => Math.abs(other - x) < LABEL_WIDTH);
       setClass(mark.root, 'bare', bare);
       if (!bare) labelled.push(x);
-      setText(mark.dist, `${Math.round(item.dist)} m`);
+      setText(mark.dist, item.kind === 'zone' && item.dist < 1 ? 'jsi uvnitř' : `${Math.round(item.dist)} m`);
     }
     for (const [key, mark] of marks) {
       if (!seen.has(key)) {
@@ -716,8 +728,8 @@ export function createHud(crosshair, { onStreak } = {}) {
     const hunter = R.hunters === me.team && me.role !== 'animal';
     if (R.phase === 'prep') {
       return hunter
-        ? ['Jsi lovec', 'Nakup u obchodu (B) a nasedni do pickupu.']
-        : ['Jsi zvěř', `Vyber zvíře (1–5), nakup na Černém trhu (B) a schovej se. Loví tým ${TEAM_NAMES[R.hunters] ?? TEAM_NAMES[otherTeam(me.team)]}.`];
+        ? [R.zone ? `Loví se: ${R.zone.name}` : 'Jsi lovec', `${R.zone ? 'Jsi lovec. ' : ''}Nakup u obchodu (B) a nasedni do pickupu.${R.zone ? ' Mapa je na M.' : ''}`]
+        : [R.zone ? `Loví se: ${R.zone.name}` : 'Jsi zvěř', `${R.zone ? 'Jsi zvěř. ' : ''}Vyber zvíře (1–5), nakup na Černém trhu (B) a schovej se. Loví tým ${TEAM_NAMES[R.hunters] ?? TEAM_NAMES[otherTeam(me.team)]}.`];
     }
     if (R.phase === 'live') {
       return hunter
@@ -729,6 +741,7 @@ export function createHud(crosshair, { onStreak } = {}) {
 
   function clear() {
     setShown(killcamNode, false);
+    setShown(place, false);
     setShown(lowHpVignette, false);
     lastHp = null;
     lastAmmo = null;
@@ -739,5 +752,5 @@ export function createHud(crosshair, { onStreak } = {}) {
     lastKills = null;
   }
 
-  return { node, update, phaseBanner, killcam, clear };
+  return { node, update, phaseBanner, killcam, showPlace, clear };
 }

@@ -117,10 +117,10 @@ export function installModes(ui, root, { emit, myId, host }) {
   /** [title, text] for the middle of the screen when a phase starts. */
   function news(R, me) {
     if (R.mode === 'coop') {
-      if (R.phase === 'prep') return [`Vlna ${R.wave.n} z ${R.wave.of}: ${R.wave.name}`, `${R.reason ? `${R.reason} ` : ''}Nakup (B) a připrav se.`];
+      if (R.phase === 'prep') return [`Vlna ${R.wave.n} z ${R.wave.of}: ${R.wave.name}`, `${R.reason ? `${R.reason} ` : ''}${R.zone ? `Loví se: ${R.zone.name}. ` : ''}Nakup (B) a připrav se.`];
       return R.phase === 'live' ? [R.wave.name, R.wave.desc] : null;
     }
-    if (R.phase === 'prep') return ['Všichni proti všem', `Vyber si, za koho budeš (N). Lovec za ${FFA_MODE.points.hunterKill}, zvíře za ${FFA_MODE.points.animalKill} body.`];
+    if (R.phase === 'prep') return ['Všichni proti všem', `Vyber si, za koho budeš (N). Lovec za ${FFA_MODE.points.hunterKill}, zvíře za ${FFA_MODE.points.animalKill} body.${R.zone ? ` Loví se: ${R.zone.name}, mapa je na M.` : ''}`];
     return R.phase === 'live' ? ['Boj začal!', me.role === 'hunter' ? 'Střílej všechno, co se hýbe. Úlovky nos do výkupu.' : 'Zabíjej lovce i zvěř a žer úlovky.'] : null;
   }
   ui.hud = (state) => {

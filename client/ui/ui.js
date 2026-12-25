@@ -6,6 +6,7 @@ import { createHome } from './home.js';
 import { createLobby } from './lobby.js';
 import { createCrosshair } from './crosshair.js';
 import { createHud } from './hud.js';
+import { createFullMap } from './fullMap.js';
 import { createFeed } from './feed.js';
 import { createShop } from './shop.js';
 import { createAnimalShop } from './animalShop.js';
@@ -100,6 +101,7 @@ export function createUI(root) {
   const scoreboard = createScoreboard();
   const matchEnd = createMatchEnd(emit);
   const loadingScreen = createLoadingScreen();
+  const fullMap = createFullMap(hud.node);
 
   // Keep UI-owned settings (crosshair colour/size, damage numbers) applied immediately.
   const pause = createPause(settings, (ev, data) => {
@@ -195,6 +197,10 @@ export function createUI(root) {
     popup: feed.popup,
     chat: feed.addChat,
     banner: feed.showBanner,
+    /** Name of a district under the compass; hunted = it is the hunting ground. */
+    place: hud.showPlace,
+    /** The whole map (M): setMap, show, open, draw. */
+    map: fullMap,
     shop(open, state) {
       if (open && shop.node.hidden) shop.opened();
       if (open) animalShop.node.hidden = true;

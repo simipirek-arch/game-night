@@ -847,11 +847,23 @@ export function posterAtlas(maxAniso = 8) {
 
 /** Packs all sign texts into one canvas; returns the texture and a uv rectangle per sign. */
 export function signAtlas(signs) {
-  const W = 2048, H = 1024, [c, g] = canvas(W, H), rects = [];
-  let x = 0, y = 0, row = 0;
-  for (const s of signs) {
-    const ppm = Math.min(120, 700 / s.w), w = Math.ceil(s.w * ppm), h = Math.ceil(s.h * ppm);
-    if (x + w + 4 > W) { x = 0; y += row + 4; row = 0; }
+  const W = 2048, cells = new Map(), key = (s) => [s.text, s.bg, s.fg, s.w, s.h].join('|');
+  let H, x, y, row;
+  // Equal signs share a cell; the canvas is as high as the rows need. Very many signs get fewer pixels each.
+  for (let most = 120; ; most *= 0.8) {
+    cells.clear(); x = y = row = 0;
+    for (const s of [...signs].sort((a, b) => b.h * Math.min(most, 700 / b.w) - a.h * Math.min(most, 700 / a.w))) {
+      if (cells.has(key(s))) continue;
+      const ppm = Math.min(most, 700 / s.w), w = Math.ceil(s.w * ppm), h = Math.ceil(s.h * ppm);
+      if (x + w + 4 > W) { x = 0; y += row + 4; row = 0; }
+      cells.set(key(s), { s, x, y, w, h }); x += w + 4; row = Math.max(row, h);
+    }
+    H = 256; while (H < y + row + 2) H *= 2;
+    if (H <= 4096) break;
+  }
+  const [c, g] = canvas(W, H);
+  for (const cell of cells.values()) {
+    const { s, x, y, w, h } = cell;
     g.fillStyle = s.bg; g.fillRect(x, y, w, h);
     const q = g.createLinearGradient(0, y, 0, y + h); q.addColorStop(0, 'rgba(255,255,255,.16)'); q.addColorStop(1, 'rgba(0,0,0,.2)'); g.fillStyle = q; g.fillRect(x, y, w, h);
     g.strokeStyle = s.fg; g.lineWidth = Math.max(2, h * 0.035); const m = h * 0.08; g.strokeRect(x + m, y + m, w - 2 * m, h - 2 * m);
@@ -862,10 +874,9 @@ export function signAtlas(signs) {
     const widest = Math.max(...lines.map((t) => g.measureText(t).width));
     if (widest > w * 0.88) { size *= (w * 0.88) / widest; g.font = `800 ${size}px "Trebuchet MS", "Segoe UI", sans-serif`; }
     lines.forEach((t, i) => g.fillText(t, x + w / 2, y + h / 2 + (i - (lines.length - 1) / 2) * size * 1.15 + size * 0.04));
-    rects.push([(x + 1) / W, 1 - (y + h - 1) / H, (x + w - 1) / W, 1 - (y + 1) / H]);
-    x += w + 4; row = Math.max(row, h);
+    cell.rect = [(x + 1) / W, 1 - (y + h - 1) / H, (x + w - 1) / W, 1 - (y + 1) / H];
   }
-  return { texture: texture(c, { repeat: false }), rects };
+  return { texture: texture(c, { repeat: false }), rects: signs.map((s) => cells.get(key(s)).rect) };
 }
 function split(t) { const w = t.split(' '); let i = Math.ceil(w.length / 2); return [w.slice(0, i).join(' '), w.slice(i).join(' ')]; }
 
