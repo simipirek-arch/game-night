@@ -1,6 +1,7 @@
 // Where the things from GADGETS in shared/defs.js stand on each map: [x, z, y], a zipline [x, z, y of the upper post, x, z, y of the lower one].
 // The places were chosen by a seeded search and by hand; test/gadgets.test.js checks them against the ground, the roads and the colliders.
 import { GADGETS } from '../defs.js';
+import { PLACES as OUTER } from './places.js';
 
 const PLACES = {
   city: {
@@ -50,10 +51,10 @@ const PLACES = {
 const POST = 0.13;
 
 /** [{i, type, p: [x, y, z], yaw, r?, to? (other end of a zipline)}] in an order both sides agree on. */
-export function gadgetsOf(id) {
+export function gadgetsOf(id, heightAt) {
   const list = [];
-  for (const [type, spots] of Object.entries(PLACES[id] ?? {})) {
-    for (const [x, z, y, x2, z2, y2] of spots) {
+  for (const [type, spots] of [...Object.entries(PLACES[id] ?? {}), ...Object.entries(OUTER[id]?.gadgets ?? {})]) {
+    for (const [x, z, y = heightAt(x, z), x2, z2, y2] of spots) {
       const e = { i: list.length, type, p: [x, y, z], yaw: (list.length * 2.399) % (Math.PI * 2) };
       if (type === 'zipline') { const h = GADGETS.zipline.height; e.p[1] += h; e.to = [x2, y2 + h, z2]; e.yaw = Math.atan2(x - x2, z - z2); }
       list.push(e);
