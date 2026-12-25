@@ -58,7 +58,7 @@ Uses a spatial hash grid. Hot path: no allocation where avoidable. Fast objects 
 - `reload {w}` informs the others and refills on the server after the reload time (server keeps ammo loosely; the client is the source of ammo in the magazine)
 - `atk {k:'primary'|'ability'|'kick', o, d}`; `atkhit {k:'pounce'|'charge', id}` when a moving ability touches someone (id may be 'truck')
 - `act {a, id?, seat?}`: a = `pickup`(carcass id) `drop` `throw`(with d) `enter`(seat index) `exit` `steal`(carcass from the bed)
-- `hold {k:'revive'|'right', id?, on:true|false}`: E held; the server tracks progress
+- `hold {k:'revive'|'right', id?, on:true|false}`: F held; the server tracks progress
 - `buy {kind:'weapon'|'upgrade'|'ammo', id}`; `species {s}` next/current species; `quack`; `chat {m}`; `ping {c:clientTime}`
 - `tr {p, y:yaw, x:pitch, r:roll, v:[x,y,z], st:steer, b:bump}` 20 Hz from the truck owner; b = vertical speed change if there was a hard landing, else 0
 ### Server -> client

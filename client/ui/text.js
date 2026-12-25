@@ -1,0 +1,82 @@
+// Czech texts and small formatting helpers shared by the screens.
+import { ANIMALS, WEAPONS } from '../../shared/defs.js';
+
+export const TEAM_NAMES = { A: 'Oranžoví', B: 'Modří' };
+
+export const CATEGORY_NAMES = {
+  pistole: 'Pistole',
+  samopaly: 'Samopaly',
+  brokovnice: 'Brokovnice',
+  'pušky': 'Pušky',
+  'odstřelovačky': 'Odstřelovačky',
+  'těžké': 'Těžké',
+  'speciální': 'Speciální',
+  'výbušniny': 'Výbušniny',
+};
+
+export const WEAPON_BLURBS = {
+  pistol: 'Základní kvér. Lepší než mávat rukama.',
+  deagle: 'Kopne skoro stejně jako ta kachna.',
+  revolver: 'Šest ran a jeden klobouk navíc.',
+  autopistol: 'Klove rychle, ale moc netrefí.',
+  smg: 'Kropí jak zahradní hadice.',
+  uzi: 'Drobek, co umí pořádně namlátit.',
+  double: 'Dvě rány. Zpětný ráz tě odnese domů.',
+  pump: 'Cvak-cvak. Divočák to zná.',
+  autoshot: 'Nasekáno nadrobno a bez čekání.',
+  ak: 'Spolehlivá jak strejda po třetím panáku.',
+  m4: 'Tichá, přesná, trochu nóbl.',
+  burst: 'Kvá, kvá, kvá. A dost.',
+  hunting: 'Poctivá flinta po dědovi z hájovny.',
+  awp: 'Jedna rána, jeden guláš.',
+  dmr: 'Dívá se daleko, ale mžourá.',
+  minigun: 'Než se roztočí, stihneš se pomodlit.',
+  ducknade: 'Střílí kachny. Výbušné. Neptej se.',
+  lmg: 'Sto nábojů a žádná lítost.',
+  crossbow: 'Pssst. Šipka ani necinkne.',
+  railgun: 'Projde třema zvířatama a jedním plotem.',
+  dynamite: 'Hoď a zdrhej. Hlavně zdrhej.',
+  egg: 'Velikonoce přišly dřív.',
+  mine: 'Šlápne do toho jen zvěř. Většinou.',
+  c4: 'Polož, odejdi, pravým tlačítkem popřej.',
+};
+
+export const UPGRADE_ICONS = { dmg: '💥', acc: '🎯', reload: '🧈', vest: '🦺', engine: '🏎️', armor: '🛡️', rails: '🚧' };
+
+export const SEAT_NAMES = ['Řidič', 'Spolujezdec', 'Korba vlevo', 'Korba vpravo'];
+
+export const CONTROLS = {
+  common: [
+    ['WASD', 'pohyb'], ['Myš', 'rozhlížení'], ['Mezerník', 'skok / vzlet'], ['Shift', 'sprint'],
+    ['C', 'skluz / přikrčení'], ['Q / E', 'náklon'], ['V', 'kopanec'], ['F', 'použít, nasednout, oživit'],
+    ['T', 'kvák / klakson'], ['Tab', 'tabulka'], ['Enter', 'chat'], ['Esc', 'menu'],
+  ],
+  hunter: [
+    ['LMB', 'střelba'], ['RMB', 'míření'], ['R', 'přebít'], ['1–5 / kolečko', 'zbraně'],
+    ['B', 'obchod'], ['G', 'hodit úlovek'],
+  ],
+  animal: [['LMB', 'útok'], ['RMB', 'schopnost'], ['N', 'vybrat zvíře']],
+};
+
+const KILL_CAUSES = { kick: 'kopanec', runover: 'kola od auta', poop: 'bombička', truck: 'Kachnomobil', fall: 'gravitace' };
+
+/** Readable name of whatever caused a kill (weapon id, species id or special cause). */
+export function causeName(id) {
+  if (!id) return '';
+  if (WEAPONS[id]) return WEAPONS[id].name;
+  if (ANIMALS[id]) return ANIMALS[id].atk.name;
+  return KILL_CAUSES[id] ?? id;
+}
+
+/** Czech plural: plural(2, 'život', 'životy', 'životů'). */
+export function plural(n, one, few, many) {
+  if (n === 1) return one;
+  return n >= 2 && n <= 4 ? few : many;
+}
+
+export const money = (n) => `${Math.round(n)} $`;
+
+export function clock(seconds) {
+  const s = Math.max(0, Math.ceil(seconds));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}

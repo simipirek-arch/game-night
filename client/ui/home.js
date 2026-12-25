@@ -1,0 +1,80 @@
+// Title screen: player name, create a lobby or join one by code / invite link.
+import { el, button, setShown, setText } from './dom.js';
+import { backdrop, duckArt } from './art.js';
+import { loadName, saveName } from './settings.js';
+
+const NICKNAMES = ['Kačer', 'Lesník', 'Šiška', 'Brok', 'Pytlák', 'Bažant', 'Jezevec'];
+
+export function createHome(emit) {
+  const nameInput = el('input', 'field');
+  nameInput.maxLength = 16;
+  nameInput.placeholder = 'Třeba Franta';
+  nameInput.value = loadName();
+  nameInput.autocomplete = 'off';
+  nameInput.spellcheck = false;
+
+  const playerName = () => {
+    let name = nameInput.value.trim().slice(0, 16);
+    if (!name) {
+      name = `${NICKNAMES[Math.floor(Math.random() * NICKNAMES.length)]} ${Math.floor(Math.random() * 90) + 10}`;
+      nameInput.value = name;
+    }
+    saveName(name);
+    return name;
+  };
+
+  const codeInput = el('input', 'field code-field');
+  codeInput.maxLength = 12;
+  codeInput.placeholder = 'KÓD';
+  codeInput.autocomplete = 'off';
+  codeInput.spellcheck = false;
+
+  let linkRoom = null;
+  const create = () => emit('create', { name: playerName() });
+  const join = () => {
+    const room = linkRoom ?? codeInput.value.trim().toUpperCase();
+    if (room) emit('join', { name: playerName(), room });
+    else codeInput.focus();
+  };
+
+  const invite = el('div', 'invite');
+  const joinLinkButton = button('btn-primary btn-huge', 'Připojit se', join);
+  const inviteBox = el('div', 'invite-box', invite, joinLinkButton);
+  const createButton = button('btn-primary btn-huge', 'Založit lobby', create);
+  const joinRow = el('div', 'join-row', codeInput, button('btn-secondary', 'Připojit se', join));
+  const joinBox = el('div', 'join-box', el('div', 'label', 'Máš kód od kámoše?'), joinRow);
+  const ownButton = button('btn-ghost', 'Radši založit vlastní lobby', create);
+
+  nameInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') (linkRoom ? join : create)();
+  });
+  codeInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') join();
+  });
+
+  const node = el('section', 'screen home',
+    backdrop(),
+    el('div', 'home-card',
+      duckArt('logo-duck'),
+      el('h1', 'logo', el('span', null, 'Boyzzz'), el('span', null, 'Game Night')),
+      el('p', 'tagline', 'Lovci, pickup a hodně naštvaná zvěř.'),
+      el('label', 'name-row', el('span', 'label', 'Tvoje přezdívka'), nameInput),
+      inviteBox,
+      createButton,
+      joinBox,
+      ownButton,
+    ),
+  );
+
+  function setRoom(code) {
+    linkRoom = code ? String(code).toUpperCase() : null;
+    setShown(inviteBox, !!linkRoom);
+    setShown(createButton, !linkRoom);
+    setShown(joinBox, !linkRoom);
+    setShown(ownButton, !!linkRoom);
+    if (linkRoom) setText(invite, `Kámoši tě zvou do lobby ${linkRoom}`);
+  }
+  setRoom(null);
+
+  return { node, setRoom };
+}

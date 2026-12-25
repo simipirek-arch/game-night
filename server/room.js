@@ -1,0 +1,217 @@
+// A room: lobby, membership, chat and the running game. Knows sockets only as {send(string), readyState}.
+import { randomBytes } from 'node:crypto';
+import { MAPS, MAX_PLAYERS, MODES, TEAM_MODE } from '../shared/defs.js';
+import { has, int, isObj, takeToken, text } from './protocol.js';
+import { Game, freshPlayerState } from './game.js';
+import { MODE_IMPL } from './modes/index.js';
+
+export const SLOT_TIME = 60_000;   // a dropped player can come back for this long
+export const EMPTY_TIME = 120_000; // an empty room lives for this long
+const MAX_BUFFER = 128 * 1024;     // skip snapshots for a client that cannot keep up
+const MAX_ERRORS = 20;             // consecutive failed ticks before the match is stopped
+
+export class Room {
+  /** getWorld(mapId) returns a (cached) world; now() is the server clock in ms. */
+  constructor({ code, now, getWorld, random = Math.random, log = console.error }) {
+    Object.assign(this, { code, clock: now, getWorld, random, log });
+    this.players = new Map(); // id -> player, also used by the game
+    this.host = null;
+    this.settings = { map: Object.keys(MAPS)[0], mode: 'teams', roundTime: TEAM_MODE.roundTime, roundsPerHalf: TEAM_MODE.roundsPerHalf, animalLives: TEAM_MODE.animalLives };
+    this.game = null;
+    this.emptySince = now();
+    this.errors = 0;
+  }
+
+  // --- output ---
+  send(p, obj) { if (p.sock?.readyState === 1) p.sock.send(JSON.stringify(obj)); }
+  /** Stringified once for everybody. skippable = snapshots, dropped for congested clients. */
+  broadcast(obj, skippable = false) {
+    const s = JSON.stringify(obj);
+    for (const p of this.players.values()) {
+      if (p.sock?.readyState !== 1 || (skippable && p.sock.bufferedAmount > MAX_BUFFER)) continue;
+      p.sock.send(s);
+    }
+  }
+  /** Events that also exist outside a match (chat, quack, system text). */
+  emit(ev) { if (this.game) this.game.emit(ev); else this.broadcast({ t: 'ev', l: [ev] }); }
+  sendLobby() { this.broadcast(this.lobbyState()); }
+  lobbyState() {
+    return {
+      t: 'lobby', room: this.code, host: this.host, settings: this.settings, state: this.game ? 'game' : 'lobby',
+      players: [...this.players.values()].map(({ id, name, team, online }) => ({ id, name, team, online })),
+    };
+  }
+
+  // --- membership ---
+  get online() { return [...this.players.values()].filter((p) => p.online); }
+
+  /** Returns {player} or {error} (Czech). */
+  join(sock, name, token) {
+    if (this.game && !this.online.length) this.game.now = this.clock(); // it was paused
+    const back = typeof token === 'string' && token ? [...this.players.values()].find((p) => p.token === token) : null;
+    if (back) return { player: this.rejoin(back, sock) };
+    if (this.players.size >= MAX_PLAYERS) {
+      const gone = [...this.players.values()].filter((p) => !p.online).sort((a, b) => a.goneAt - b.goneAt)[0];
+      if (!gone) return { error: `Místnost je plná (nejvýš ${MAX_PLAYERS} hráčů).` };
+      this.remove(gone);
+    }
+    let id = 1;
+    while (this.players.has(id)) id++;
+    const count = (team) => [...this.players.values()].filter((p) => p.team === team).length;
+    const p = {
+      ...freshPlayerState(), id, name: this.uniqueName(name || `Hráč ${id}`), team: count('A') <= count('B') ? 'A' : 'B',
+      token: randomBytes(16).toString('hex'), sock, online: true, goneAt: 0, ping: 0, chat: {}, quacks: {},
+    };
+    this.players.set(id, p);
+    if (this.host === null || !this.players.get(this.host)?.online) this.host = id;
+    this.game?.join(p);
+    this.welcome(p);
+    this.emit({ t: 'msg', m: `${p.name} je ve hře.` });
+    return { player: p };
+  }
+
+  uniqueName(name) {
+    const taken = new Set([...this.players.values()].map((p) => p.name));
+    let result = name;
+    for (let i = 2; taken.has(result); i++) result = `${[...name].slice(0, 13).join('')} ${i}`;
+    return result;
+  }
+
+  rejoin(p, sock) {
+    const old = p.sock;
+    p.sock = sock;
+    if (old && old !== sock) {
+      // Fatal, so that a duplicated tab does not fight for the slot by reconnecting.
+      if (old.readyState === 1) old.send(JSON.stringify({ t: 'err', m: 'Hra běží v jiném okně.', fatal: true }));
+      old.close();
+    }
+    p.online = true;
+    if (!this.players.get(this.host)?.online) this.host = p.id;
+    if (this.game) this.game.dirtyR = true;
+    this.welcome(p);
+    return p;
+  }
+
+  welcome(p) {
+    this.emptySince = null;
+    this.send(p, { t: 'welcome', id: p.id, token: p.token, room: this.code, now: Math.round(this.clock()) });
+    this.sendLobby();
+    if (this.game) {
+      this.send(p, this.gameState());
+      this.game.sendAll(p);
+    }
+  }
+
+  /** The socket closed. Ignored when the player already has a newer one. */
+  disconnect(p, sock) {
+    if (p.sock !== sock || !p.online) return;
+    p.sock = null;
+    p.online = false;
+    p.goneAt = this.clock();
+    this.game?.disconnect(p);
+    this.passHost();
+    if (!this.online.length) this.emptySince = p.goneAt;
+    this.emit({ t: 'msg', m: `${p.name} ztratil spojení.` });
+    this.sendLobby();
+  }
+
+  remove(p) {
+    this.players.delete(p.id);
+    this.game?.leave(p);
+    this.passHost();
+    this.sendLobby();
+  }
+
+  passHost() {
+    if (this.players.get(this.host)?.online) return;
+    this.host = this.online[0]?.id ?? this.host;
+  }
+
+  // --- messages ---
+  message(p, m) {
+    switch (m.t) {
+      case 'ping': this.send(p, { t: 'pong', c: typeof m.c === 'number' ? m.c : 0, now: Math.round(this.clock() * 10) / 10 }); break;
+      case 'team': this.onTeam(p, m.team); break;
+      case 'settings': if (this.isHost(p) && !this.game) this.onSettings(m.settings ?? m); break;
+      case 'start': if (this.isHost(p) && !this.game) this.start(p); break;
+      case 'end': if (this.isHost(p)) this.endGame(); break;
+      case 'chat': {
+        const line = text(m.m, 160);
+        if (line && takeToken(p.chat, this.clock(), 1, 5)) this.emit({ t: 'chat', id: p.id, name: p.name, m: line });
+        break;
+      }
+      case 'quack': if (takeToken(p.quacks, this.clock(), 2, 3)) this.emit({ t: 'quack', id: p.id }); break;
+      default: this.game?.message(p, m);
+    }
+  }
+
+  isHost(p) {
+    if (p.id === this.host) return true;
+    this.send(p, { t: 'err', m: 'Tohle může jen hostitel.' });
+    return false;
+  }
+
+  onTeam(p, team) {
+    if (team !== 'A' && team !== 'B') return;
+    if (this.game) { this.send(p, { t: 'err', m: 'Tým se dá měnit jen v lobby.' }); return; }
+    p.team = team;
+    this.sendLobby();
+  }
+
+  onSettings(s) {
+    if (!isObj(s)) return;
+    const set = this.settings;
+    if (has(MAPS, s.map)) set.map = s.map;
+    if (has(MODES, s.mode) && has(MODE_IMPL, s.mode)) set.mode = s.mode;
+    set.roundTime = int(s.roundTime, 30, 600) || set.roundTime;
+    set.roundsPerHalf = int(s.roundsPerHalf, 1, 10) || set.roundsPerHalf;
+    set.animalLives = int(s.animalLives, 1, 20) || set.animalLives;
+    this.sendLobby();
+  }
+
+  // --- game ---
+  gameState() { return { t: 'game', map: this.settings.map, mode: this.settings.mode, settings: this.settings }; }
+
+  start(p) {
+    let world;
+    try { world = this.getWorld(this.settings.map); } catch (e) {
+      this.log(`[${this.code}] map ${this.settings.map} failed`, e);
+      this.send(p, { t: 'err', m: 'Mapu se nepodařilo načíst, zkus jinou.' });
+      return;
+    }
+    this.game = new Game({
+      players: this.players, settings: { ...this.settings }, world, mode: MODE_IMPL[this.settings.mode], now: this.clock(), random: this.random,
+      io: { send: (to, o) => this.send(to, o), broadcast: (o, skippable) => this.broadcast(o, skippable) },
+    });
+    this.errors = 0;
+    this.sendLobby();
+    this.broadcast(this.gameState());
+    this.game.flush(); // R, C, W and the spawns arrive right after `game`
+  }
+
+  endGame() {
+    if (!this.game) return;
+    this.game = null;
+    this.sendLobby();
+  }
+
+  /** One server tick. Never throws. Returns false when the room should be deleted. */
+  step() {
+    const now = this.clock();
+    if (this.emptySince !== null && now - this.emptySince >= EMPTY_TIME) return false;
+    for (const p of this.players.values()) if (!p.online && now - p.goneAt >= SLOT_TIME) this.remove(p);
+    if (!this.game || !this.online.length) return true; // nobody is watching: paused
+    try {
+      this.game.step(now);
+      this.errors = 0;
+      if (this.game.finished) this.endGame();
+    } catch (e) {
+      if (this.errors++ === 0) this.log(`[${this.code}] tick failed`, e);
+      if (this.errors >= MAX_ERRORS) {
+        this.endGame();
+        this.emit({ t: 'msg', m: 'Hra narazila na chybu, vracíme se do lobby.' });
+      }
+    }
+    return true;
+  }
+}

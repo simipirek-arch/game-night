@@ -1,0 +1,596 @@
+// One running match on this client: local player, camera, weapons, sending state and drawing the rest.
+import * as THREE from 'three';
+import { createWorld } from '../../shared/world.js';
+import { ANIMALS, F, HUNTER, NET_HZ, TRUCK, UPGRADES, WEAPONS } from '../../shared/defs.js';
+import { createActors, strideLength } from './actors.js';
+import { createAnimalState, resetAnimal, startAbility, stepAnimal, stopDash } from './animal.js';
+import { createCameraRig, createFreeCam } from './camera.js';
+import { createCarcasses, createProjectiles } from './objects.js';
+import { createDelay } from './history.js';
+import { createEvents } from './events.js';
+import { createHunterState, leanOffset, resetHunter, stepHunter } from './player.js';
+import { createInteract } from './interact.js';
+import { createShooting } from './shooting.js';
+import { createVehicle, copyPose } from './vehicle.js';
+import { createWeapons } from './weapons.js';
+import { resolveOnTruck, toTruckLocal, truckPoint } from './truck.js';
+import { resetState } from './movement.js';
+import { DEG, angleDiff, clamp, lerp, lookDir, round, roundVec } from './math.js';
+
+const STEP = 1 / 120;
+const MAX_FRAME = 0.1;           // longer frames slow the game down instead of jumping
+const SEND_MS = 1000 / NET_HZ;
+const PREP_LEASH = 14, SHOP_RANGE = 14;
+const SEAT_EYE = [0.6, 0.6, 1.0, 1.0]; // eye above the seat: cabin, cabin, bed, bed
+const CARRY_SPEED = 0.75;
+const EXIT_HINT = 5;             // seconds for which the way out of the truck is shown
+const PITCH_LIMIT = 88 * DEG;
+
+/** ctx = {msg: `game` message, map, renderer, ui, audio, net, input, models, createFx, createMapView} */
+export function createGame(ctx) {
+  const { map, ui, audio, net, input, models, renderer } = ctx;
+  const world = createWorld(map);
+  const scene = new THREE.Scene();
+  const rig = createCameraRig(world), camera = rig.camera;
+  scene.add(camera);
+  rig.setAspect(window.innerWidth / window.innerHeight);
+  renderer.onResize = rig.setAspect;
+  const mapView = ctx.createMapView(map, scene, { quality: ui.settings.quality });
+  const fx = ctx.createFx(scene, camera);
+  const viewModel = models.createViewModel();
+  camera.add(viewModel.group);
+  const vehicle = createVehicle({ scene, models, world, fx, audio });
+  const actors = createActors({ scene, models, world, vehicle, audio, fx });
+  const carcasses = createCarcasses({ scene, models, vehicle, actors });
+  const projectiles = createProjectiles({ scene, models, world });
+  const shooting = createShooting({ world, actors, vehicle, fx, audio, viewModel, net });
+  const interact = createInteract({ vehicle, carcasses, actors });
+  const freeCam = createFreeCam(map);
+  const delay = createDelay();
+  audio.setAmbient(map.env.ambientSound ?? map.id);
+
+  const hunter = createHunterState(), animal = createAnimalState();
+  const keys = { forward: 0, right: 0, jump: false, jumpPressed: false, sprint: false, crouch: false, crouchPressed: false, lean: 0 };
+  const idle = { ...keys }, driver = { throttle: 0, steer: 0, handbrake: false };
+  const mods = { speed: 1, leash: null, frozen: false, aim: false };
+  const leash = { x: map.shop.x, z: map.shop.z, r: PREP_LEASH };
+  const ctl = { fire: false, firePressed: false, aim: false, aimPressed: false, reload: false };
+  const motion = { speed: 0, ground: true, slide: false, crouch: false };
+  const cooldowns = { atk: 0, ability: 0, kick: 0 };
+  const eye = [0, 0, 0], aimDir = [0, 0, 0], feet = [0, 0, 0], target = [0, 0, 0];
+  const rideNow = [0, 0, 0], ridePrev = [0, 0, 0];
+  const selfPose = { p: feet, yaw: 0, pitch: 0, w: 0 };
+  const viewState = { dt: 0, speed: 0, aim: 0, grounded: true, sway: [0, 0], slide: false, sprint: false, spin: 0 };
+  const predicted = new Map(); // target id -> time of a hit already shown
+
+  let R = null, me = null, body = hunter, spec = HUNTER;
+  let accumulator = 0, time = 0, lastSend = 0, lastTruck = 0, prevYaw = 0, stride = 0, riding = false;
+  let slowUntil = 0, slowFactor = 1, chase = false, holding = null, prompt = null, dashHits = new Set();
+  let seatedAt = 0, seatExit = null, wanted = null, spectated = null, deathAt = 0, deathPos = null, paused = false, disposed = false, lastTick = 0, scoreShown = false, scoreAt = 0;
+
+  const weapons = createWeapons({
+    fire(id, def, spread) {
+      lookDir(body.yaw + weapons.recoil[1], clamp(body.pitch + weapons.recoil[0], -PITCH_LIMIT, PITCH_LIMIT), aimDir);
+      const seated = me.seat != null;
+      viewModel.trigger('shoot');
+      audio.play(def.cat === 'výbušniny' ? 'throw' : `shot_${id}`, { vol: def.silent ? 0.5 : 0.8 });
+      if (def.kind === 'hitscan') {
+        const hit = shooting.hitscan(id, def, eye, aimDir, spread, seated, (target) => { if (R.phase === 'live') predicted.set(target, performance.now()); });
+        if (hit && R.phase === 'live') { ui.hitmarker(hit); audio.play(hit === 'head' ? 'headshot' : 'hit', { vol: 0.7 }); }
+      } else shooting.projectile(id, def, eye, aimDir, spread);
+      if (def.shoveSelf && !seated) for (let i = 0; i < 3; i++) body.v[i] -= aimDir[i] * def.shoveSelf;
+      fx.shake(Math.min(0.5, def.recoil[0] * 0.045));
+    },
+    reload(id, seconds) { net.send({ t: 'reload', w: id }); viewModel.trigger('reload', seconds); audio.play('reload', { vol: 0.6 }); },
+    empty() { audio.play('empty', { vol: 0.6 }); },
+    equip(id) { viewModel.setWeapon(id, weapons.ammo > 0); },
+    detonate() { net.send({ t: 'detonate' }); viewModel.trigger('attack'); audio.play('click'); },
+  });
+
+  const game = {
+    world, scene, camera, fx, vehicle, actors, carcasses, projectiles, weapons, shooting, mapView, delay, predicted,
+    get R() { return R; }, get me() { return me; }, get body() { return body; }, get eye() { return eye; },
+    get alive() { return me?.st === 'alive'; },
+    /** Own actor was moved by the server. */
+    place(p, yaw) {
+      if (me?.seat != null) seatExit = { p, yaw, at: time }; // the matching `R` is still on its way
+      resetState(body, p, yaw);
+      if (me?.role === 'animal') resetAnimal(animal, spec); else resetHunter(hunter);
+      body.onTruck = riding = false;
+      prevYaw = vehicle.view.yaw;
+      accumulator = 0; deathPos = null;
+      if (Array.isArray(p)) copyVec(feet, p);
+    },
+    push(v) {
+      if (me?.seat != null) return;
+      for (let i = 0; i < 3; i++) body.v[i] += v[i];
+      if (v[1] > 0.5) body.ground = false;
+    },
+    /** The purchase may be confirmed before or after the inventory in `R`. */
+    equipWhenOwned(id) { if (weapons.has(id)) weapons.equip(id); else wanted = id; },
+    slow(seconds, factor) { slowUntil = time + seconds; slowFactor = factor; },
+    look(yaw, pitch) { body.yaw = yaw; body.pitch = clamp(pitch, -PITCH_LIMIT, PITCH_LIMIT); },
+    onR, onS, frame, heartbeat, toggleShop, toggleSpecies,
+    setPaused(on) { paused = on; ui.pause(on); if (on) input.unlock(); },
+    get paused() { return paused; },
+    get menuOpen() { return menuOpen(); },
+    refreshShop() { if (ui.isShopOpen()) ui.shop(true, shopState()); },
+    dispose,
+  };
+  const events = createEvents(game, ctx);
+  game.onEvents = (list) => { for (const e of list) events[e.t]?.(e); };
+
+  const menuOpen = () => paused || ui.isShopOpen() || ui.isSpeciesOpen() || ui.isTyping() || R?.phase === 'matchEnd';
+  function copyVec(to, a) { to[0] = a[0]; to[1] = a[1]; to[2] = a[2]; }
+
+  // ---- Server state -------------------------------------------------------------------------------------------
+
+  function onR(next) {
+    const before = R, was = me;
+    R = next;
+    me = R.players.find((p) => p.id === net.id) ?? null;
+    actors.setRoster(R.players, net.id);
+    vehicle.flipped = R.truck.flipped;
+    vehicle.setOwner(R.truck.owner === net.id);
+    if (!me) return;
+
+    if (!was || was.role !== me.role || was.species !== me.species) changeBody(was);
+    if (me.role === 'hunter') {
+      weapons.acc = me.up?.acc ?? 0; weapons.reloadLevel = me.up?.reload ?? 0;
+      weapons.setGuns(me.guns);
+      if (wanted && weapons.has(wanted)) { weapons.equip(wanted); wanted = null; }
+    }
+    const newRound = !before || before.round !== R.round || before.half !== R.half;
+    if (newRound) { weapons.refill(); projectiles.clear(); slowUntil = 0; holding = null; }
+    if (was && was.seat !== me.seat) changeSeat(was.seat);
+    if (was?.st === 'alive' && me.st !== 'alive') {
+      deathAt = time; deathPos = [...body.p]; spectated = null; freeCam.startAt(body.p);
+      stopHold(); ui.shop(false); weapons.aim = 0;
+      if (me.role === 'animal' && me.lives > 0) openSpecies(true);
+    }
+    if (me.st === 'alive' && was && was.st !== 'alive') { spectated = null; if (R.phase !== 'prep') openSpecies(false); }
+    if (before?.phase !== R.phase) changePhase(before);
+    if (ui.isShopOpen()) ui.shop(true, shopState());
+    if (ui.isSpeciesOpen()) ui.species(true, speciesState());
+  }
+
+  function changeBody(was) {
+    const old = body;
+    spec = me.role === 'hunter' ? HUNTER : ANIMALS[me.species];
+    body = me.role === 'hunter' ? hunter : animal;
+    if (body !== old || !was) resetState(body, old.p, old.yaw);
+    if (me.role === 'hunter') { resetHunter(hunter); viewModel.setAnimal(null); viewModel.setWeapon(weapons.id); }
+    else { resetAnimal(animal, spec); viewModel.setWeapon(null); viewModel.setAnimal(me.species); }
+    cooldowns.atk = cooldowns.ability = cooldowns.kick = 0;
+  }
+
+  function changeSeat(oldSeat) {
+    stopHold();
+    if (me.seat != null) {
+      seatedAt = time;
+      if (oldSeat == null) { prevYaw = vehicle.view.yaw; audio.play('pickup', { vol: 0.5 }); }
+      if (me.seat === 0) body.yaw = vehicle.view.yaw;
+      body.onTruck = riding = false;
+      body.v.fill(0);
+    } else {
+      // A `spawn` event comes just before or after this; without it stand where the seat was.
+      const known = seatExit && time - seatExit.at < 0.6;
+      resetState(body, known ? seatExit.p : vehicle.seat(oldSeat, [0, 0, 0]), body.yaw); resetHunter(hunter);
+      seatExit = null;
+      chase = false;
+    }
+  }
+
+  function changePhase(before) {
+    if (R.phase === 'prep') {
+      if (me.role === 'animal') openSpecies(true);
+      ui.matchEnd(null);
+    } else if (R.phase === 'live') { ui.species(false); audio.play('round_start'); relock(); }
+    else if (R.phase === 'roundEnd' || R.phase === 'halftime') { if (before) audio.play('round_end'); }
+    else if (R.phase === 'matchEnd') {
+      input.unlock();
+      ui.matchEnd(R, net.id);
+      audio.play(R.winner && R.winner !== me.team ? 'lose' : 'win');
+    }
+  }
+
+  function onS(m) {
+    delay.arrived(net.now() - m.ts);
+    actors.snapshot(m.ts, m.a);
+    if (me) for (const row of m.a) if (row[0] === net.id) { me.hp = row[8]; break; }
+    if (m.tr) vehicle.snapshot(m.ts, m.tr);
+    if (m.c?.length) carcasses.snapshot(m.c);
+  }
+
+  // ---- Menus --------------------------------------------------------------------------------------------------
+
+  const shopDistance = () => Math.hypot(body.p[0] - map.shop.x, body.p[2] - map.shop.z);
+  const canBuy = () => me.role === 'hunter' && me.st === 'alive' && (R.phase === 'prep' || R.phase === 'live' && shopDistance() <= SHOP_RANGE);
+  const shopState = () => ({ me, truck: R.truck, canBuy: canBuy() });
+  const speciesState = () => ({ current: me.species, lives: me.lives, respawnAt: me.respawnAt });
+  function relock() { if (!menuOpen()) input.lock(); }
+
+  function toggleShop() {
+    if (me?.role !== 'hunter') return;
+    const open = !ui.isShopOpen();
+    if (open && !canBuy()) { ui.toast('Obchod je moc daleko.', 'error'); audio.play('denied'); return; }
+    ui.shop(open, open ? shopState() : undefined);
+    if (open) input.unlock(); else relock();
+  }
+  function openSpecies(open) {
+    if (open === ui.isSpeciesOpen()) return;
+    ui.species(open, open ? speciesState() : undefined);
+    if (open) input.unlock(); else relock();
+  }
+  function toggleSpecies() { if (me?.role === 'animal') openSpecies(!ui.isSpeciesOpen()); }
+
+  // ---- Input --------------------------------------------------------------------------------------------------
+
+  function readKeys(active) {
+    const h = active ? input.held : () => false;
+    keys.forward = (h('KeyW') || h('ArrowUp') ? 1 : 0) - (h('KeyS') || h('ArrowDown') ? 1 : 0);
+    keys.right = (h('KeyD') || h('ArrowRight') ? 1 : 0) - (h('KeyA') || h('ArrowLeft') ? 1 : 0);
+    keys.jump = h('Space'); keys.sprint = h('ShiftLeft') || h('ShiftRight'); keys.crouch = h('KeyC');
+    keys.lean = (h('KeyE') ? 1 : 0) - (h('KeyQ') ? 1 : 0);
+    // Presses wait until a movement step has seen them.
+    keys.jumpPressed ||= active && input.take('Space');
+    keys.crouchPressed ||= active && input.take('KeyC');
+  }
+
+  function readLook() {
+    const s = ui.settings.sens / (weapons.def && me?.role === 'hunter' ? weapons.zoom : 1);
+    const dx = input.lookX * s;
+    let dy = -input.lookY * s * (ui.settings.invertY ? -1 : 1);
+    viewState.sway[0] = dx; viewState.sway[1] = dy;
+    input.lookX = input.lookY = 0;
+    if (me?.role === 'hunter') dy = weapons.absorb(dy);
+    body.yaw = angleDiff(0, body.yaw - dx);
+    body.pitch = clamp(body.pitch + dy, -PITCH_LIMIT, PITCH_LIMIT);
+  }
+
+  /** Single key presses. Runs once per frame. */
+  function readActions(active) {
+    const take = input.take;
+    if (ui.isTyping()) { input.clearPresses(); return; }
+    if (take('Enter')) { if (!paused) { ui.openChat(); input.releaseAll(); } return; }
+    if (take('KeyB') && !paused) toggleShop();
+    if (take('KeyN') && !paused) toggleSpecies();
+    const tab = input.held('Tab') && !paused && R.phase !== 'matchEnd';
+    if (tab !== scoreShown || tab && time > scoreAt) { scoreShown = tab; scoreAt = time + 0.5; ui.scoreboard(tab, R, net.id); }
+    if (!active) { input.clearPresses(); stopHold(); return; }
+
+    if (take('KeyT')) { if (me.seat === 0) audio.play('horn'); net.send({ t: 'quack' }); }
+    if (!game.alive) { if (take('Mouse0')) nextSpectated(1); if (take('Mouse2')) nextSpectated(-1); input.clearPresses(); return; }
+
+    const use = interact.find(me, R, feet, body.yaw);
+    prompt = me.seat != null && time - seatedAt > EXIT_HINT ? null : use.prompt;
+    if (take('KeyF') && use.press) { net.send({ t: 'act', ...use.press }); if (use.press.a === 'pickup' || use.press.a === 'steal') audio.play('pickup'); }
+    if (use.hold && input.held('KeyF')) startHold(use.hold); else stopHold();
+    if (take('KeyG') && me.carry != null) { lookDir(body.yaw, body.pitch, aimDir); net.send({ t: 'act', a: 'throw', d: roundVec(aimDir, 3) }); audio.play('throw'); }
+    if (me.role === 'hunter') hunterActions(take); else animalActions(take);
+    if (me.seat === 0 && take('KeyX')) chase = !chase;
+  }
+
+  function hunterActions(take) {
+    for (let i = 0; i < 5; i++) if (take(`Digit${i + 1}`)) weapons.selectGroup(i);
+    if (input.wheel) { weapons.cycle(Math.sign(input.wheel)); input.wheel = 0; }
+    if (take('KeyV') && cooldowns.kick <= 0 && me.seat == null) {
+      cooldowns.kick = HUNTER.kick.cooldown;
+      attack('kick'); audio.play('kick', { vol: 0.8 });
+    }
+  }
+
+  function animalActions(take) {
+    if ((take('Mouse0') || input.held('Mouse0')) && cooldowns.atk <= 0) {
+      cooldowns.atk = spec.atk.cooldown;
+      attack('primary'); audio.play('bite', { vol: 0.7 });
+    }
+    if (take('Mouse2') && cooldowns.ability <= 0 && R.phase !== 'roundEnd') {
+      cooldowns.ability = spec.ability.cooldown;
+      attack('ability');
+      dashHits = new Set();
+      if (startAbility(animal, spec)) audio.play(spec.ability.type === 'leap' ? 'jump' : 'growl');
+    }
+  }
+
+  const TRIGGERS = { primary: 'attack', ability: 'ability', kick: 'kick' };
+  function attack(k) {
+    lookDir(body.yaw, body.pitch, aimDir);
+    net.send({ t: 'atk', k, o: roundVec(eye), d: roundVec(aimDir, 3) });
+    viewModel.trigger(TRIGGERS[k]);
+  }
+
+  function startHold(h) {
+    if (holding && holding.k === h.k && holding.id === h.id) return;
+    stopHold();
+    holding = { ...h, pct: 0, since: time };
+    net.send({ t: 'hold', k: h.k, id: h.id, on: true });
+  }
+  function stopHold() {
+    if (!holding) return;
+    net.send({ t: 'hold', k: holding.k, id: holding.id, on: false });
+    holding = null;
+  }
+
+  // ---- Simulation ---------------------------------------------------------------------------------------------
+
+  function emit(name, value) {
+    if (name === 'jump' || name === 'flap') audio.play('jump', { vol: 0.45 });
+    else if (name === 'land') audio.play('land', { vol: Math.min(0.9, value / 16) });
+    else if (name === 'slide') audio.play('slide', { vol: 0.6 });
+    else if (name === 'crash') { audio.play('truck_hit', { vol: 0.5 }); fx.shake(0.4); }
+  }
+
+  function step(active) {
+    const last = vehicle.tickPose;
+    const seated = me?.seat != null;
+    if (vehicle.own) {
+      let drive = null;
+      if (me && me.seat === 0 && game.alive) {
+        driver.throttle = active ? keys.forward : 0; driver.steer = active ? -keys.right : 0; driver.handbrake = active && keys.jump;
+        drive = driver;
+      }
+      vehicle.step(drive, STEP, R.truck.up.engine);
+    }
+    const pose = vehicle.own ? vehicle.sim : vehicle.view;
+    if (me && !seated && (me.st === 'alive' || me.st === 'down')) {
+      const live = me.st === 'alive';
+      mods.frozen = !live || R.phase === 'matchEnd';
+      mods.leash = live && me.role === 'hunter' && R.phase === 'prep' ? leash : null;
+      mods.speed = (me.role === 'hunter' && weapons.def ? weapons.def.move : 1) * (me.carry != null ? CARRY_SPEED : 1) * (time < slowUntil ? slowFactor : 1);
+      mods.aim = me.role === 'hunter' && weapons.aim > 0.5;
+      const k = active && live ? keys : idle;
+      if (me.role === 'hunter') stepHunter(hunter, k, STEP, world, mods, emit);
+      else { stepAnimal(animal, spec, k, STEP, world, mods, emit); if (animal.dash) dashContacts(); }
+      if (vehicle.ready && !vehicle.flipped) {
+        const on = resolveOnTruck(body, spec.radius, body.crouch && spec === HUNTER ? HUNTER.crouchHeight : spec.height, pose, last, vehicle.own ? vehicle.sim.v : vehicle.v) === 'stand';
+        if (on) {
+          toTruckLocal(pose, body.p, target);
+          copyVec(ridePrev, riding ? rideNow : target); copyVec(rideNow, target);
+        }
+        riding = on;
+      }
+    }
+    copyPose(vehicle.tickPose, pose);
+    keys.jumpPressed = keys.crouchPressed = false;
+  }
+
+  /** Reports targets touched by a pounce or charge. The server allows only small distances. */
+  function dashContacts() {
+    const ab = spec.ability;
+    if (ab.type === 'leap') return;
+    const reach = ab.type === 'charge' ? ab.range * 0.75 : ab.range * 0.85;
+    for (const a of actors.list.values()) {
+      if (a.kind !== 'hunter' || a.st !== 'alive' || dashHits.has(a.id)) continue;
+      const dx = a.pos[0] - body.p[0], dz = a.pos[2] - body.p[2];
+      if (Math.hypot(dx, dz) > reach || Math.abs(a.pos[1] - body.p[1]) > 2) continue;
+      if (dx * body.v[0] + dz * body.v[2] < 0) continue;
+      touch(a.id);
+      if (ab.type === 'pounce') { body.v[0] *= 0.25; body.v[2] *= 0.25; stopDash(animal); return; }
+    }
+    if (dashHits.has('truck') || !vehicle.ready || vehicle.flipped) return;
+    toTruckLocal(vehicle.view, body.p, target);
+    const pad = spec.radius + 0.25;
+    if (Math.abs(target[0]) < TRUCK.width / 2 + pad && Math.abs(target[2]) < TRUCK.length / 2 + pad && target[1] < TRUCK.bed.floor) {
+      touch('truck');
+      body.v[0] *= -0.4; body.v[2] *= -0.4; stopDash(animal);
+    }
+  }
+  function touch(id) {
+    dashHits.add(id);
+    net.send({ t: 'atkhit', k: spec.ability.type, id });
+    audio.play(id === 'truck' ? 'truck_hit' : 'kick'); fx.shake(0.5);
+  }
+
+  // ---- Frame --------------------------------------------------------------------------------------------------
+
+  function frame(rawDt, draw) {
+    const dt = Math.min(rawDt, MAX_FRAME);
+    time += dt;
+    const active = !menuOpen() && input.active();
+    prompt = null;
+    readLook();
+    readKeys(active);
+    if (me) readActions(active);
+
+    vehicle.interpolate(net.now() - delay.update(dt));
+    accumulator += dt;
+    while (accumulator >= STEP) { step(active); accumulator -= STEP; }
+    const alpha = accumulator / STEP;
+    vehicle.update(dt, alpha, R?.truck, camera.position);
+    actors.update(dt, net.now() - delay.value, time, camera.position);
+    projectiles.update(dt);
+    for (const k in cooldowns) cooldowns[k] = Math.max(0, cooldowns[k] - dt);
+
+    placeCamera(dt, alpha, active);
+    updateWeapons(dt, active);
+    carcasses.update(dt, net.id, camera, game.alive && !(chase && me.seat === 0));
+    fx.update(dt);
+    mapView.update(dt, camera, time);
+    audio.setListener([camera.position.x, camera.position.y, camera.position.z], camera.rotation.y);
+    ownSteps(dt);
+    countdown();
+    if (me) updateHud();
+    if (performance.now() - lastSend >= SEND_MS - 4) sendState();
+    if (draw) renderer.gl.render(scene, camera);
+  }
+
+  function placeCamera(dt, alpha) {
+    const shake = fx.shakeOffset;
+    const scale = me?.role === 'hunter' && game.alive ? weapons.zoom : 1;
+    const rush = !me || me.seat != null ? 0 : body.slide || body.fly || body.dash ? 5 : body.sprinting ? 2.5 : 0;
+    rig.setFov(ui.settings.fov, scale, rush, dt);
+    viewModel.group.visible = false;
+    if (!me) { rig.orbit([map.shop.x, 6, map.shop.z], time * 0.1, -0.3, dt, rig.CHASE, shake); return; }
+
+    if (me.seat != null && game.alive) {
+      // The view turns with the truck.
+      body.yaw = angleDiff(0, body.yaw + angleDiff(prevYaw, vehicle.view.yaw));
+      prevYaw = vehicle.view.yaw;
+      vehicle.seat(me.seat, feet);
+      copyVec(body.p, feet); copyVec(body.prev, feet);
+      const v = vehicle.view;
+      const seat = TRUCK.seats[me.seat].pos;
+      target[0] = seat[0]; target[1] = seat[1] + SEAT_EYE[me.seat]; target[2] = seat[2];
+      truckPoint(v, target, eye);
+      if (chase && me.seat === 0) {
+        target[0] = v.p[0]; target[1] = v.p[1] + 1; target[2] = v.p[2];
+        rig.orbit(target, body.yaw, body.pitch - 0.12, dt, rig.CHASE, shake);
+      } else {
+        const rel = angleDiff(v.yaw, body.yaw);
+        const tilt = v.roll * Math.cos(rel) + v.pitch * Math.sin(rel), nod = v.pitch * Math.cos(rel) - v.roll * Math.sin(rel);
+        const lead = me.seat === 0 ? 0.7 : 0; // gunners keep a level aim
+        rig.firstPerson(eye, body.yaw + weapons.recoil[1], body.pitch + weapons.recoil[0] + nod * lead, tilt * 0.6, shake);
+        viewModel.group.visible = TRUCK.seats[me.seat].shoot && !weapons.scoped;
+      }
+      return;
+    }
+
+    if (me.st === 'alive' || me.st === 'down') {
+      if (riding) {
+        for (let i = 0; i < 3; i++) target[i] = lerp(ridePrev[i], rideNow[i], alpha);
+        truckPoint(vehicle.view, target, feet);
+      } else for (let i = 0; i < 3; i++) feet[i] = lerp(body.prev[i], body.p[i], alpha);
+      const down = me.st === 'down';
+      eye[0] = feet[0]; eye[2] = feet[2];
+      eye[1] = feet[1] + (down ? 0.35 : lerp(body.prevEye, body.eye, alpha) + body.stepY + body.dip);
+      if (me.role === 'hunter' && !down) {
+        const off = leanOffset(lerp(hunter.prevLean, hunter.lean, alpha), body.yaw, eye, world);
+        eye[0] += Math.cos(body.yaw) * off; eye[2] -= Math.sin(body.yaw) * off;
+      }
+      const roll = down ? 0.45 : lerp(body.prevRoll, body.roll, alpha);
+      const kick = me.role === 'hunter' ? weapons.recoil : null;
+      rig.firstPerson(eye, body.yaw + (kick ? kick[1] : 0), clamp(body.pitch + (kick ? kick[0] : 0), -PITCH_LIMIT, PITCH_LIMIT), roll, shake);
+      viewModel.group.visible = !down && !(me.role === 'hunter' && weapons.scoped);
+      return;
+    }
+    spectate(dt, shake);
+  }
+
+  function spectate(dt, shake) {
+    if (deathPos && time - deathAt < 2) { rig.orbit(deathPos, body.yaw, Math.min(body.pitch, -0.35), dt, rig.FOLLOW, shake); return; }
+    let a = actors.get(spectated);
+    if (!a || !a.visible || a.st !== 'alive') { nextSpectated(1); a = actors.get(spectated); }
+    if (a) rig.orbit(actors.eye(a, target), body.yaw, body.pitch, dt, rig.FOLLOW, shake);
+    else {
+      freeCam.update(keys, body.yaw, body.pitch, dt);
+      rig.firstPerson(freeCam.p, body.yaw, body.pitch, 0, shake);
+    }
+  }
+
+  function nextSpectated(dir) {
+    const mates = R.players.filter((p) => p.id !== net.id && p.team === me.team && p.st === 'alive' && actors.get(p.id)?.visible);
+    if (!mates.length) { spectated = null; return; }
+    const i = mates.findIndex((p) => p.id === spectated);
+    spectated = mates[(i + dir + mates.length) % mates.length].id;
+  }
+
+  function updateWeapons(dt, active) {
+    const armed = game.alive && me.role === 'hunter' && (me.seat == null || TRUCK.seats[me.seat].shoot) && R.phase !== 'matchEnd';
+    if (armed) {
+      ctl.fire = active && input.held('Mouse0'); ctl.firePressed = active && input.take('Mouse0');
+      ctl.aim = active && input.held('Mouse2'); ctl.aimPressed = active && input.take('Mouse2');
+      ctl.reload = active && input.take('KeyR');
+      motion.speed = me.seat != null ? Math.min(6, Math.abs(vehicle.speed) * 0.25) : Math.hypot(body.v[0], body.v[2]);
+      motion.ground = me.seat != null || body.ground; motion.slide = body.slide; motion.crouch = body.crouch;
+      weapons.update(dt, ctl, motion);
+    } else weapons.rest(dt);
+    viewState.dt = dt; viewState.speed = me && me.seat == null ? Math.hypot(body.v[0], body.v[2]) : 0;
+    viewState.aim = weapons.aim; viewState.grounded = body.ground || me?.seat != null; viewState.slide = !!body.slide;
+    viewState.sprint = !!body.sprinting; viewState.spin = weapons.spin;
+    viewModel.update(viewState);
+    selfPose.yaw = me?.seat === 0 ? vehicle.view.yaw : body.yaw; selfPose.pitch = 0; selfPose.w = weapons.index;
+    if (me) actors.updateSelf(chase && me.seat === 0 && game.alive, me, selfPose, dt, time);
+    input.clearPresses();
+  }
+
+  function ownSteps(dt) {
+    if (!game.alive || me.seat != null || !(body.ground || body.wall) || body.slide || body.crouch) return;
+    const speed = Math.hypot(body.v[0], body.v[2]);
+    if (speed < 2) return;
+    stride += speed * dt;
+    if (stride < strideLength(spec)) return;
+    stride = 0;
+    audio.play(`step_${riding || body.wall ? 'stone' : map.groundType(body.p[0], body.p[2])}`, { vol: 0.35 });
+  }
+
+  function countdown() {
+    if (!R || (R.phase !== 'prep' && R.phase !== 'live')) return;
+    const left = Math.ceil((R.endsAt - net.now()) / 1000);
+    if (left !== lastTick && left <= 5 && left > 0) audio.play('tick', { vol: 0.6 });
+    lastTick = left;
+  }
+
+  // ---- HUD ----------------------------------------------------------------------------------------------------
+
+  const compass = [], compassPool = [];
+  function mark(kind, x, z, name) {
+    const c = compassPool[compass.length] ??= {};
+    const dx = x - camera.position.x, dz = z - camera.position.z;
+    c.kind = kind; c.name = name; c.dist = Math.hypot(dx, dz);
+    c.angle = angleDiff(Math.atan2(-dx, -dz), camera.rotation.y);
+    compass.push(c);
+  }
+
+  const hud = { cooldowns, compass };
+  const hold = { label: '', pct: 0 };
+  function updateHud() {
+    const isHunter = me.role === 'hunter';
+    compass.length = 0;
+    mark('shop', map.shop.x, map.shop.z);
+    if (vehicle.ready && me.seat == null) mark('truck', vehicle.view.p[0], vehicle.view.p[2]);
+    for (const a of actors.list.values()) {
+      if (a.team !== me.team || !a.visible || a.self) continue;
+      mark(a.st === 'down' ? 'down' : 'mate', a.pos[0], a.pos[2], a.name);
+    }
+    hud.me = me; hud.R = R; hud.now = net.now();
+    hud.weapon = isHunter ? weapons.id : null; hud.ammo = weapons.ammo; hud.reserve = weapons.reserve; hud.reloading = weapons.reloading;
+    hud.spread = isHunter ? weapons.spread : 0; hud.aim = weapons.aim; hud.scope = isHunter && weapons.scoped;
+    hud.hp = me.hp; hud.maxHp = me.maxHp;
+    hud.stamina = spec.fly ? animal.stamina / spec.fly.stamina : 1;
+    hud.speed = me.seat != null ? vehicle.speed : Math.hypot(body.v[0], body.v[2]);
+    hud.prompt = prompt ?? (isHunter && R.phase === 'prep' && game.alive && !ui.isShopOpen() && me.seat == null ? 'B – obchod' : null);
+    hud.hold = null;
+    if (holding) { hold.label = holding.label; hold.pct = holding.pct; hud.hold = hold; }
+    else if (game.eating > 0) { hold.label = 'Žereš úlovek'; hold.pct = game.eating; hud.hold = hold; }
+    hud.truck = R.truck; hud.fps = renderer.fps; hud.ping = net.ping;
+    ui.hud(hud);
+  }
+  /** Progress of a held action from the server. */
+  game.holdProgress = (e) => {
+    if (e.k === 'eat') { if (e.id === net.id) game.eating = e.pct; } else if (holding && e.id === net.id && e.k === holding.k) holding.pct = e.pct;
+  };
+  game.eating = 0;
+
+  // ---- Network ------------------------------------------------------------------------------------------------
+
+  function sendState() {
+    lastSend = performance.now();
+    if (net.congested() || !me) return;
+    if (me.st === 'alive' || me.st === 'down') {
+      let flags = me.seat != null ? F.SEATED | F.GROUND : body.flags;
+      if (me.role === 'hunter') { if (weapons.aim > 0.5) flags |= F.AIM; if (weapons.reloading) flags |= F.RELOAD; }
+      if (me.carry != null) flags |= F.CARRY;
+      // Riders on foot report themselves on the newest truck, not on the delayed picture of it.
+      const p = riding && !vehicle.own ? truckPoint(vehicle.latest, rideNow, target) : body.p;
+      const v = me.seat != null || riding ? vehicle.v : body.v;
+      net.send({ t: 's', p: roundVec(p), v: roundVec(v), y: round(body.yaw, 3), x: round(body.pitch, 3), f: flags, w: me.role === 'hunter' ? weapons.index : 0 });
+    }
+    if (vehicle.own && lastTruck !== lastSend) { lastTruck = lastSend; net.send(vehicle.message()); }
+  }
+
+  /** Runs on a timer: keeps the connection alive while the tab is in the background. */
+  function heartbeat() { if (performance.now() - lastSend > 200) sendState(); }
+
+  function dispose() {
+    if (disposed) return;
+    disposed = true;
+    stopHold();
+    renderer.onResize = null;
+    actors.clear(); carcasses.clear(); projectiles.clear(); vehicle.dispose(); mapView.dispose();
+    audio.setAmbient(null);
+    scene.traverse((o) => { if (o.isInstancedMesh) o.dispose(); });
+    scene.clear();
+  }
+  return game;
+}
