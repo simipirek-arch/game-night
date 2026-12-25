@@ -155,7 +155,7 @@ function beach({ k, p, t, s, offshore }) {
 }
 
 function island({ k, p, t, s }) {
-  s.landmark('bay', 'shipwreck', -62, 192, 0, { ground: 'sand' });
+  s.landmark('bay', 'shipwreck', -62, 200, 3, { ground: 'sand' });
   // Fort: walls to walk on, two gates, a keep, a yard with cannons' stands and powder barrels
   { const y = 1.6, x0 = -28, z0 = 174, x1 = 22, z1 = 204, h = 3.6, T = 2.4, c = 0xb7a98c; k.rect(x0, z0, x1, z1, 'dirt', { soft: 0.5, c: 0xc2ac84 });
     const w = (a, b, d, e, top = h) => { k.box(a, y - 1, b, d, y + top, e, 'stone', c); };
@@ -194,6 +194,11 @@ function cape({ k, p, t, s }) {
     k.box(-143.6, f, 206, -139, f + 1.1, 208.4, 'crate', 0xb98350); k.ramp(-139, f, 206.2, -134, f + 1.1, 208.2, 'x-', 'wood', WOOD);
     for (const [x, z] of [[-141, 193], [-139.6, 193], [-126.6, 208], [-126.6, 193]]) k.barrel(x, z, 0x7a4a2a, f); k.crate(-143, 196, 1.4, f); k.crate(-143, 197.6, 1.1, f); p.thing('lm_treasure_chest', -133, 207.6, 0, [1.25, 1.05, 0.78], 'wood', {}, f); p.thing('lm_treasure_chest', -143.6, 200, 3, [1.25, 1.05, 0.78], 'wood', {}, f); p.thing('lm_hammock', -128, 200, 1, [2.5, 1.4, 0.72], 'cloth', { c: 0xdfd3ba }, f); p.thing('lm_cave_crystals', -127, 196, 0, [1.2, 1.4, 1.2], 'stone', { s: 1.1, c: 0x6ad8f0 }, f); p.thing('lm_fire_bowl', -135, 201, 0, [1, 1.1, 1], 'stone', { s: 0.95 }, f); p.thing('lm_fire_bowl', -141, 194.8, 0, [1, 1.1, 1], 'stone', { s: 0.8 }, f);
     k.ramp(-131, f, 184, -124, f + 3.2, 186, 'x-', 'stone', STONE, { steps: true }); k.box(-134, 0, 184, -131, f + 3.2, 187, 'stone', STONE); k.ramp(-141, f + 3.2, 184, -134, R, 186, 'x-', 'stone', STONE, { steps: true }); k.box(-141, 0, 184, -134, f + 3.2, 186, 'stone', STONE); block(k, p, -147, 183, -141, 189, R, 0); // steps up to the cape
+    // Boulders and ledges in front of the walls and on the roof, so that it looks like a rock and not like a house
+    for (const [u, v, w, q, h] of [[-124.4, 190.4, -120.6, 194, 4.2], [-124, 194, -121.6, 196.6, 2.6], [-124.2, 204, -120.8, 207.4, 5.6], [-125, 207.4, -121.8, 212.4, 3.4], [-136.6, 210, -132, 213.6, 4.6], [-143, 210, -138, 212.8, 6], [-122.8, 188.2, -121, 190.4, 2.2]]) block(k, p, u, v, w, q, h, -1.4);
+    for (const [u, v, w, q, h] of [[-130, 189.6, -124.6, 193, 8.4], [-134, 207, -127, 210.6, 8.8], [-146, 206.6, -141, 210.4, 9.4], [-126, 203, -123.6, 207, 8.2]]) block(k, p, u, v, w, q, h, R - 0.4);
+    for (const [x, z, a] of [[-120.4, 192, 1.4], [-119.8, 208, 1.7], [-129.6, 213.4, 1.5], [-121, 213.6, 1.2]]) k.rock(x, z, a, a * 0.9 + Math.max(0, -k.h(x, z)), k.h(x, z), 0x9c8f7c);
+    for (const [x, z] of [[-137.7, 191.5], [-132.3, 191.5], [-125.5, 197.3], [-140, 208.4], [-130, 206]]) k.prop('lm_lantern', x, f + 3.4, z, 0, { style: 'pendant', drop: 0.55 });
     s.pier(-122, 198.4, -112, 201.6, 0.8); boat(p, -114, 204, 0, 0x39423f, -0.3); boat(p, -118, 195.6, 1, DARK, -0.3); }
   // Village of the keepers on the cape: a pub, a signal station, a small chapel, stone walls along the edge
   t.shell(-216, 158, -200, 170, { y: k.h(-208, 164), h: 3.4, c: WHITE, roof: 3, roofC: RED, doors: [['s', -209], ['n', -207], ['e', 165]], inside: 'pub', sign: ['s', 'HOSPODA NA ÚTESU', '#24465c', '#ffe7a8'] });
@@ -235,7 +240,7 @@ function dunes({ k, p, t, s, LAGOON }) {
   for (const [a, b, c, d] of [[-218, 20, -218, 40], [-160, -30, -156, -30], [-146, 24, -128, 24], [-186, 88, -166, 88], [-212, -72, -192, -72], [-110, -40, -98, -40]]) p.fence(a, b, c, d, 1.2, 0x5a5348, 'iron');
   // Lagoon with a jetty and reeds
   const [lx, lz] = LAGOON; s.pier(lx + 4, lz - 1.2, lx + 15, lz + 1.2, 0.8); k.ramp(lx + 15, k.h(lx + 20, lz) - 0.1, lz - 1.2, lx + 20, 0.8, lz + 1.2, 'x-', 'wood', WOOD); boat(p, lx - 3, lz + 4, 1, RED, -0.3); k.rock(lx - 8, lz - 4, 1.6, 1.4);
-  s.clutter([-218, -72, -96, 98], 26, ['rock', 'log', 'log', 'crate', 'bush']);
+  s.clutter([-218, -72, -96, 98], 40, ['rock', 'log', 'log', 'crate', 'bush', 'rock']);
   k.scatter(620, [-236, -78, -94, 146], (x, z) => k.h(x, z) > 0.4 && k.groundType(x, z) === 'sand' && k.free(x, z, 0.5), (x, z) => p.plant('dune', x, z, k.range(0.7, 1.4)));
   k.scatter(46, [-220, -74, -96, 96], (x, z) => k.free(x, z, 2.4), (x, z) => p.tree('pine', x, z, k.range(0.6, 0.95)));
 }
