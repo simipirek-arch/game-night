@@ -146,3 +146,23 @@ export const MAPS = {
   jungle: { name: 'Prales', desc: 'Chrám, řeka a husté stromy' },
 };
 export const TEAM_COLORS = { A: '#ff8a3d', B: '#3da5ff' };
+
+// Weapons that animals carry in their paws, beaks and hooves (see docs/V2.md). Index 0 is the species' own attack.
+// type: 'natural' | 'melee' | 'chain' (held, damage per second) | 'ranged'. cone is the half-angle in degrees.
+// dmg and force are multiplied by ANIMAL_GRIP[species]. combo = damage multiplier of consecutive swings.
+export const ANIMAL_WEAPONS = {
+  natural:   { name: 'Vlastní síly',     icon: '🐾', type: 'natural', price: 0, desc: 'Zuby, drápy a zobák. Vždycky po ruce.' },
+  machete:   { name: 'Mačeta',           icon: '🔪', type: 'melee', price: 0,   dmg: 34, range: 2.6, cone: 55, cooldown: 0.42, windup: 0.09, force: 4, combo: [1, 1, 1.6], truckDmg: 25, move: 1.0, desc: 'Rychlé trojkombo, třetí sek bolí nejvíc.' },
+  bat:       { name: 'Baseballka',       icon: '🏏', type: 'melee', price: 250, dmg: 30, range: 2.7, cone: 60, cooldown: 0.7, windup: 0.16, force: 17, truckDmg: 30, reflect: true, move: 0.98, desc: 'Odpálí lovce i letící výbušninu zpátky.' },
+  pan:       { name: 'Babiččina pánev',  icon: '🍳', type: 'melee', price: 350, dmg: 38, range: 2.3, cone: 50, cooldown: 0.75, windup: 0.14, force: 7, stun: 0.8, block: 0.75, truckDmg: 20, move: 0.95, desc: 'Omráčí. Podržením R kryje zepředu před střelami.' },
+  pitchfork: { name: 'Vidle',            icon: '🔱', type: 'melee', price: 450, dmg: 48, range: 3.9, cone: 22, cooldown: 0.8, windup: 0.18, force: 6, truckDmg: 45, thrown: { dmg: 80, speed: 34, gravity: 12, recover: 4 }, move: 0.96, desc: 'Dlouhý dosah. G je hodí a za chvíli se vrátí.' },
+  axe:       { name: 'Dřevorubecká sekera', icon: '🪓', type: 'melee', price: 600, dmg: 88, range: 2.8, cone: 45, cooldown: 1.15, windup: 0.32, force: 10, truckDmg: 110, move: 0.92, desc: 'Pomalá, ale jedna rána rozhodne. Seká i auto.' },
+  chainsaw:  { name: 'Motorovka',        icon: '🪚', type: 'chain', price: 900, dps: 125, range: 2.4, cone: 38, tick: 0.1, spinup: 0.35, fuel: 5, refuel: 9, force: 1.2, truckDps: 150, move: 0.9, desc: 'Drž LMB a řež. Pozor na benzín, dolévá se sama.' },
+  nailgun:   { name: 'Hřebíkovačka',     icon: '🔩', type: 'ranged', price: 700, dmg: 11, head: 1.5, rpm: 480, auto: true, mag: 24, reload: 1.8, pellets: 1, spread: 2.4, recoil: [0.4, 0.4], falloff: [12, 38, 0.35], move: 0.97, desc: 'Konečně něco na dálku. Zblízka fakt štípe.' },
+  sawnoff:   { name: 'Upilovaná dvojka', icon: '💥', type: 'ranged', price: 1200, dmg: 8, head: 1.3, rpm: 170, auto: false, mag: 2, reload: 2.4, pellets: 11, spread: 6.5, recoil: [5, 1.2], falloff: [6, 22, 0.15], shoveSelf: 6, move: 0.95, desc: 'Sebraná lovci. Teď míří na něj.' },
+};
+export const ANIMAL_WEAPON_IDS = Object.keys(ANIMAL_WEAPONS); // index is sent over the network
+export const ANIMAL_GRIP = { duck: 0.75, rabbit: 0.85, wolf: 1.0, boar: 1.1, bear: 1.3 };
+// Slots: 1 natural, 2-3 weapons. The machete is given for free. Weapons survive death and last for the half.
+export const ANIMAL_LOADOUT = { carried: 2, startWeapon: 'machete' };
+export const ANIMAL_MONEY = { start: 300, round: 300, kill: 250, assist: 80, truckFlip: 200, eaten: 150, perDmg: 1 };
