@@ -183,8 +183,10 @@ export class Room {
 
   /** Finds a new host when the old one is gone for good or for longer than the grace time. Returns whether it changed. */
   passHost(now = false) {
-    const old = this.players.get(this.host), next = this.online[0];
-    if (!next || old?.online || old && !now && this.clock() - old.goneAt < HOST_GRACE) return false;
+    const old = this.players.get(this.host);
+    if (old?.online && !old.bot) return false; // the usual case, asked on every tick
+    const next = this.online[0];
+    if (!next || old && !now && this.clock() - old.goneAt < HOST_GRACE) return false;
     this.host = next.id;
     return true;
   }

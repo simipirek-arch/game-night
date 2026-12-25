@@ -11,6 +11,7 @@ import { toLocal } from './truck.js';
 
 export const READY = 0, BURNING = 1, USED = 2;
 const TICKET = /^g(\d{1,3})$/;     // id of a thing in the hits of a shot
+const AROUND = 12;                 // metres the truck may go before the things near it are looked for again
 const AIM_SLACK = 1.2;             // metres a reported hit may pass beside the thing
 const BOUNCE_AGAIN = 500, SNACK_BELOW = 0.6; // ms; share of the health below which a bot eats
 const def = (x) => GADGETS[x.type];
@@ -133,8 +134,12 @@ export function gadgetAlong(g, o, d, len) {
 }
 /** The truck drives over barrels, crates and traps. */
 export function ramGadgets(g, driver) {
-  const t = g.truck, reach = TRUCK.length / 2 + 1;
-  for (const x of g.gadgets.targets) {
+  const t = g.truck, reach = TRUCK.length / 2 + 1, all = g.gadgets;
+  if (!all.around || Math.hypot(t.pos[0] - all.around.x, t.pos[2] - all.around.z) > AROUND) { // a short list for the next metres, big maps have hundreds
+    const [x, , z] = t.pos;
+    all.around = { x, z, list: all.targets.filter((q) => Math.hypot(q.p[0] - x, q.p[2] - z) < AROUND + reach * 1.5) };
+  }
+  for (const x of all.around.list) {
     if (x.state !== READY || Math.abs(x.p[0] - t.pos[0]) > reach || Math.abs(x.p[2] - t.pos[2]) > reach) continue;
     const l = toLocal(t, x.p), { r, h } = def(x);
     if (Math.abs(l[0]) < TRUCK.width / 2 + r && Math.abs(l[2]) < TRUCK.length / 2 + r && l[1] < 1.2 && l[1] > -h) hitGadget(g, x, driver);
