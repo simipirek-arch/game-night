@@ -2961,11 +2961,11 @@ function buildLighthouse(k, x, z, q, y) {
   L.solid(-0.3, 0, -3.1, 0.1, 10.8, -1.1, 'stone');                                 // West-North wall
   L.solid(-0.3, 0, 1.1, 0.1, 10.8, 3.1, 'stone');                                   // West-South wall
   L.solid(-0.3, 2.55, -1.1, 0.1, 10.8, 1.1, 'stone');                               // Above West breezeway
-  // Covered Masonry South Tower Entrance Portico (x in [1.4, 5.0], z in [3.1, 6.2], y = 0..3.3 -> Entrance 2!)
-  L.box(1.4, 0, 3.1, 1.85, 3.3, 6.2, 'plaster', CREAM);
-  L.box(4.55, 0, 3.1, 5.0, 3.3, 6.2, 'plaster', CREAM);
-  L.box(1.3, 3.05, 3.0, 5.1, 3.35, 6.3, 'wood', RED);
-  L.prop('lm_lantern', 3.2, 3.04, 4.6, 0, { style: 'pendant', drop: 0.3 });
+  // Covered Masonry South Tower Entrance Portico (strictly z >= 3.5 -> zero poke into tower stairwell!)
+  L.box(1.4, 0, 3.5, 1.85, 3.3, 6.2, 'plaster', CREAM);
+  L.box(4.55, 0, 3.5, 5.0, 3.3, 6.2, 'plaster', CREAM);
+  L.box(1.35, 3.05, 3.5, 5.05, 3.35, 6.28, 'wood', RED);
+  L.prop('lm_lantern', 3.2, 3.04, 4.7, 0, { style: 'pendant', drop: 0.3 });
 
   // 6-FLIGHT COUNTER-CLOCKWISE SPIRAL INNER STAIR ALL THE WAY UP TO GALLERY (y = 0 -> 10.8 m, slope 0.5625!)
   // Flight 1 (East: z 1.6 -> -1.6, y 0 -> 1.8) + NE Landing 1
@@ -3019,22 +3019,22 @@ function buildLighthouse(k, x, z, q, y) {
   L.solid(-2.0, 10.8, -5.25, 8.4, 11.85, -5.05, 'metal');  // North balcony rail
   L.solid(-2.05, 10.8, -5.2, -1.85, 11.85, 5.2, 'metal');  // West balcony rail
   L.solid(8.25, 10.8, -5.2, 8.45, 11.85, 5.2, 'metal');    // East balcony rail
-  // Lantern Room glass drum colliders (leaving South doorway x in [2.0, 4.4] open onto Gallery Balcony!)
-  L.solid(0.0, 10.8, 3.1, 2.0, 15.2, 3.4, 'metal');
-  L.solid(4.4, 10.8, 3.1, 6.4, 15.2, 3.4, 'metal');
-  L.solid(0.0, 10.8, -3.4, 6.4, 15.2, -3.1, 'metal');
-  L.solid(-0.2, 10.8, -3.1, 0.1, 15.2, 3.1, 'metal');
-  L.solid(6.3, 10.8, -3.1, 6.6, 15.2, 3.1, 'metal');
+  // Lantern Room low sill colliders (y = 10.8..11.82 -> 1.0 m sill, FREE 360-degree view & line of fire at eye height!)
+  L.solid(0.0, 10.8, 3.1, 2.0, 11.82, 3.4, 'metal');
+  L.solid(4.4, 10.8, 3.1, 6.4, 11.82, 3.4, 'metal');
+  L.solid(0.0, 10.8, -3.4, 6.4, 11.82, -3.1, 'metal');
+  L.solid(-0.2, 10.8, -3.1, 0.1, 11.82, 3.1, 'metal');
+  L.solid(6.3, 10.8, -3.1, 6.6, 11.82, 3.1, 'metal');
 
   // ATTACHED KEEPER'S COTTAGE (x in [-10.2, -2.2], z in [-5.4, 5.4], y = 0..4.0) + COVERED BREEZEWAY TO TOWER!
   L.wallX(-10.2, -2.2, 5.2, 0, 4.0, 0.4, [[-7.5, -4.9, 0, 2.55]], 'plaster', CREAM);  // South Cottage entrance 0
   L.wallX(-10.2, -2.2, -5.2, 0, 4.0, 0.4, [[-7.5, -4.9, 0, 2.55]], 'plaster', CREAM); // North Cottage entrance 1
   L.box(-10.2, 0, -5.0, -9.8, 4.0, 5.0, 'plaster', CREAM);                            // West Cottage wall
   L.wallZ(-2.4, -5.0, 5.0, 0, 4.0, 0.4, [[-1.1, 1.1, 0, 2.55]], 'plaster', CREAM);    // East wall -> Tower breezeway!
-  // Covered Breezeway linking Cottage East door (x = -2.4) to Tower West door (x = 0.1)
-  L.box(-2.4, 0, -1.65, 0.2, 3.25, -1.25, 'plaster', CREAM);
-  L.box(-2.4, 0, 1.25, 0.2, 3.25, 1.65, 'plaster', CREAM);
-  L.box(-2.4, 3.0, -1.65, 0.25, 3.3, 1.65, 'wood', RED);
+  // Covered Breezeway strictly x in [-2.2, -0.15] (cleanly flush outside BOTH Cottage & Tower walls — zero poke inside!)
+  L.box(-2.2, 0, -1.65, -0.15, 3.25, -1.25, 'plaster', CREAM);
+  L.box(-2.2, 0, 1.25, -0.15, 3.25, 1.65, 'plaster', CREAM);
+  L.box(-2.2, 3.0, -1.65, -0.15, 3.3, 1.65, 'wood', RED);
   // Steep Double-Sided Weathered Coastal Roof over Keeper's Cottage (mat: 'wood' -> ZERO snow!)
   L.ramp(-10.6, 4.0, -5.8, -6.2, 6.4, 5.8, 'x+', 'wood', BLUE, { side: ['plaster', CREAM] });
   L.ramp(-6.2, 4.0, -5.8, -1.8, 6.4, 5.8, 'x-', 'wood', BLUE, { side: ['plaster', CREAM] });
@@ -3198,7 +3198,7 @@ function buildShipwreck(k, x, z, q, y) {
   // Golden Beach Sand & Lapping Shallow Surf on East Bow (visual only, noCol: true)
   L.box(-17.0, 0.0, -11.2, 17.0, 0.025, 11.2, 'plain', 0xe6d2a2, { noCol: true });
   L.box(9.6, 0.025, -11.2, 17.0, 0.04, 11.2, 'plain', 0x4ca6ba, { noCol: true });
-  L.box(-11.4, 0.0, -4.1, 9.4, 0.03, 4.1, 'metal', 0x4b5258, { noCol: true });
+  L.box(-11.4, 0.0, -4.1, 9.4, 0.03, 4.1, 'plain', 0x8a9298, { noCol: true });
 
   // 30 m ORGANIC STRANDED TRAWLER HULL (sharp pointed bow +X, rusted bottom, torn hull breaches & 12.4 m mast!)
   L.prop('lm_ship_hull', 0, 0, 0, 0);
@@ -3219,21 +3219,35 @@ function buildShipwreck(k, x, z, q, y) {
   // Hold Companionway Stair up to Main Deck (x = -1.4 -> -8.0, z in [-3.4, -1.8], y = 0..3.6, slope = 0.545!)
   L.ramp(-8.0, 0, -3.4, -1.4, 3.6, -1.8, 'x-', 'metal', 0x5c646c, { steps: true });
   L.prop('lm_ramp_underside', -4.7, 0, -2.6, 1, { w: 1.6, l: 6.6, h: 3.6, mat: 'metal', c: DARK, elevated: false });
-  // Cargo Hold Interior Furnishing (strictly clear of N/S breach x in [0.4, 3.6], stern hatch z in [-1.4, 1.4] & Hold stair!)
+  // Cargo Hold Interior Furnishing (richly lit & stocked — strictly clear of N/S breaches, Stern hatch & Hold stair!)
   L.crate(-5.8, 0, 2.6, 1.1);
   L.crate(-4.5, 0, 2.6, 0.95);
   L.crate(-5.8, 1.1, 2.6, 0.9);
-  L.crate(7.4, 0, 2.4, 1.1);
-  L.crate(7.4, 0, -2.6, 1.0);
+  L.crate(-3.1, 0, 2.8, 1.0);
+  L.crate(4.9, 0, 2.5, 1.0);
+  L.crate(7.4, 0, 2.2, 1.1);
+  L.crate(7.4, 0, -2.4, 1.0);
   L.barrel(-8.6, 0, 2.8, RUST);
-  L.barrel(5.8, 0, -2.8, NAVY);
-  L.barrel(8.2, 0, 0.6, RUST);
-  L.thing('lm_lobster_pot', 5.8, 0, 2.8, 0, [1.05, 0.65, 0.75], 'wood', { buoy: 0xf2c144 });
-  L.prop('lm_fish_net', -2.6, 0, 3.92, 0, { w: 3.4, h: 1.8 });
+  L.barrel(-7.6, 0, 2.8, 0x9c6b3f);
+  L.barrel(5.2, 0, -2.8, NAVY);
+  L.barrel(8.4, 0, 1.1, RUST);
+  // Sailor Canvas Hammocks, Smuggler Treasure Chest Joke, Fishing Nets, Lobster Pots & 6 Warm Hold Lamps!
+  L.thing('lm_hammock', 6.4, 0, 3.45, 0, [2.5, 1.4, 0.72], 'cloth', { c: 0xdfd3ba });
+  L.thing('lm_hammock', 6.4, 0, -3.45, 0, [2.5, 1.4, 0.72], 'cloth', { c: 0xd4c29e });
+  L.thing('lm_treasure_chest', 8.5, 0, -0.7, 1, [1.25, 1.05, 0.78], 'wood', {});
+  L.thing('lm_lobster_pot', 5.8, 0, 1.6, 0, [1.05, 0.65, 0.75], 'wood', { buoy: 0xf2c144 });
+  L.thing('lm_lobster_pot', -8.8, 0, -2.8, 0, [1.05, 0.65, 0.75], 'wood', { buoy: 0xd84c3e });
+  L.prop('lm_fish_net', -2.4, 0, 3.92, 0, { w: 3.4, h: 1.8 });
+  L.prop('lm_fish_net', -8.4, 0, 3.92, 0, { w: 3.2, h: 1.8 });
+  L.prop('lm_fish_net', 6.2, 0, -3.92, 2, { w: 3.0, h: 1.8 });
   L.prop('lm_life_ring', -6.8, 1.8, -3.96, 2);
-  L.prop('lm_lantern', -4.6, 3.34, 0, 0, { style: 'strip', len: 1.8 });
-  L.prop('lm_lantern', 2.0, 3.34, 0.6, 0, { style: 'strip', len: 1.8 });
-  L.prop('lm_lantern', 6.8, 3.34, 0, 0, { style: 'strip', len: 1.8 });
+  L.prop('lm_life_ring', -2.2, 1.9, 3.96, 0);
+  // Cargo Manifest & Treasure Joke Signs inside the Hold
+  L.sign(-11.2, 2.1, 2.6, 3, 2.8, 0.56, 'SEZNAM NÁKLADU: 40× SLEĎ, 12× RUM, 1× KLÍČ', '#3b2e1c', '#ffe49e');
+  L.sign(9.45, 2.15, -0.7, 1, 3.6, 0.5, 'POKLAD KAPITÁNA KVAKA – KOČIČÍ ZLATO', '#5a2a18', '#ffd24a');
+  for (const [lx, lz] of [[-9.2, 0], [-5.2, 1.4], [-1.2, 1.4], [2.0, 0.4], [5.4, 0], [8.0, -0.4]]) {
+    L.prop('lm_lantern', lx, 3.34, lz, 0, { style: 'pendant', drop: 0.34 });
+  }
 
   // MAIN DECK COVER & STERN BRIDGE COMPANIONWAY STAIR (y = 3.6 -> 6.4, slope = 0.519!)
   L.box(-8.2, 3.6, -1.6, -1.2, 4.55, -1.42, 'metal', RUST); // Cargo hatch south coaming rail
@@ -3283,10 +3297,12 @@ function buildShipwreck(k, x, z, q, y) {
   L.prop('lm_reeds', -14.2, 0, 8.2, 0, { s: 1.2 });
   L.prop('lm_reeds', -14.2, 0, -8.2, 0, { s: 1.15 });
 
-  // Original Czech Shipwreck Joke Signs
+  // Original Czech Shipwreck Joke Signs + Ship Name "MS KVAK" on BOTH Exterior Bow Sides!
   L.sign(-8.2, 8.85, 1.86, 2, 4.8, 0.52, 'MS KVAK – KAPITÁN ŠEL PRO PIVO', '#1f364d', '#ffe49e');
   L.sign(2.0, 3.85, 4.62, 2, 5.2, 0.54, 'VSTUP DÍROU – ZÁKAZ PARKOVÁNÍ NA PÍSKU', '#8c3528', '#fff4d8');
   L.sign(2.0, 3.85, -4.62, 0, 4.8, 0.52, 'NÁKLADOVÝ PROSTOR – POSLEDNÍ RYBA 1998', '#2f4b66', '#ffd24a');
+  L.sign(8.2, 3.1, 4.35, 2, 2.8, 0.58, 'MS KVAK', '#1f364d', '#fff4d8');
+  L.sign(8.2, 3.1, -4.35, 0, 2.8, 0.58, 'MS KVAK', '#1f364d', '#fff4d8');
 }
 
 // ---------------------------------------------------------------------------
@@ -3427,16 +3443,20 @@ function buildBeachBar(k, x, z, q, y) {
   }
   L.prop('lm_awning', -5.2, 3.25, 5.42, 2, { w: 4.8, d: 1.35, c: CORAL, c2: CREAM });
   L.prop('lm_awning', 0.62, 3.25, 2.2, 3, { w: 4.0, d: 1.25, c: CYAN, c2: CREAM });
-  // Ground Tiki Bar Interior Furnishing (strictly clear of N/S x in [-6.8, -3.6] & East z in [0.8, 3.6]!)
-  L.thing('lm_furniture', -9.4, 0, 0, 3, [4.0, 1.05, 0.88], 'wood', { kind: 'bar', w: 4.0, c: DARK });
+  // Ground Tiki Bar Interior Furnishing: Backlit Bottle Shelves, Blender, Fruit, Tiki Masks, Menu Sign & Surfboards!
+  L.prop('lm_tiki_backbar', -10.58, 0, 0, 3); // backlit shelves, bottles, smoothie blender, tropical fruit & 2 Tiki masks!
+  L.sign(-10.52, 2.82, 0, 3, 4.5, 0.48, 'NÁPOJOVÝ LÍSTEK – KOKOS S RUMEM (KOKOS DOŠEL)', '#4a2b18', '#ffe49e');
+  L.thing('lm_furniture', -9.2, 0, 0, 3, [4.0, 1.05, 0.88], 'wood', { kind: 'bar', w: 4.0, c: DARK });
   L.thing('lm_furniture', -1.8, 0, -3.4, 0, [1.5, 0.82, 1.5], 'wood', { kind: 'cafe_table' });
   L.thing('lm_furniture', -1.8, 0, -0.6, 0, [1.5, 0.82, 1.5], 'wood', { kind: 'cafe_table' });
-  L.thing('lm_furniture', -9.2, 0, 4.1, 0, [2.1, 0.85, 0.85], 'cloth', { kind: 'sofa', c: CORAL });
-  L.barrel(-9.8, 0, -4.0, 0x8c5930);
-  L.barrel(-8.8, 0, -4.0, 0x3b8cc4);
-  L.prop('lm_life_ring', -10.6, 1.85, -3.4, 3);
-  L.prop('lm_poster', -10.6, 1.45, 3.4, 3, { w: 1.1, h: 1.35, c: CYAN, c2: 0xf2c144, v: 0 });
-  L.prop('lm_surfboard', 0.18, 0, -3.8, 1, { c: CORAL, c2: 0xf2c144 });
+  L.thing('lm_furniture', -8.8, 0, 4.1, 0, [2.1, 0.85, 0.85], 'cloth', { kind: 'sofa', c: CORAL });
+  L.barrel(-9.8, 0, -4.1, 0x8c5930);
+  L.barrel(-8.8, 0, -4.1, 0x3b8cc4);
+  L.prop('lm_life_ring', -10.58, 2.05, -3.6, 3);
+  L.prop('lm_poster', -10.58, 1.55, 3.8, 3, { w: 1.1, h: 1.35, c: CYAN, c2: 0xf2c144, v: 0 });
+  L.prop('lm_surfboard', 0.16, 0, -3.8, 1, { c: CORAL, c2: 0xf2c144 });
+  L.prop('lm_surfboard', 0.16, 0, -1.2, 1, { c: CYAN, c2: CREAM });
+  L.prop('lm_surfboard', -10.3, 0, 4.5, 3, { c: 0xf2c144, c2: CORAL });
   for (const [lx, lz] of [[-5.2, 2.2], [-5.2, -2.2], [-2.0, 2.2], [-8.4, 0]]) {
     L.prop('lm_lantern', lx, 3.34, lz, 0, { style: 'pendant', drop: 0.34 });
   }
@@ -3461,12 +3481,20 @@ function buildBeachBar(k, x, z, q, y) {
   L.ramp(-11.8, 6.65, -6.2, 1.4, 9.4, 0, 'z+', 'wood', STRAW, { side: ['wood', 0xc99c4a] });
   L.ramp(-11.8, 6.65, 0, 1.4, 9.4, 6.2, 'z-', 'wood', STRAW, { side: ['wood', 0xc99c4a] });
   L.prop('lm_roof_underside', -5.2, 6.6, 0, 0, { w: 12.8, l: 12.0, h: 2.72, ridge: 'x', c: 0x8f6b32, gableC: 0xc99c4a, beamC: DARK, trusses: 4 });
-  // Upper Cocktail Terrace Furnishing (strictly clear of way[0] & way[1] z in [-4.4, -2.2] and x = -5.2!)
+  // Upper Cocktail Terrace Furnishing (extra tables, colourful beach cushions & potted plants — strictly clear of way[0] & way[1]!)
   L.thing('lm_furniture', -9.4, 3.6, 2.2, 3, [3.2, 1.05, 0.88], 'wood', { kind: 'bar', w: 3.2, c: CORAL });
   L.thing('lm_furniture', -1.8, 3.6, 3.2, 0, [1.5, 0.82, 1.5], 'wood', { kind: 'cafe_table' });
   L.thing('lm_furniture', -1.8, 3.6, 0.4, 0, [1.5, 0.82, 1.5], 'wood', { kind: 'cafe_table' });
-  L.thing('lm_furniture', -6.8, 3.6, 4.4, 0, [2.1, 0.85, 0.85], 'cloth', { kind: 'sofa', c: CYAN });
+  L.thing('lm_furniture', -5.2, 3.6, 2.8, 0, [1.5, 0.82, 1.5], 'wood', { kind: 'cafe_table' });
+  L.thing('lm_furniture', -3.6, 3.6, 4.5, 0, [1.5, 0.82, 1.5], 'wood', { kind: 'cafe_table' });
+  L.thing('lm_furniture', -7.4, 3.6, 4.4, 0, [2.1, 0.85, 0.85], 'cloth', { kind: 'sofa', c: CYAN });
   L.thing('lm_room_screen', -8.2, 3.6, -1.2, 0, [2.0, 1.32, 0.3], 'wood', { w: 2.0, h: 1.32, c: 0xf2c144 });
+  L.prop('lm_beach_cushion', -7.2, 3.6, 1.4, 0, { c: CORAL });
+  L.prop('lm_beach_cushion', -3.5, 3.6, -0.8, 0, { c: 0xf2c144 });
+  L.prop('lm_beach_cushion', -3.5, 3.6, 1.8, 0, { c: CYAN });
+  L.thing('lm_flowerbed', -10.1, 3.6, 4.55, 0, [1.4, 0.55, 1.0], 'wood', { w: 1.4, d: 1.0 });
+  L.thing('lm_flowerbed', -0.2, 3.6, 4.65, 0, [1.4, 0.55, 1.0], 'wood', { w: 1.4, d: 1.0 });
+  L.thing('lm_flowerbed', -5.2, 3.6, -4.9, 0, [2.6, 0.55, 0.72], 'wood', { w: 2.6, d: 0.72 });
   for (const [lx, lz] of [[-8.0, 2.0], [-2.2, 2.0], [-8.0, -2.6], [-2.2, -2.6]]) {
     L.prop('lm_lantern', lx, 6.55, lz, 0, { style: 'pendant', drop: 0.45 });
   }
