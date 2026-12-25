@@ -271,11 +271,12 @@ export function createKit({ half, seed, baseType, core = half > BIG ? 80 : half 
     free(x, z, r, h = 2) {
       learn();
       const y = heightAt(x, z);
-      for (const [x0, z0, x1, z1] of areas) if (x > x0 - r && x < x1 + r && z > z0 - r && z < z1 + r) return false;
+      for (let n = 0; n < areas.length; n++) { const a = areas[n]; if (x > a[0] - r && x < a[2] + r && z > a[1] - r && z < a[3] + r) return false; } // asked ten thousand times and more: no destructuring
       const i1 = Math.floor((x + r) / CELL), j0 = Math.floor((z - r) / CELL), j1 = Math.floor((z + r) / CELL);
       for (let i = Math.floor((x - r) / CELL); i <= i1; i++) for (let j = j0; j <= j1; j++) {
         const list = cells.get(cellKey(i, j));
-        if (list) for (const c of list) {
+        if (list) for (let n = 0; n < list.length; n++) {
+          const c = list[n];
           if (c.t === 'keep') { if (Math.hypot(x - c.x, z - c.z) < r + 0.9) return false; continue; }
           if (c.t === 'cyl') { if (c.y0 < y + h && c.y1 > y + 0.05 && Math.hypot(x - c.x, z - c.z) < r + c.r) return false; continue; }
           if (c.min[1] > y + h || c.max[1] < y + 0.05) continue;

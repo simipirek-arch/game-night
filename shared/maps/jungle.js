@@ -21,6 +21,7 @@ const LOOP = curve([[48, -40], [58, -26], [62, -6], [60, 14], [70, 30], [66, 50]
 const INNER = curve([[60, 6], [48, 8], [36, 8], [10, 8], [5, 16], [-4, 25], [-22, 27], [-42, 24], [-57, 18]], false);
 const NORTH = curve([[10, 8], [6, -8], [6, -26], [2, -38], [-6, -50]], false);
 const ROADS = [LOOP, INNER, NORTH];
+const HUMPS = [[-57, -2, 0.6], [61, 4, 0.5]];
 const FLAT = [[T.x, T.z, 25, 6], [SHOP.x, SHOP.z, 17, 7], [52, 34, 15, 6], [-68, 34, 9, 6]]; // x, z, radius, blend
 
 // --- the land around the core ---
@@ -48,7 +49,7 @@ const WAYS = [
 ];
 const RIVER = curve([[18, -160], [20, -142], [FORD.x, FORD.z], [28, -101], ...Array.from({ length: 12 }, (_, i) => { const z = -88 + i * 16; return [riverX(z), z]; }), [18, 104], [18, 118], [12, 140], [16, 164], [6, 186], [0, 206], [0, 236], [-6, 262]], false, 5);
 
-let field, stream, level, roads;
+let field, stream, level, roads, paths;
 /** Hills without roads and water. */
 function hills(x, z) {
   const e = Math.max(Math.abs(x), Math.abs(z));
@@ -60,17 +61,18 @@ function terrain() {
   const base = (x, z) => Math.max(0.4, hills(x, z));
   roads = routes(base, [{ pts: RING, closed: true, seg: 4 }, ...WAYS.map((pts) => ({ pts, seg: 4 }))], { grade: 0.11 });
   field = wayField(HALF, CORE, roads, 4.2, 9.5);
+  paths = wayField(CORE + 12, CORE, ROADS.map((r) => r.map(([x, z]) => [x, z, G])), 4.2, 9.5, 2);
   stream = wayField(HALF, CORE, [RIVER.map(([x, z]) => [x, z, 0])], 4.2, 14, 1);
   const near = (x, z) => nearestY(roads, x, z, 9), [mx, mz, mw, md] = MASSIF;
   level = levels(HALF, [
-    [mx + mw / 2, mz + md / 2, mw / 2 + 3, md / 2 + 0.5, 4, 0.1], pad(BAMBOO, 1, 6),
+    [mx + mw / 2, mz + md / 2 - 1.5, mw / 2 + 3, md / 2 - 0.5, 3, 0.1], pad(BAMBOO, 1, 6),
     ...DISTRICTS.map(([, , , , , x, z, q]) => { const [dx, dz] = [[0, 1], [1, 0], [0, -1], [-1, 0]][q]; return [x, z, q & 1 ? 15.5 : 13.5, q & 1 ? 13.5 : 15.5, 6, near(x + dx * 20, z + dz * 20)]; }),
     ...LOTS.map(([, x, z, q, w, d, y]) => [x, z, (q & 1 ? d : w) / 2 + 1.6, (q & 1 ? w : d) / 2 + 1.6, 7, y]),
     ...CABINS.map((c) => pad(c, 1.6, 5)),
   ], (x, z) => Math.max(0.4, field.blend(x, z, base(x, z))));
 }
 /** Distance to the middle of an ellipse as a share of its size, crooked at the edge. */
-const oval = (o, x, z) => { const a = (x - o.x) / o.rx, b = (z - o.z) / o.rz; return Math.sqrt(a * a + b * b) + 0.07 * Math.sin(x * 0.21) * Math.sin(z * 0.19 + 1); };
+const oval = (o, x, z) => { const a = (x - o.x) / o.rx, b = (z - o.z) / o.rz, d = a * a + b * b; return d > 2 ? 2 : Math.sqrt(d) + 0.07 * Math.sin(x * 0.21) * Math.sin(z * 0.19 + 1); };
 
 function coreHeight(x, z) {
   // Hills
@@ -78,12 +80,11 @@ function coreHeight(x, z) {
   h = Math.max(h, 0.15);
   // Higher ground where the map of v2 ended
   h += 2.2 * smooth(64, 80, Math.max(Math.abs(x), Math.abs(z)));
-  let flat = 0;
-  for (const r of ROADS) flat = Math.max(flat, 1 - smooth(4.2, 9.5, distToPath(r, x, z)));
-  for (const [fx, fz, r, b] of FLAT) flat = Math.max(flat, 1 - smooth(r, r + b, Math.hypot(x - fx, z - fz)));
+  let flat = 1 - smooth(4.2, 9.5, paths.dist(x, z));
+  for (let i = 0; i < FLAT.length; i++) { const f = FLAT[i], a = x - f[0], b = z - f[1], d = a * a + b * b; if (d < (f[2] + f[3]) ** 2) flat = Math.max(flat, 1 - smooth(f[2], f[2] + f[3], Math.sqrt(d))); }
   h = lerp(h, G, flat);
   // Humps on the long straights
-  for (const [hx, hz, a] of [[-57, -2, 0.6], [61, 4, 0.5]]) h += a * Math.exp(-((z - hz) ** 2) / 5) * (1 - smooth(4, 6.5, Math.abs(x - hx)));
+  for (const [hx, hz, a] of HUMPS) if (Math.abs(x - hx) < 6.5) h += a * Math.exp(-((z - hz) ** 2) / 5) * (1 - smooth(4, 6.5, Math.abs(x - hx)));
   if (field.dist(x, z) < 9.5 && Math.max(Math.abs(x), Math.abs(z)) > 58) h = field.blend(x, z, h);
   // River bed; a shallow ford where the main loop crosses in the north
   const d = Math.abs(x - riverX(z));
@@ -345,7 +346,7 @@ function plants(k) {
   const inside = (x, z, r) => Math.abs(x) < C - r && Math.abs(z) < C - r;
   // Nothing on the ways that lead out of the core; the random numbers are taken all the same
   const put = (gap, n, fn) => (x, z) => { if (field.dist(x, z) < gap) for (let i = 0; i < n; i++) k.rand(); else fn(x, z); };
-  const open = (gap, r) => (x, z) => inside(x, z, r) && road(x, z) > gap && !flat(x, z) && Math.abs(x - riverX(z)) > 9.5 && k.free(x, z, r);
+  const open = (gap, r) => (x, z) => inside(x, z, r) && !flat(x, z) && Math.abs(x - riverX(z)) > 9.5 && road(x, z) > gap && k.free(x, z, r);
   const all = [-C + 1.5, -C + 1.5, C - 1.5, C - 1.5];
   k.scatter(330, all, open(5.6, 2.3), put(6, 3, (x, z) => k.tree('kapok', x, z, k.range(0.75, 1.25))));
   k.scatter(300, all, open(5, 1.8), put(5.4, 3, (x, z) => k.tree('palm', x, z, k.range(0.8, 1.25))));
