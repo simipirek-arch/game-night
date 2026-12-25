@@ -35,13 +35,15 @@ export function crag(m, p, ctx) {
   const pillar = []; { let id = -1, left = 0; for (const q of P) { if (--left <= 0 || q[4] && r() < 0.6) { left = 1 + Math.floor(r() * 3); pillar.push(id = { d: r(), drop: r() ** 2, tone: 0.86 + r() * 0.28, seed: r() * 6.283 }); } else pillar.push(id); } }
   const crack = P.map((q, i) => (pillar[i] !== pillar[(i + n - 1) % n] ? 0.45 + r() * 0.55 : r() * 0.15)); // 1 = deep
   const rows = [], tones = [];
+  let steps, next = P.map(() => 0);
   for (let k = 0; k < S; k++) {
     const mid = (Y[k] + Y[k + 1]) / 2 - ground, high = clamp((mid - 1.6) / 1.4, 0, 1), top = k === S - 1;
+    steps = next; next = P.map((q, i) => (top ? 0 : (pillar[i].drop - 0.35 + (r() - 0.5) * 0.35) * Math.min(0.6, H / S * 0.3) * K));
     const o = (r() - 0.5) * (0.2 + 0.4 * high) * K, tone = (0.82 + r() * 0.36) * 1.45, warm = r() * 0.12;
     const inset = P.map((q, i) => clamp(o * (0.5 + 0.5 * Math.sin(pillar[i].seed + k * 2.1)) + (0.06 - pillar[i].d * (0.26 + 0.6 * high) - crack[i] * (0.12 + 0.3 * high) + (r() - 0.5) * 0.1) * K, -0.24 - 0.75 * high, 0.16 + 0.12 * high));
     for (const e of [0, 1]) {
       const y = e ? Y[k + 1] : Y[k];
-      rows.push(P.map((q, i) => { const d = inset[i] + (e ? -0.05 : 0.04) * K - (top && e ? 0.16 * K : 0), h = yAt(y, q) - (e ? 0.05 + (top ? 0.1 + (0.15 + 0.5 * high) * pillar[i].drop : 0) : -0.05) * K; return [q[0] + q[2] * d, k || e ? h : 0, q[1] + q[3] * d]; }));
+      rows.push(P.map((q, i) => { const d = inset[i] + (e ? -0.05 : 0.04) * K - (top && e ? 0.16 * K : 0), h = yAt(y, q) + (e ? next[i] : steps[i]) - (e ? 0.05 + (top ? 0.1 + (0.15 + 0.5 * high) * pillar[i].drop : 0) : -0.05) * K; return [q[0] + q[2] * d, k || e ? h : 0, q[1] + q[3] * d]; }));
       tones.push(P.map((q, i) => mix(shade(base, tone * (0.7 + 0.3 * clamp((y - ground + 0.3) / 1.4, 0, 1)) * (1 - crack[i] * 0.42) * pillar[i].tone * (0.92 + r() * 0.16)), 0x9a7a58, warm)));
     }
   }
@@ -93,8 +95,8 @@ export function rubble(map) {
       out.push({ x: wx, y: y - 0.05, z: wz, ry: r() * 6.283, r: size, h: Math.min(0.42, size * (0.6 + r() * 0.5)), v: i % 3, c });
     }
     if (top - map.heightAt(p.x, p.z) > 3 && Math.min(X, Z) > 1.6) for (let i = 0; i < 3; i++) if (r() < 0.75) {
-      const [x, z] = at((Math.floor(r() * 4) + 0.03 + r() * 0.12) / 4, -0.75 - r() * 0.3), size = 0.4 + r() * 0.45;
-      out.push({ x: p.x + x, y: top - 0.2, z: p.z + z, ry: r() * 6.283, r: size, h: 0.45 + r() * 0.35, v: i, c });
+      const [x, z] = at((Math.floor(r() * 4) + 0.03 + r() * 0.12) / 4, -1.05 - r() * 0.3), size = 0.3 + r() * 0.35;
+      out.push({ x: p.x + x, y: top - 0.15, z: p.z + z, ry: r() * 6.283, r: size, h: 0.35 + r() * 0.3, v: i, c });
     }
   }
   return out;

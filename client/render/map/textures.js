@@ -85,6 +85,14 @@ function speckle(g, n, size, r, { lo = 0, hi = 255, a = 0.06, min = 1, max = 4 }
 
 // Each PBR generator draws into: g (albedo), h (height), ro (roughness 0..255).
 const PBR_DRAW = {
+  /** Loose broken stone, as under rails. Tileable. */
+  ballast(g, h, ro, S, r) {
+    g.fillStyle = grey(70); g.fillRect(0, 0, S, S); h.fillStyle = grey(20); h.fillRect(0, 0, S, S); ro.fillStyle = grey(235); ro.fillRect(0, 0, S, S);
+    for (let i = 0; i < 620; i++) {
+      const x = r() * S, y = r() * S, q = 5 + r() * 8, n = 5 + Math.floor(r() * 3), a0 = r() * 6.28, v = 120 + r() * 120, e = 70 + (i / 620) * 150, rad = Array.from({ length: n }, () => q * (0.7 + r() * 0.5));
+      for (const dx of [0, -S, S]) for (const dy of [0, -S, S]) { if (x + dx < -14 || x + dx > S + 14 || y + dy < -14 || y + dy > S + 14) continue; for (const [c, w] of [[g, v], [h, e]]) { const l = c.createLinearGradient(x + dx - q, y + dy - q, x + dx + q, y + dy + q); l.addColorStop(0, grey(Math.min(255, w * 1.15))); l.addColorStop(1, grey(w * 0.7)); c.fillStyle = l; c.beginPath(); rad.forEach((d, j) => { const a = a0 + (j / n) * 6.283; c.lineTo(x + dx + Math.cos(a) * d, y + dy + Math.sin(a) * d); }); c.fill(); } }
+    }
+  },
   plain(g, h, ro, S, r) {
     g.fillStyle = grey(248); g.fillRect(0, 0, S, S);
     speckle(g, 500, S, r, { lo: 222, hi: 255, a: 0.035, min: 1, max: 2.5 });
@@ -501,6 +509,7 @@ const MAT_CONFIG = {
   brick:      { size: 256, roughness: 0.88, metalness: 0.0,  normalScale: 1.2,  dampBase: true, desat: 0.22 },
   stone:      { size: 256, roughness: 0.88, metalness: 0.02, normalScale: 1.15, dampBase: true },
   cliffRock:  { size: 256, roughness: 0.90, metalness: 0.02, normalScale: 1.25, dampBase: true, mossTop: true },
+  ballast:    { size: 256, roughness: 0.95, metalness: 0,    normalScale: 1.5 },
   boulder:    { size: 256, roughness: 0.92, metalness: 0, normalScale: 1.2 },
   moss:       { size: 256, roughness: 0.96, metalness: 0.0,  normalScale: 1.15, darkMoss: true },
   wood:       { size: 256, roughness: 0.84, metalness: 0.0,  normalScale: 0.9 },
@@ -626,7 +635,7 @@ export function createMaterials(maxAniso, used = null, look = {}) {
   let seed = 1;
 
   for (const name of Object.keys(PBR_DRAW)) {
-    const sIdx = seed++;
+    const sIdx = name === 'ballast' ? 77 : seed++;
     if (used && !used.has(name)) continue;
     let cfg = MAT_CONFIG[name] ?? MAT_CONFIG.plain;
     if (cfg.mossTop) cfg = { ...cfg, snow: look.snow, edge: look.backdrop === 'jungle', growth: (look.rock ?? SNOWY).map((v) => v.toFixed(3)) };
@@ -931,10 +940,17 @@ export function leafAtlas() {
     leaf(h / 2, y, -0.42, l, 7.5, 210 + r() * 45);
     leaf(h / 2, y, Math.PI + 0.42, l, 7.5, 210 + r() * 45);
   }
-  g.fillStyle = '#fff'; g.fillRect(h + 2, h + 2, h - 4, h - 4);
+  g.fillStyle = '#fff'; g.fillRect(h + 2, h + 2, h * 0.5, h - 4);
+  // Fir bough: a stem with side twigs full of needles
+  const x0 = h * 1.79, needles = (ax, ay, bx, by, n, l) => { for (let i = 0; i < n; i++) { const t = i / n, x = ax + (bx - ax) * t, y = ay + (by - ay) * t, a = Math.atan2(by - ay, bx - ax); for (const s of [-1, 1]) { g.strokeStyle = grey(150 + r() * 105); g.lineWidth = 1.7; g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a + s * (0.75 + r() * 0.3)) * l, y + Math.sin(a + s * (0.75 + r() * 0.3)) * l); g.stroke(); } } };
+  g.save(); g.beginPath(); g.rect(h * 1.57, h + 2, h * 0.43, h - 2); g.clip();
+  g.strokeStyle = grey(120); g.lineWidth = 4; g.beginPath(); g.moveTo(x0, S - 2); g.lineTo(x0, h + 20); g.stroke();
+  for (let i = 0; i < 17; i++) { const t = i / 17, y = S - 12 - t * (h - 40), l = (0.36 + 0.64 * Math.sin(Math.min(1, (t + 0.12) * 1.7) * 1.57)) * (1 - t * 0.8) * h * 0.235; for (const s of [-1, 1]) { needles(x0, y, x0 + s * l, y - l * 0.62, Math.ceil(l / 2.6), 8.5); } }
+  needles(x0, S - 10, x0, h + 14, 70, 10);
+  g.restore();
   return texture(c, { repeat: false });
 }
-export const CELL = { leaf: [0.01, 0.51, 0.49, 0.99], twig: [0.51, 0.51, 0.99, 0.99], fern: [0.01, 0.01, 0.49, 0.49], solid: [0.75, 0.25, 0.75, 0.25] };
+export const CELL = { leaf: [0.01, 0.51, 0.49, 0.99], twig: [0.51, 0.51, 0.99, 0.99], fern: [0.01, 0.01, 0.49, 0.49], solid: [0.63, 0.25, 0.63, 0.25], bough: [0.79, 0.01, 0.998, 0.49] };
 
 /** Tileable grey noise used for world anti-tiling and ground detail. */
 export function noiseTexture() {

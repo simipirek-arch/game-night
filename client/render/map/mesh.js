@@ -13,11 +13,11 @@ export function lin(c) {
 export const shade = (c, k) => { const a = lin(c); return [a[0] * k, a[1] * k, a[2] * k]; };
 export const mix = (a, b, t) => { a = lin(a); b = lin(b); return [0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * t); };
 
-const ORIGIN = [0, 0], LEAF_SOLID = [0.75, 0.25]; // the opaque white cell of the foliage atlas
+const ORIGIN = [0, 0], LEAF_SOLID = [0.63, 0.25]; // the opaque white cell of the foliage atlas
 class Bucket { pos = []; nor = []; uv = []; col = []; }
 
 // Metres per texture repeat; 0 = one repeat per face.
-export const SCALE = { plain: 4, plaster: 5, brick: 2, roof: 2.4, stone: 4, cliffRock: 5, wood: 2, metal: 1.6, concrete: 5, moss: 4, cloth: 2, logs: 2.4, fencePanel: 3, crate: 0 };
+export const SCALE = { plain: 4, plaster: 5, brick: 2, roof: 2.4, stone: 4, cliffRock: 5, wood: 2, metal: 1.6, concrete: 5, ballast: 2, moss: 4, cloth: 2, logs: 2.4, fencePanel: 3, crate: 0 };
 const FIT = { house: [3, 12.8], panel: [3, 11.2], church: [4, 34] }; // bay width, height of the whole texture (4 bays wide)
 
 /** Crates: whole pictures, one per face, several beside each other on long ones. */

@@ -16,7 +16,7 @@ const quad = (m, mat, a, b, c, d, col) => m.poly(mat, [a, b, c, d], null, Array.
 /** Quad visible from both sides. */
 const sheet = (m, mat, a, b, c, d, col) => { quad(m, mat, a, b, c, d, col); quad(m, mat, d, c, b, a, shade(col, 0.8)); };
 /** Rows of points (seen from outside: left to right, rows bottom to top) as one smooth, textured surface. col(j, i) = colour of a corner. */
-function skin(m, mat, P, col, closed = false) {
+export function skin(m, mat, P, col, closed = false) {
   const R = P.length, n = P[0].length, at = (j, i) => P[Math.min(R - 1, Math.max(0, j))][closed ? (i + n) % n : Math.min(n - 1, Math.max(0, i))];
   const N = P.map((row, j) => row.map((_, i) => {
     const a = at(j, i - 1), b = at(j, i + 1), c = at(j - 1, i), d = at(j + 1, i), u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v = [d[0] - c[0], d[1] - c[1], d[2] - c[2]];
@@ -36,7 +36,7 @@ export const MAP_PROPS = {
   crag(m, p, ctx) {
     if (!p.soft) { rock(m, p, ctx); return; }
     // Box with a cracked face: the corners stay on the collider, the rest moves by up to 0.2 m
-    const r = rng(p.seed + 1), base = p.c ?? 0x858993, soft = p.soft, cell = soft ? 1.5 : 2.3, amp = soft ? 0.1 : 0.2, X = p.sx / 2, Z = p.sz / 2, H = p.sy;
+    const r = rng(p.seed + 1), base = p.c ?? 0x858993, soft = p.soft, cell = soft ? 1.5 : 2.3, amp = soft ? 0.1 : 0.2, X = p.sx / 2 - 0.06, Z = p.sz / 2 - 0.06, H = p.sy - 0.06; // the leaves of foliage.js grow over it
     const nx = Math.max(1, Math.round(p.sx / cell)), nz = Math.max(1, Math.round(p.sz / cell)), ny = Math.max(1, Math.round(H / cell)), top = p.top ?? (ctx.city ? SNOW : 0x9aa35c);
     const face = (n, at) => {
       const P = Array.from({ length: ny + 1 }, (_, j) => Array.from({ length: n + 1 }, (_, i) => at(i / n, j / ny, i === 0 || i === n || j === 0 || j === ny ? 0 : (r() - 0.62) * 2 * amp)));

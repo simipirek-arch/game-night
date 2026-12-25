@@ -3,11 +3,14 @@ import { rng } from '../../../shared/rng.js';
 import { lin, mix, shade } from './mesh.js';
 import { MAP_PROPS } from './props-maps.js';
 import { LANDMARK_PROPS } from './landmarks.js';
+import { CAR_PROPS } from './cars.js';
 import { SHOP_PROPS } from './shopkit.js';
 
+let snowy = true; // set by buildProps: snow lies on everything
 const SNOW = 0xf4f8ff, DARK = 0x262930, IRON = 0x454c56, ICE = 0xd8f2ff;
 const BULBS = [0xffd36a, 0xff5a4a, 0x5ad36a, 0x5aa8ff, 0xffa03c];
 const PI = Math.PI;
+const white = () => (snowy ? { top: ['plain', SNOW] } : {});
 
 /** Flat rectangle facing -Z at depth z. */
 const front = (m, mat, x, y, z, w, h, c, uv) => m.poly(mat, [[x + w / 2, y, z], [x - w / 2, y, z], [x - w / 2, y + h, z], [x + w / 2, y + h, z]], uv || [[0, 0], [w / 2, 0], [w / 2, h / 2], [0, h / 2]], lin(c));
@@ -99,7 +102,7 @@ const PROPS = {
     if (p.trim) {
       const base = shade(p.c, 0.58), pale = mix(p.c, 0xffffff, 0.52), logs = p.mat === 'logs' || p.mat === 'wood';
       const band = (y, h, o, c, topSnow = false) => {
-        const opt = topSnow && ctx.city ? { top: ['plain', SNOW], bottom: true } : { bottom: y > 1 };
+        const opt = topSnow && ctx.city ? { ...white(), bottom: true } : { bottom: y > 1 };
         m.box('plaster', 0, y, p.sz / 2 + o / 2, p.sx + o * 2, h, o, c, opt);
         m.box('plaster', 0, y, -p.sz / 2 - o / 2, p.sx + o * 2, h, o, c, opt);
         m.box('plaster', p.sx / 2 + o / 2, y, 0, o, h, p.sz, c, opt);
@@ -162,12 +165,12 @@ const PROPS = {
                 const ry = by + 0.92;
                 if (longX) {
                   const fz = side * (depth / 2 + bd - 0.04);
-                  m.box('plain', bx, ry, fz, bw, 0.05, 0.05, IRON, { top: ['plain', SNOW] });
+                  m.box('plain', bx, ry, fz, bw, 0.05, 0.05, IRON, white());
                   for (const ex of [-bw / 2 + 0.04, bw / 2 - 0.04]) m.box('plain', bx + ex, ry, bz, 0.05, 0.05, bd, IRON);
                   for (let k = -3; k <= 3; k++) m.box('plain', bx + k * (bw / 7), by + 0.14, fz, 0.03, 0.78, 0.03, IRON);
                 } else {
                   const fx = side * (depth / 2 + bd - 0.04);
-                  m.box('plain', fx, ry, bz, 0.05, 0.05, bw, IRON, { top: ['plain', SNOW] });
+                  m.box('plain', fx, ry, bz, 0.05, 0.05, bw, IRON, white());
                   for (const ez of [-bw / 2 + 0.04, bw / 2 - 0.04]) m.box('plain', bx, ry, bz + ez, bd, 0.05, 0.05, IRON);
                   for (let k = -3; k <= 3; k++) m.box('plain', fx, by + 0.14, bz + k * (bw / 7), 0.03, 0.78, 0.03, IRON);
                 }
@@ -209,7 +212,7 @@ const PROPS = {
     m.ramp(p.mat, 0, 0, 0, p.sx, p.sy, p.sz, p.dir, p.c, { side: p.side, steps: p.steps });
     if (p.mat === 'roof') { // thicker sculpted snow ridge cap & icicles on city gabled roofs
       const x = p.dir[0] === 'x', s = p.dir[1] === '+' ? 1 : -1, run = x ? p.sx : p.sz, L = x ? p.sz : p.sx, k = 0.32, e = 0.05;
-      if (p.y > 3 && p.c !== 0x7d8a4a) {
+      if (snowy && p.y > 3) {
         const a = s * (run / 2 - run * k), b = s * run / 2, yb = p.sy + e + 0.08, n = 10;
         for (let i = 0; i < n; i++) {
           const q0 = -L / 2 + (i * L) / n, q1 = q0 + L / n;
@@ -247,76 +250,20 @@ const PROPS = {
     const dx = p.x1 - p.x, dz = p.z1 - p.z, L = Math.hypot(dx, dz), n = Math.round(L / 0.24), x = Math.abs(dx) > 0.1;
     for (let i = 0; i <= n; i++) {
       const t = i / n;
-      m.box('wood', dx * t, 0, dz * t, x ? 0.13 : 0.05, p.h - (i % 2 ? 0.08 : 0), x ? 0.05 : 0.13, shade(p.c, i % 3 ? 1 : 0.86), { top: ['plain', SNOW] });
+      m.box('wood', dx * t, 0, dz * t, x ? 0.13 : 0.05, p.h - (i % 2 ? 0.08 : 0), x ? 0.05 : 0.13, shade(p.c, i % 3 ? 1 : 0.86), white());
     }
     for (const y of [0.25, p.h - 0.35]) m.box('wood', dx / 2, y, dz / 2, x ? L : 0.05, 0.09, x ? 0.05 : L, shade(p.c, 0.75));
-  },
-  // Better cars: glossy metallic paint, reflective glass cabin, mirrors, grille, lights, alloy rims, sculpted snow cap
-  car(m, p) {
-    const body = [[-2.06, 0.34], [2.06, 0.34], [2.06, 0.76], [1.84, 0.88], [-0.95, 0.88], [-1.92, 0.74], [-2.06, 0.62]];
-    const cab = [[-0.92, 0.86], [1.58, 0.86], [1.22, 1.38], [-0.34, 1.38]];
-    const glass = [[-0.84, 0.90], [1.48, 0.90], [1.16, 1.34], [-0.32, 1.34]];
-    cab.mid = glass.mid = 1;
-    profile(m, 'carPaint', body, 1.74, p.c);
-    profile(m, 'carPaint', cab, 1.56, shade(p.c, 0.94), 1.28);
-    profile(m, 'glass', glass, 1.59, 0x1d2b38, 1.31);
-    // Sculpted puffy snow caps on roof & hood
-    m.box('plain', 0, 1.37, 0.44, 1.24, 0.09, 1.52, SNOW);
-    m.box('plain', 0, 1.44, 0.44, 1.06, 0.05, 1.32, SNOW);
-    m.box('plain', 0, 0.86, -1.42, 1.34, 0.06, 0.82, SNOW);
-    // Roof rails & front chrome grille
-    for (const s of [-1, 1]) {
-      m.box('metal', s * 0.54, 1.38, 0.44, 0.04, 0.06, 1.42, 0x3b4048);
-      // Side mirrors
-      m.box('carPaint', s * 0.89, 0.94, -0.58, 0.16, 0.09, 0.1, shade(p.c, 0.85), { bottom: true });
-      // Wheel arch trim + tires + alloy rims
-      m.box('plain', s * 0.86, 0.34, -1.3, 0.08, 0.38, 0.78, DARK);
-      m.box('plain', s * 0.86, 0.34, 1.3, 0.08, 0.38, 0.78, DARK);
-      wheel(m, s * 0.78, -1.3);
-      wheel(m, s * 0.78, 1.3);
-      // Glowing headlights & taillights
-      m.box('glow', s * 0.62, 0.59, -2.07, 0.32, 0.13, 0.05, 0xfff0c8);
-      m.box('glow', s * 0.63, 0.60, 2.07, 0.30, 0.14, 0.05, 0xe82a20);
-      // Door handles
-      m.box('metal', s * 0.88, 0.74, 0.08, 0.03, 0.04, 0.18, 0x2a2d33);
-    }
-    m.box('metal', 0, 0.56, -2.07, 0.76, 0.18, 0.05, 0x262930);
-    m.box('metal', 0, 0.56, -2.09, 0.72, 0.03, 0.03, 0xc8ced6);
-    for (const z of [-2.08, 2.08]) {
-      m.box('plain', 0, 0.28, z, 1.72, 0.17, 0.11, DARK);
-      m.box('plain', 0, 0.44, z + Math.sign(z) * 0.02, 0.46, 0.11, 0.04, 0xf2f2f0);
-    }
-  },
-  van(m, p) {
-    const b = [[-2.42, 0.4], [2.42, 0.4], [2.42, 2.0], [-1.28, 2.0], [-1.96, 1.22], [-2.42, 1.05]];
-    profile(m, 'carPaint', b, 1.84, p.c);
-    // Sculpted snow pillow on van roof
-    m.box('plain', 0, 1.99, 0.56, 1.76, 0.1, 3.55, SNOW);
-    m.box('plain', 0, 2.07, 0.56, 1.54, 0.05, 3.25, SNOW);
-    // Reflective glass windshield & side windows
-    m.poly('glass', [[0.82, 1.24, -1.98], [-0.82, 1.24, -1.98], [-0.82, 1.92, -1.40], [0.82, 1.92, -1.40]], null, lin(0x1d2b38));
-    for (const s of [-1, 1]) {
-      wheel(m, s * 0.84, -1.5, 0.38);
-      wheel(m, s * 0.84, 1.5, 0.38);
-      m.box('glass', s * 0.93, 1.22, -1.0, 0.03, 0.62, 0.92, 0x1d2b38);
-      m.box('plain', s * 0.93, 0.95, 0.9, 0.03, 0.15, 2.6, 0xa8382c);
-      m.box('plain', s * 0.98, 1.28, -1.52, 0.14, 0.24, 0.08, DARK, { bottom: true }); // van mirrors
-      m.box('glow', s * 0.66, 0.72, -2.43, 0.32, 0.17, 0.05, 0xfff0c8);
-      m.box('glow', s * 0.76, 0.82, 2.43, 0.17, 0.38, 0.05, 0xe82a20);
-    }
-    m.box('metal', 0, 0.68, -2.43, 0.84, 0.24, 0.05, 0x262930);
-    m.box('plain', 0, 0.34, 0, 1.62, 0.14, 4.9, DARK);
   },
   dumpster(m, p) {
     m.box('metal', 0, 0.18, 0, 1.76, 0.86, 0.98, p.c);
     m.box('metal', 0, 1.04, 0, 1.88, 0.1, 1.08, shade(p.c, 0.7));
-    m.box('plain', 0, 1.14, 0, 1.76, 0.11, 0.96, SNOW);
+    if (snowy) m.box('plain', 0, 1.14, 0, 1.76, 0.11, 0.96, SNOW);
     for (const x of [-0.7, 0.7]) for (const z of [-0.35, 0.35]) m.cyl('plain', x, 0, z, 0.09, 0.18, DARK, 6);
     for (const s of [-1, 1]) m.box('metal', s * 0.92, 0.7, 0, 0.06, 0.1, 0.6, IRON);
   },
   container(m, p) {
-    m.box('metal', 0, 0, 0, 2.36, 2.56, 5.94, p.c, { top: ['plain', SNOW], bottom: p.y > 1 });
-    m.box('plain', 0, 2.56, 0, 2.2, 0.09, 5.7, SNOW);
+    m.box('metal', 0, 0, 0, 2.36, 2.56, 5.94, p.c, { ...white(), bottom: p.y > 1 });
+    if (snowy) m.box('plain', 0, 2.56, 0, 2.2, 0.09, 5.7, SNOW);
     for (const x of [-1.15, 1.15]) for (const z of [-2.95, 2.95]) m.box('metal', x, 0, z, 0.12, 2.6, 0.12, shade(p.c, 0.58));
     for (const y of [0, 2.48]) {
       for (const x of [-1.15, 1.15]) m.box('metal', x, y, 0, 0.12, 0.12, 5.9, shade(p.c, 0.62));
@@ -326,8 +273,8 @@ const PROPS = {
   },
   wagon(m, p) {
     m.box('metal', 0, 0.35, 0, 2.5, 0.6, 10.9, DARK);
-    m.box('wood', 0, 0.95, 0, 2.74, 2.4, 10.96, p.c, { top: ['plain', SNOW] });
-    m.box('metal', 0, 3.35, 0, 2.8, 0.2, 11, 0x6a6f76, { top: ['plain', SNOW], bottom: true });
+    m.box('wood', 0, 0.95, 0, 2.74, 2.4, 10.96, p.c, white());
+    m.box('metal', 0, 3.35, 0, 2.8, 0.2, 11, 0x6a6f76, { ...white(), bottom: true });
     for (const s of [-1, 1]) {
       m.box('metal', s * 1.38, 1.1, 0, 0.05, 2.1, 2.4, shade(p.c, 0.72));
       m.box('metal', s * 1.4, 1.1, -1.25, 0.04, 2.15, 0.1, IRON);
@@ -388,7 +335,7 @@ const PROPS = {
     front(m, 'glass', 0, 1.2, -0.06, 0.8, 0.7, 0xf0c878);
     m.box('metal', 0.45, 1, -0.08, 0.06, 0.2, 0.06, 0xd0d4d8);
     if (ctx.city) {
-      m.box('metal', 0, 2.5, -0.4, 1.9, 0.1, 0.8, 0x6b7078, { top: ['plain', SNOW], bottom: true });
+      m.box('metal', 0, 2.5, -0.4, 1.9, 0.1, 0.8, 0x6b7078, { ...white(), bottom: true });
       m.box('plain', 0, 2.6, -0.4, 1.78, 0.06, 0.72, SNOW);
     }
   },
@@ -464,7 +411,7 @@ const PROPS = {
     m.cyl('stone', 0, 0, 0, 3.2, 0.85, 0xb9b3a8, 18);
     for (let i = 0; i < 6; i++) { const a = i * PI / 3; m.cyl('plaster', Math.cos(a) * 2.8, 0.85, Math.sin(a) * 2.8, 0.11, 2.65, 0xf3efe4, 7); }
     m.cyl('metal', 0, 3.5, 0, 3.4, 0.35, 0x3f6f5a, 18);
-    m.tube('plain', [0, 3.82, 0], [0, 3.92, 0], 3.3, 3.2, 18, SNOW);
+    if (snowy) m.tube('plain', [0, 3.82, 0], [0, 3.92, 0], 3.3, 3.2, 18, SNOW);
     m.box('plain', 0, 3.49, 0, 1, 0.01, 1, 0x3f6f5a);
     m.poly('plain', Array.from({ length: 4 }, (_, i) => [Math.cos(i * 1.57) * 3.3, 3.495, Math.sin(i * 1.57) * 3.3]), null, lin(0x2f5545));
     duck(m, 0, 3.88, 0, 0.85, 0xf0c040);
@@ -475,7 +422,7 @@ const PROPS = {
     }
   },
   busStop(m, p, ctx) {
-    m.box('metal', 0, 2.4, -0.05, 5.2, 0.15, 1.7, 0x3f5a6b, { top: ['plain', SNOW], bottom: true });
+    m.box('metal', 0, 2.4, -0.05, 5.2, 0.15, 1.7, 0x3f5a6b, { ...white(), bottom: true });
     if (ctx.city) {
       m.box('plain', 0, 2.55, -0.05, 5.0, 0.08, 1.55, SNOW);
       icicles(m, -2.5, -0.88, 2.5, -0.88, 2.39, 77);
@@ -501,13 +448,20 @@ const PROPS = {
     const c = 0xdca41c, n = Math.round(p.h / 2);
     for (const x of [-0.45, 0.45]) for (const z of [-0.45, 0.45]) m.box('metal', x, 0, z, 0.12, p.h, 0.12, c);
     for (let i = 0; i < n; i++) { const y = (i * p.h) / n, y2 = y + p.h / n, s = i % 2 ? 1 : -1; for (const q of [-0.45, 0.45]) { m.tube('metal', [-0.45 * s, y, q], [0.45 * s, y2, q], 0.035, 0.035, 3, c, { caps: false }); m.tube('metal', [q, y, 0.45 * s], [q, y2, -0.45 * s], 0.035, 0.035, 3, c, { caps: false }); } }
-    m.box('metal', 0, p.h, 0, 1.5, 1.8, 1.5, 0xf3f0e6, { top: ['plain', SNOW], bottom: true }); front(m, 'glass', 0, p.h + 0.6, -0.77, 1.1, 0.8, 0x2c3b4b);
+    m.box('metal', 0, p.h, 0, 1.5, 1.8, 1.5, 0xf3f0e6, { ...white(), bottom: true }); front(m, 'glass', 0, p.h + 0.6, -0.77, 1.1, 0.8, 0x2c3b4b);
     m.box('metal', -10, p.h + 1.9, 0, 30, 0.14, 0.14, c, { bottom: true }); m.box('metal', -10, p.h + 1.2, 0.35, 30, 0.1, 0.1, c, { bottom: true }); m.box('metal', -10, p.h + 1.2, -0.35, 30, 0.1, 0.1, c, { bottom: true });
     for (let i = 0; i < 20; i++) m.tube('metal', [4 - i * 1.45, p.h + 1.25, i % 2 ? 0.35 : -0.35], [3.3 - i * 1.45, p.h + 1.95, 0], 0.03, 0.03, 3, c, { caps: false });
     m.box('concrete', 4, p.h + 0.4, 0, 2, 1.1, 1.1, 0x9a9a9a, { bottom: true }); m.box('metal', -14, p.h - 6, 0, 0.04, 7.2, 0.04, DARK); m.box('wood', -14, p.h - 6.6, 0, 1.6, 0.6, 0.8, 0xb98d55, { bottom: true });
     bulb(m, 0, p.h + 2.3, 0, 0.18, 0xff3a30);
   },
-  rails(m, p) { for (const s of [-0.75, 0.75]) m.box('metal', 0, 0.08, s, p.len, 0.1, 0.09, 0x8d8078); for (let x = -p.len / 2 + 0.4; x < p.len / 2; x += 0.9) m.box('wood', x, 0, 0, 0.26, 0.08, 2.5, 0x5b4a3c); },
+rails(m, p, ctx) {
+    // Ballast: a low bank of broken stone, then sleepers and the rails with their chairs
+    const L = p.len / 2, r = rng(Math.round(p.len * 7 + p.x + p.z * 3) >>> 0), n = Math.round(p.len / 1.1), at = (i) => -L + (i * p.len) / n, row = [[-1.95, -0.02], [-1.45, 0.055], [-0.5, 0.05], [0.5, 0.05], [1.45, 0.055], [1.95, -0.02]];
+    const P = Array.from({ length: n + 1 }, (_, i) => row.map(([z, y], j) => [at(i), y + (r() - 0.5) * 0.02, z + (j % 5 ? 0 : (r() - 0.5) * 0.35)])), tone = P.map((q) => q.map((_, j) => shade(j % 5 ? 0x8a8178 : 0x6e665c, 0.75 + r() * 0.5)));
+    for (let i = 0; i < n; i++) for (let j = 0; j < 5; j++) m.poly('ballast', [P[i][j + 1], P[i + 1][j + 1], P[i + 1][j], P[i][j]], [[i, j + 1], [i + 1, j + 1], [i + 1, j], [i, j]].map(([a, b]) => [a * 0.55, b * 0.45]), [tone[i][j + 1], tone[i + 1][j + 1], tone[i + 1][j], tone[i][j]]);
+    for (const s of [-0.75, 0.75]) { m.box('metal', 0, 0.13, s, p.len, 0.03, 0.13, 0x5d4a40); m.box('metal', 0, 0.16, s, p.len, 0.045, 0.03, 0x6a564a); m.box('metal', 0, 0.2, s, p.len, 0.025, 0.07, 0xc4c9d0); }
+    for (let x = -L + 0.4; x < L; x += 0.7) { m.box('wood', x, 0.02, 0, 0.24, 0.1, 2.4 + r() * 0.1, shade(0x5b4a3c, 0.8 + r() * 0.4)); for (const s of [-0.75, 0.75]) m.box('metal', x, 0.12, s, 0.16, 0.025, 0.28, 0x4a3a32); }
+  },
 
   // Jungle
   idol(m, p, ctx, s = p.s) { m.at(p.x, p.y, p.z, p.ry, s); m.box('stone', 0, 0, 0, 1, 0.5, 0.9, 0xa8a17c); duck(m, 0, 0.45, 0, 0.62, 0xd8b04a); for (const e of [-1, 1]) bulb(m, e * 0.13, 1.33, -0.62, 0.05, 0x8affc0); for (const e of [-1, 1]) bulb(m, e * 0.42, 0.55, -0.36, 0.08, 0xffb040); },
@@ -642,11 +596,12 @@ function buildCables(m, map) {
 }
 
 /** Every file with props registers here; f(mesher, prop, ctx) by the type of the prop, the first one that knows it wins. */
-const REGISTRIES = [PROPS, MAP_PROPS, LANDMARK_PROPS, SHOP_PROPS];
+const REGISTRIES = [CAR_PROPS, PROPS, MAP_PROPS, LANDMARK_PROPS, SHOP_PROPS];
 const builderOf = (type) => { for (const set of REGISTRIES) if (set[type]) return set[type]; return null; };
 
 /** breathe = optional, returns a promise; awaited every few milliseconds, so that a big map does not block the page. */
 export async function buildProps(m, map, ctx, breathe = null) {
+  snowy = !!ctx.city;
   let since = performance.now();
   for (const p of map.props) {
     const f = builderOf(p.type);

@@ -9,6 +9,7 @@ import { canvas, createMaterials, posterAtlas, signAtlas, texture } from './map/
 import { buildProps } from './map/props.js';
 import { createFoliage } from './map/foliage.js';
 import { createMapPlants } from './map/plants-maps.js';
+import { PLATES } from './map/cars.js';
 import { createGround, createWater } from './map/ground.js';
 import { lookOf } from './map/looks.js';
 import { photoGround, photoWalls } from './map/photos.js';
@@ -98,10 +99,11 @@ export async function createMapView(map, scene, { quality = 'high', renderer = n
 
   // Build static prop buckets first so we only synthesize procedural PBR materials actually used by this map
   const signProps = map.props.filter((p) => p.type === 'sign');
-  const signs = signProps.length ? signAtlas(signProps) : null;
+  const cars = map.props.some((p) => p.type === 'car' || p.type === 'van') ? PLATES.map((text) => ({ text, bg: '#f4f3ec', fg: '#1b1d22', w: 1.35, h: 0.36 })) : [];
+  const signs = signProps.length ? signAtlas([...signProps, ...cars]) : null;
   await breathe();
   const mesher = tileMesher(Mesher, map.half);
-  await buildProps(mesher, map, { city: look.snow, heightAt: map.heightAt, signs: signs ? signs.rects : [] }, breathe);
+  await buildProps(mesher, map, { city: look.snow, heightAt: map.heightAt, signs: signs ? signs.rects.slice(0, signProps.length) : [], plates: signs?.rects.slice(signProps.length) }, breathe);
   await breathe();
 
   const used = new Set(mesher.names);

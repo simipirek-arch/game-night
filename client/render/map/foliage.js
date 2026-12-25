@@ -65,6 +65,18 @@ function frond(m, base, a, len, width, rise, droop, cell, c0, c1, segs = 4) {
   m.strip = false;
 }
 
+/** Fir bough from the trunk outwards, folded along its stem so that it is seen from the side too. */
+function bough(m, r, y, a, len, width, slope, c, frost) {
+  if (m.lean) { m.boughs = (m.boughs ?? 0) + 1; if (m.boughs % (m.lean + 1)) return; width *= m.lean === 1 ? 1.5 : 2; }
+  m.strip = true;
+  const dx = Math.cos(a), dz = -Math.sin(a), w = width / 2, U = CELL.bough, um = (U[0] + U[2]) / 2, segs = m.lean === 2 ? 1 : 2, dark = shade(c, 0.62), tip = mix(c, WHITE, frost), snow = mix(c, WHITE, Math.min(0.92, frost + 0.3));
+  const at = (t, s) => { const d = len * t, drop = slope * len * (t * 0.75 + t * t * 0.45), fold = s ? 0.42 * w : 0; return [dx * d - dz * s * w, y - drop - fold, dz * d + dx * s * w]; };
+  for (let i = 0; i < segs; i++) {
+    const t0 = i / segs, t1 = (i + 1) / segs, v0 = U[1] + (U[3] - U[1]) * t0, v1 = U[1] + (U[3] - U[1]) * t1, A = mix(dark, tip, t0), B = mix(dark, tip, t1), Am = mix(dark, snow, t0), Bm = mix(dark, snow, t1);
+    for (const s of [-1, 1]) { const N = [dx * 0.45 - dz * s * 0.4, 0.8, dz * 0.45 + dx * s * 0.4]; m.poly('leaf', [at(t0, s), at(t0, 0), at(t1, 0), at(t1, s)], [[s < 0 ? U[0] : U[2], v0], [um, v0], [um, v1], [s < 0 ? U[0] : U[2], v1]], [A, Am, Bm, B], [N, N, N, N]); }
+  }
+  m.strip = false;
+}
 function blades(m, r, n, h, w, lean, c0, c1) {
   if (m.lean) { n = Math.ceil(n / (m.lean + 1.4)); w *= 1 + m.lean * 0.75; }
   for (let i = 0; i < n; i++) {
@@ -76,30 +88,17 @@ function blades(m, r, n, h, w, lean, c0, c1) {
 const tube = (m, a, b, r0, r1, seg, c, c2) => m.tube('leaf', a, b, r0, r1, seg, c, { caps: false, color2: c2 ?? c });
 
 const BUILD = {
-  fir(m, r) {
-    tube(m, [0, 0, 0], [0, 5.6, 0], 0.22, 0.08, 6, 0x563f30, 0x6b523e);
-    let y = 1.0, R = 2.05;
-    for (let i = 0; i < 5; i++) {
-      const h = 2.0 - i * 0.18, n = [11, 7, 5][m.lean ?? 0], base = i * 1.3 + r();
-      const ring = Array.from({ length: n * 2 + 1 }, (_, j) => {
-        const a = base + (j % (n * 2)) * Math.PI / n, q = j % 2 ? R * 0.76 : R * (0.95 + r() * 0.1);
-        return [Math.cos(a) * q, y - (j % 2 ? 0 : 0.22), -Math.sin(a) * q];
-      });
-      ring[n * 2] = ring[0];
-      const tip = [0, y + h, 0], mid = ring.map((p) => [p[0] * 0.55, y + h * 0.46 + 0.06, p[2] * 0.55]);
-      const G = shade(0x346a4b, 0.94 + i * 0.08), D = shade(0x28523c, 0.85);
-      for (let j = 0; j < n * 2; j++) {
-        m.poly('leaf', [ring[j], ring[j + 1], mid[j + 1], mid[j]], SOLID, [j % 2 ? D : mix(G, WHITE, 0.58), j % 2 ? mix(G, WHITE, 0.58) : D, G, G]);
-        m.poly('leaf', [mid[j], mid[j + 1], tip], SOLID, [mix(G, WHITE, j % 4 < 2 ? 0.82 : 0.42), mix(G, WHITE, 0.68), lin(WHITE)]);
-        if (!m.lean) m.poly('leaf', [ring[j + 1], ring[j], [0, y + 0.35, 0]], SOLID, D);
-      }
-      // Extra frosted pine bough cards on outer tips for organic silhouette
-      for (let j = 0; j < 6; j++) {
-        const a = base + (j / 6) * 6.283 + r() * 0.3;
-        card(m, [Math.cos(a) * R * 0.86, y + 0.22, -Math.sin(a) * R * 0.86], [0, y, 0], 1.15 - i * 0.12, CELL.twig, mix(0x3a6f50, WHITE, 0.48 + r() * 0.3), r);
-      }
-      y += h * 0.56; R *= 0.79;
+fir(m, r) {
+    tube(m, [0, 0, 0], [0, 6.2, 0], 0.2, 0.05, 7, 0x563f30, 0x6b523e);
+    const rows = 10, green = (i) => shade(0x2f6a48, 0.8 + i * 0.045);
+    for (let i = 0; i < rows; i++) {
+      // Rows of boughs that hang down and carry snow at their tips; a dark cone keeps the tree closed
+      const t = i / (rows - 1), y = 1.15 + 5.35 * t ** 0.94, R = 2.15 * (1 - t) ** 0.86 + 0.2, n = Math.max(5, Math.round(10 - t * 5)), a0 = i * 1.9 + r();
+      if (i % 2 === 0) { const k = m.lean ? 6 : 8, q = R * 0.62, h = 1.7 - t * 0.5, c = shade(0x1c3f2e, 0.4 + t * 0.2), w = shade(0x2a5a42, 0.7 + t * 0.3); for (let j = 0; j < k; j++) { const a = (j / k) * 6.283, b = ((j + 1) / k) * 6.283; m.poly('leaf', [[Math.cos(a) * q, y - 0.42, -Math.sin(a) * q], [Math.cos(b) * q, y - 0.42, -Math.sin(b) * q], [0, y + h, 0]], SOLID, [c, c, w]); } }
+      for (let j = 0; j < n; j++) bough(m, r, y + (r() - 0.5) * 0.24, a0 + ((j + (r() - 0.5) * 0.5) / n) * 6.283, R * (0.86 + r() * 0.26), 0.62 + R * 0.2, 0.34 + r() * 0.2, green(i), 0.35 + r() * 0.4);
     }
+    for (let j = 0; j < 4; j++) bough(m, r, 6.5, j * 1.571, 0.34, 0.3, 1.1, green(9), 0.6);
+    tube(m, [0, 6.1, 0], [0, 7.25, 0], 0.06, 0.012, 5, 0x3a6f50, WHITE);
   },
   bare(m, r) {
     const limb = (p, d, len, rad, depth) => {
@@ -162,6 +161,7 @@ const BUILD = {
     cluster(m, r, [0, 0.62, 0], 0.72, 0.85, 30, 0.82, CELL.leaf, 0x2b5438, 0x62965c, 0x2a4e36);
     for (let i = 0; i < 8; i++) card(m, [(r() - 0.5) * 1.1, 1.18 + r() * 0.12, (r() - 0.5) * 1.1], [0, -1, 0], 0.65, CELL.leaf, lin(WHITE), r);
   },
+  clump(m, r) { cluster(m, r, [0, 0, 0], 0.4, 0.9, 13, 0.8, CELL.leaf, 0x4f6f36, 0x9dbb5c); },
   fern(m, r) { for (let i = 0; i < 10; i++) frond(m, [0, 0.08, 0], i * 0.628 + r() * 0.28, 1.1 + r() * 0.48, 0.34, 1.08 + r() * 0.32, 0.92 + r() * 0.28, CELL.fern, 0x3b6e30, 0xb8da62, 3); },
   bigleaf(m, r) { for (let i = 0; i < 8; i++) { const a = i * 0.785 + r() * 0.4, k = i % 2 ? 0.78 : 1.12; tube(m, [0, 0, 0], [Math.cos(a) * 0.3 * k, 0.75 * k, Math.sin(a) * 0.3 * k], 0.03, 0.02, 3, 0x5c8038); frond(m, [Math.cos(a) * 0.3 * k, 0.75 * k, Math.sin(a) * 0.3 * k], a, 0.98, 0.29, 0.62, 0.85, CELL.solid, 0x377a3c, 0xa2cf58, 4); } },
   jungleBush(m, r) { for (const [x, y, z, s] of [[0, 0.72, 0, 0.84], [0.6, 0.5, 0.3, 0.58], [-0.45, 0.45, 0.45, 0.52]]) cluster(m, r, [x, y, z], s, 0.85, 16, 1.02, CELL.leaf, 0x346630, 0xb2d456); },
@@ -171,7 +171,7 @@ const BUILD = {
   dryGrass(m, r) { blades(m, r, 11, 0.58, 0.024, 0.24, 0x8f7d58, 0xe0cea0); },
 };
 const GRASSY = new Set(['grass', 'tallGrass', 'reed', 'dryGrass']);
-const LOW = new Set(['grass', 'tallGrass', 'reed', 'dryGrass', 'bush', 'snowBush', 'hedge', 'fern', 'bigleaf', 'jungleBush']);
+const LOW = new Set(['grass', 'tallGrass', 'reed', 'dryGrass', 'bush', 'snowBush', 'hedge', 'fern', 'bigleaf', 'jungleBush', 'clump']);
 const TALL = { fir: 9, bare: 8, kapok: 17, palm: 11 };
 
 // Craggy stepped rock geometry with semi-faceted normals and clean cylindrical UVs
@@ -245,6 +245,21 @@ function createRockMaterial(tex, look) {
   return mat;
 }
 
+/** Leaves over the blocks of hedges and rows of vines: clumps on the sides and the top. */
+function hedgeLeaves(map) {
+  const out = [], r = rng(17);
+  for (const p of map.props) {
+    const own = p.type === 'lm_hedge';
+    if (!own && !(p.type === 'crag' && p.soft)) continue;
+    const sx = own ? p.w ?? 3.4 : p.sx, sy = own ? p.h ?? 1.15 : p.sy, sz = own ? p.d ?? 0.9 : p.sz, co = Math.cos(p.ry), si = Math.sin(p.ry), base = own ? p.y : Math.max(p.y, map.heightAt(p.x, p.z) - 0.1), top = p.y + sy;
+    const c = mix(p.c ?? 0x488736, 0xffffff, 0.04), put = (x, y, z) => { const v = 0.85 + r() * 0.3; out.push({ x: p.x + x * co + z * si, y, z: p.z + z * co - x * si, ry: r() * 6.283, s: 0.8 + r() * 0.35, v: r() < 0.5 ? 0 : 1, tint: c.map((q) => Math.min(1.6, q * 5 * v)) }); };
+    const step = 0.7, nx = Math.max(1, Math.round(sx / step)), nz = Math.max(1, Math.round(sz / step)), ny = Math.max(1, Math.round((top - base) / step));
+    for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) put(((i + 0.5) / nx - 0.5) * sx, top - 0.16, ((j + 0.5) / nz - 0.5) * sz);
+    for (let k = 0; k < ny; k++) { const y = base + ((k + 0.35) / ny) * (top - base); for (let i = 0; i < nx; i++) for (const s of [-1, 1]) put(((i + r()) / nx - 0.5) * sx, y, s * (sz / 2 - 0.2)); if (sz > 1.4) for (let j = 0; j < nz; j++) for (const s of [-1, 1]) put(s * (sx / 2 - 0.2), y, ((j + r()) / nz - 0.5) * sz); else for (const s of [-1, 1]) put(s * (sx / 2 - 0.2), y, 0); }
+  }
+  return out;
+}
+
 export function createFoliage(map, fogUniforms = null, rockTextures = null) {
   const group = new THREE.Group(), disposables = [], wind = { value: 0 }, look = lookOf(map), bare = look.snow, jungle = map.id === 'jungle';
   const atlas = leafAtlas();
@@ -306,6 +321,7 @@ export function createFoliage(map, fogUniforms = null, rockTextures = null) {
   const groups = new Map(), add = (key, item) => { if (!groups.has(key)) groups.set(key, []); groups.get(key).push(item); };
   for (const p of map.props) if (p.type === 'tree' || p.type === 'bush') add(`${p.kind}:${p.v || 0}`, p); else if (p.type === 'rock') add(`rock:${p.v}`, p);
   for (const p of rubble(map)) add(`stone:${p.v}`, p);
+  for (const p of hedgeLeaves(map)) add(`clump:${p.v}`, p);
   const r = rng(11), around = map.half / 80;
 
   if (jungle) {
@@ -328,11 +344,11 @@ export function createFoliage(map, fogUniforms = null, rockTextures = null) {
     const [kind, v] = key.split(':'), stone = kind === 'stone', isRock = kind === 'rock' || stone, flat = GRASSY.has(kind), low = LOW.has(kind);
     const lods = isRock ? [rockGeometry(40 + +v, stone)] : plantLods(BUILD[kind], () => rng(100 + +v * 17 + kind.length));
     instances.add({
-      lods, material: isRock ? rock : leaf, shadow: !flat, thin: flat || stone, height: stone ? 1 : isRock ? 5 : TALL[kind] ?? 2, far: low ? [24, 60] : [36, 100], reach: flat || stone ? 80 : low ? 170 : Infinity,
+      lods, material: isRock ? rock : leaf, shadow: !flat && kind !== 'clump', thin: flat || stone, height: stone ? 1 : isRock ? 5 : TALL[kind] ?? 2, far: low ? [24, 60] : [36, 100], reach: flat || stone ? 80 : low ? 170 : Infinity,
       items: list.map((p) => {
         Qt.setFromAxisAngle(Y, p.ry); P.set(p.x, p.y, p.z); if (isRock) S.set(p.r, p.h, p.r); else S.setScalar(p.s);
         if (isRock) (Array.isArray(p.c) ? col.setRGB(...p.c).multiplyScalar(1.15) : col.set(p.c ?? (bare ? 0x9a9ca3 : 0x948e76))).multiplyScalar(0.88 + r() * 0.24);
-        else { const b = 0.88 + r() * 0.24, t = flat && look.grass || [1, 1, 1]; col.setRGB(b * (0.94 + r() * 0.14) * t[0], b * t[1], b * (0.91 + r() * 0.12) * t[2]); }
+        else { const b = 0.88 + r() * 0.24, t = p.tint ?? (flat && look.grass || [1, 1, 1]); col.setRGB(b * (0.94 + r() * 0.14) * t[0], b * t[1], b * (0.91 + r() * 0.12) * t[2]); }
         return { matrix: M.compose(P, Qt, S).toArray(), color: [col.r, col.g, col.b], x: p.x, z: p.z };
       }),
     });

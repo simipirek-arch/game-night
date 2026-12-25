@@ -5,7 +5,7 @@ import { lin, mix } from './mesh.js';
 import { patchHeightFog } from './fog.js';
 import { createInstances, plantLods } from './instances.js';
 
-const BROAD = [0.02, 0.02, 0.48, 0.98], FINE = [0.52, 0.52, 0.98, 0.98], SOLID = [0.75, 0.25, 0.75, 0.25];
+const BROAD = [0.02, 0.02, 0.48, 0.98], FINE = [0.52, 0.52, 0.98, 0.98], SOLID = [0.63, 0.25, 0.63, 0.25];
 
 /** Left half: a clump of round leaves; upper right: needles and twigs; lower right: opaque white for trunks. */
 function atlas() {
