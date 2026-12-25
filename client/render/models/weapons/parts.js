@@ -92,7 +92,7 @@ export function scope(b, y, z, { len = 0.24, r = 0.0165, bell = 0.03, color = C.
     b.lathe([[f + 0.009, 0], [f + 0.0065, bell * 0.4], [f + 0.0085, bell * 0.87]], C.lens, [0, y, 0]); b.lathe([[e - 0.0066, eye * 0.81], [e - 0.0055, eye * 0.5], [e - 0.005, 0]], C.lens, [0, y, 0]);
     b.decal('reticle', [0, y, e - 0.0042], eye * 1.52, { tint: 0x9fd8c8, on: [0, 0, 0] });
     b.lathe([[f + len * 0.075, bell * 1.045, 1], [f + len * 0.095, bell * 1.045, 1]], accent, [0, y, 0], { m: G.brass });
-    for (let i = 0; i < 18; i++) { const a = (i / 18) * Math.PI * 2; b.box([0.003, 0.002, len * 0.07], color, [Math.cos(a) * eye * 1.02, y + Math.sin(a) * eye * 1.02, e - len * 0.13], { r: [0, 0, a + Math.PI / 2], bevel: 0.0006, m }); }
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; b.box([0.003, 0.002, len * 0.07], color, [Math.cos(a) * eye * 1.02, y + Math.sin(a) * eye * 1.02, e - len * 0.13], { r: [0, 0, a + Math.PI / 2], bevel: 0.0006, m }); }
   });
   const turret = (p, rot, k) => { const at = (d) => p.map((v, i) => v + (i === k ? d : 0)); b.post(r * 0.62, r * 0.7, r * 0.6, color, at(r * 1.05), { r: rot, m }); b.post(r * 0.72, r * 0.72, r * 0.62, C.gun, at(r * 1.62), { r: rot, m: [15, 0.42, 0.9] }); b.fine(() => b.post(r * 0.4, r * 0.4, 0.0015, accent, at(r * 1.96), { r: rot, m: G.brass })); };
   turret([0, y, z], [0, 0, 0], 1); turret([0, y, z], [0, 0, -Math.PI / 2], 0);

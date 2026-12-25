@@ -12,6 +12,7 @@ import { newguns } from './newguns.js';
 
 /**
  * Fields: hold 'pistol'|'rifle'|'heavy'|'throw'; fore = left hand position, foreHand its shape ('cradle' by default);
+ * hip, yaw = own place in the first person instead of that of its kind; hot = how fast long bursts make the barrel glow; port = where cases leave;
  * sight = height of the sight line; muzzle; action = what moves on a shot; reload = animation; magOut = where the magazine leaves.
  */
 export const GUNS = { ...pistols, ...automatics, ...longguns, ...heavy, ...newguns, ...explosives };

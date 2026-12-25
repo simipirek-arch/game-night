@@ -2,7 +2,8 @@
 // (lathes with a real bore, stocks, swept bands, printed marks), darkens the creases (baked into the vertex colours) and
 // builds every model twice: in full for the first person and, with low = true, on a triangle budget for everybody else.
 import * as THREE from 'three';
-import { GLOW_OFFSET, HOT, UPRIGHT } from '../materials.js';
+import { G, GLOW_OFFSET, HOT, UPRIGHT } from '../materials.js';
+import { organic } from '../organic.js';
 import { Model } from '../rig.js';
 import { DECALS } from './skins.js';
 
@@ -93,13 +94,13 @@ export class GunRig {
   box(size, color, pos, opts = {}) {
     const low = this.low, h = [size[0] / 2, size[1] / 2, size[2] / 2], small = Math.min(...size), [ty0, ty1] = opts.taperY ?? [1, 1], [tz0, tz1] = opts.taperZ ?? [1, 1], lean = opts.lean ?? 0;
     if (low && Math.max(...size) < 0.009) return this;
-    const b = low ? 0 : Math.min(opts.bevel ?? Math.min(small * 0.2, 0.004), h[0] * 0.9, h[1] * 0.9, h[2] * 0.9), seg = h.map((v) => (low ? 1 : Math.min(12, Math.max(1, Math.round(v * 2 / 0.03)))));
+    const b = low ? 0 : Math.min(opts.bevel ?? Math.min(small * 0.2, 0.004), h[0] * 0.9, h[1] * 0.9, h[2] * 0.9), seg = h.map((v) => (low ? 1 : Math.min(12, Math.max(1, Math.round(v * 2 / 0.042)))));
     this.#begin(color, pos, opts, 24 * (seg[0] + 1) * (seg[1] + 1) + 24 * (seg[1] + 1) * (seg[2] + 1) + 400, 4 * (seg[0] * seg[1] + seg[1] * seg[2] + seg[0] * seg[2]) + 8 * (seg[0] + seg[1] + seg[2]) + 8);
     const q = [0, 0, 0], normal = [], bend = () => {
       const u = q[1] / size[1] + 0.5, w = 0.5 - q[2] / size[2];
       q[0] *= (1 + (ty0 - 1) * u) * (1 + (tz0 - 1) * w); q[2] = q[2] * (1 + (ty1 - 1) * u) + lean * q[1]; q[1] *= 1 + (tz1 - 1) * w;
     };
-    const put = (n, wear) => { bend(); return this.#put(q[0], q[1], q[2], n[0], n[1], n[2], wear); };
+    const worn = Math.min(1, 0.0036 / Math.max(b, 1e-4)) ** 1.5, put = (n, wear) => { bend(); return this.#put(q[0], q[1], q[2], n[0], n[1], n[2], wear); };
     for (let a = 0; a < 3; a++) for (const s of [-1, 1]) {
       const u = (a + 1) % 3, v = (a + 2) % 3, c = [];
       for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { q[a] = s * h[a]; q[u] = i * (h[u] - b); q[v] = j * (h[v] - b); bend(); c.push(q.slice()); }
@@ -116,8 +117,8 @@ export class GunRig {
           const n2 = normal[u * 2 + (t > 0 ? 1 : 0)], from = this.v;
           for (let j = 0; j <= nv; j++) {
             const w = (j / nv * 2 - 1) * (h[v] - b);
-            q[a] = s * h[a]; q[u] = t * (h[u] - b); q[v] = w; put(n, 1);
-            q[a] = s * (h[a] - b); q[u] = t * h[u]; q[v] = w; put(n2, 1);
+            q[a] = s * h[a]; q[u] = t * (h[u] - b); q[v] = w; put(n, worn);
+            q[a] = s * (h[a] - b); q[u] = t * h[u]; q[v] = w; put(n2, worn);
           }
           for (let j = 0; j < nv; j++) { const o = from + j * 2; this.#quad(o, o + 1, o + 3, o + 2, s * t < 0); }
         }
@@ -125,7 +126,7 @@ export class GunRig {
     }
     if (b) for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) {
       const o = this.v, S = [x, y, z];
-      for (let a = 0; a < 3; a++) { for (let i = 0; i < 3; i++) q[i] = S[i] * (h[i] - (i === a ? 0 : b)); put(normal[a * 2 + (S[a] > 0 ? 1 : 0)], 1); }
+      for (let a = 0; a < 3; a++) { for (let i = 0; i < 3; i++) q[i] = S[i] * (h[i] - (i === a ? 0 : b)); put(normal[a * 2 + (S[a] > 0 ? 1 : 0)], worn); }
       if (x * y * z > 0) this.#tri(o, o + 1, o + 2); else this.#tri(o, o + 2, o + 1);
     }
     return this.#end();
@@ -142,8 +143,9 @@ export class GunRig {
     for (let i = 0; i < rows.length - 1; i++) {
       const a = rows[i], b = rows[i + 1], dt = b[0] - a[0], dr = b[1] - a[1], l = Math.hypot(dt, dr);
       if (l < 1e-6) continue;
+      const worn = Math.min(1, 0.0045 / l) ** 1.5; // only narrow edges get worn, wide bands stay clean
       const cuts = low || opts.s || Math.min(a[1], b[1]) < 0.004 || Math.abs(dt) < 0.03 ? 1 : Math.min(12, Math.max(1, Math.round(l / 0.04)));
-      for (let k = 0; k < cuts; k++) list.push({ a: [a[0] + dt * k / cuts, a[1] + dr * k / cuts], b: [a[0] + dt * (k + 1) / cuts, a[1] + dr * (k + 1) / cuts], n: [-dr / l, dt / l], w: a[2] && b[2] ? 1 : 0 });
+      for (let k = 0; k < cuts; k++) list.push({ a: [a[0] + dt * k / cuts, a[1] + dr * k / cuts], b: [a[0] + dt * (k + 1) / cuts, a[1] + dr * (k + 1) / cuts], n: [-dr / l, dt / l], w: a[2] && b[2] ? worn : 0 });
     }
     const flat = opts.flat || seg <= 4, meet = (p, q) => (!p || !q || p.n[0] * q.n[0] + p.n[1] * q.n[1] < 0.6 ? null : p.w !== q.w ? (p.w ? q.n : p.n) : [p.n[0] + q.n[0], p.n[1] + q.n[1]]);
     this.#begin(color, pos, opts, list.length * (seg + 1) * 4, list.length * seg * 2);
@@ -177,7 +179,7 @@ export class GunRig {
   post(top, bottom, l, color, pos, opts = {}) { return this.#rod(bottom, top, l, color, pos, opts, 'y'); }
   axle(r, l, color, pos, opts = {}) { return this.#rod(r, r, l, color, pos, opts, 'x'); }
   ball(radii, color, pos, opts = {}) {
-    const s = typeof radii === 'number' ? [radii, radii, radii] : radii, big = Math.max(...s), n = this.low ? 4 : big < 0.006 ? 4 : big < 0.02 ? 7 : big < 0.06 ? 11 : 15, rows = [];
+    const s = typeof radii === 'number' ? [radii, radii, radii] : radii, big = Math.max(...s), n = this.low ? 4 : opts.n ? opts.n : big < 0.0055 ? 4 : big < 0.01 ? 5 : big < 0.02 ? 7 : big < 0.06 ? 11 : 15, rows = [];
     if (this.low && big < 0.006) return this;
     for (let i = 0; i <= n; i++) rows.push([-Math.cos((i / n) * Math.PI), Math.sin((i / n) * Math.PI)]);
     rows[0][1] = rows[n][1] = 0;
@@ -260,7 +262,7 @@ export class GunRig {
     }
     let faces; try { faces = ShapeUtils.triangulateShape(inset, []); } catch { faces = []; }
     this.#begin(color, pos, opts, n * 10, n * 8 + faces.length * 2);
-    const x = width / 2;
+    const x = width / 2, worn = Math.min(1, 0.0036 / Math.max(b, 1e-4)) ** 1.5;
     for (const s of [-1, 1]) {
       const o = this.v; for (const p of inset) this.#put(s * x, p.y, p.x, s, 0, 0, 0);
       for (const [a, c, d] of faces) if (s < 0) this.#tri(o + a, o + c, o + d); else this.#tri(o + a, o + d, o + c);
@@ -269,7 +271,7 @@ export class GunRig {
       const j = (i + 1) % n, e = edge[i], na = smooth[i] ? [e[0] + edge[(i + n - 1) % n][0], e[1] + edge[(i + n - 1) % n][1]] : e, nb = smooth[j] ? [e[0] + edge[j][0], e[1] + edge[j][1]] : e, p = outline[i], q = outline[j];
       const w = this.v; this.#put(-x + b, p[1], p[0], 0, na[1], na[0], 0); this.#put(-x + b, q[1], q[0], 0, nb[1], nb[0], 0); this.#put(x - b, q[1], q[0], 0, nb[1], nb[0], 0); this.#put(x - b, p[1], p[0], 0, na[1], na[0], 0);
       this.#quad(w, w + 1, w + 2, w + 3, true);
-      if (b) for (const s of [-1, 1]) { const o = this.v; this.#put(s * x, inset[i].y, inset[i].x, s, 0, 0, 1); this.#put(s * x, inset[j].y, inset[j].x, s, 0, 0, 1); this.#put(s * (x - b), q[1], q[0], 0, nb[1], nb[0], 1); this.#put(s * (x - b), p[1], p[0], 0, na[1], na[0], 1); this.#quad(o, o + 1, o + 2, o + 3, s < 0); }
+      if (b) for (const s of [-1, 1]) { const o = this.v; this.#put(s * x, inset[i].y, inset[i].x, s, 0, 0, worn); this.#put(s * x, inset[j].y, inset[j].x, s, 0, 0, worn); this.#put(s * (x - b), q[1], q[0], 0, nb[1], nb[0], worn); this.#put(s * (x - b), p[1], p[0], 0, na[1], na[0], worn); this.#quad(o, o + 1, o + 2, o + 3, s < 0); }
     }
     return this.#end();
   }
@@ -289,10 +291,26 @@ export class GunRig {
     return this.#end();
   }
 
+  /** Soft body from the primitives of organic.js; every primitive follows one bone. paint as in rig.js. */
+  organic(prims, options, paint) {
+    const mesh = organic(prims, (name) => this.id(name), options), n = mesh.ao.length, out = { c: new THREE.Color(), m: G.hide, wear: 0 }, p = [0, 0, 0], q = [0, 0, 0], back = this.current;
+    this.current = 0; this.#begin(0, [0, 0, 0], { m: G.hide }, n, mesh.index.length / 3);
+    for (let v = 0; v < n; v++) {
+      for (let i = 0; i < 3; i++) { p[i] = mesh.position[v * 3 + i]; q[i] = mesh.normal[v * 3 + i]; }
+      const prim = prims[mesh.near[v]]; out.wear = 0; paint(p, q, prim, out);
+      const ao = 0.5 + mesh.ao[v] * 0.55; this.r = out.c.r * ao; this.g = out.c.g * ao; this.bl = out.c.b * ao; this.kind = out.m[0]; this.rough = out.m[1] * 255; this.metal = out.m[2] * 255; this.current = mesh.skin[v * 4];
+      this.#put(p[0], p[1], p[2], q[0], q[1], q[2], out.wear);
+    }
+    for (const i of mesh.index) this.t[this.i++] = this.v0 + i;
+    this.current = back;
+    return this.#end(true);
+  }
+
   // ---- finishing -----------------------------------------------------------------------------------------------------
-  build() {
+  /** apart = the bones lie on top of each other at rest: every bone is shaded alone. */
+  build({ apart = false } = {}) {
     if (this.low) this.#thin();
-    this.#occlude();
+    if (apart) for (let i = 1; i < this.bones.length; i++) this.#occlude(i); else this.#occlude(-1);
     const n = this.v, skin = new Uint8Array(n * 4), weight = new Uint8Array(n * 4);
     for (let i = 0; i < n; i++) { skin[i * 4] = this.b[i]; weight[i * 4] = 1; }
     const model = new Model({ bones: this.bones, count: n, position: this.p.subarray(0, n * 3), normal: this.n.subarray(0, n * 3), color: this.c.subarray(0, n * 3), surf: this.k.subarray(0, n * 4), triangles: this.t.subarray(0, this.i), skin, weight, fur: this.fur });
@@ -315,20 +333,21 @@ export class GunRig {
     this.v = v; this.i = i;
   }
   /** Marks the cells that the surface passes through, blurs them and darkens every vertex by what lies just in front of it. */
-  #occlude() {
+  #occlude(only) {
     const { p, n, c, t, k } = this, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
-    for (let i = 0; i < this.v * 3; i += 3) for (let a = 0; a < 3; a++) { const v = p[i + a]; if (v < lo[a]) lo[a] = v; if (v > hi[a]) hi[a] = v; }
+    for (let i = 0; i < this.v * 3; i += 3) if (only < 0 || this.b[i / 3] === only) for (let a = 0; a < 3; a++) { const v = p[i + a]; if (v < lo[a]) lo[a] = v; if (v > hi[a]) hi[a] = v; }
     const long = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]), cell = this.low ? Math.max(0.009, long / 60) : Math.min(0.011, Math.max(0.0056, long / 105)), f = 1 / cell;
     const X = Math.ceil((hi[0] - lo[0]) * f) + 7, Y = Math.ceil((hi[1] - lo[1]) * f) + 7, Z = Math.ceil((hi[2] - lo[2]) * f) + 7, XY = X * Y, ox = lo[0] - cell * 3, oy = lo[1] - cell * 3, oz = lo[2] - cell * 3;
     const size = XY * Z; if (cells[0].length < size) cells = [new Float32Array(size * 1.3 | 0), new Float32Array(size * 1.3 | 0)]; let [g, h] = cells; g.fill(0, 0, size); h.fill(0, 0, size);
     for (let i = 0; i < this.i; i += 3) {
+      if (only >= 0 && this.b[t[i]] !== only) continue;
       const a = t[i] * 3, b = t[i + 1] * 3, d = t[i + 2] * 3, m = Math.max(Math.abs(p[b] - p[a]) + Math.abs(p[b + 1] - p[a + 1]) + Math.abs(p[b + 2] - p[a + 2]), Math.abs(p[d] - p[a]) + Math.abs(p[d + 1] - p[a + 1]) + Math.abs(p[d + 2] - p[a + 2])), s = Math.min(24, Math.ceil(m * f * 0.62)) || 1;
       for (let u = 0; u <= s; u++) for (let v = 0; v <= s - u; v++) { const w1 = u / s, w2 = v / s, w0 = 1 - w1 - w2; g[(((p[a] * w0 + p[b] * w1 + p[d] * w2 - ox) * f) | 0) + X * (((p[a + 1] * w0 + p[b + 1] * w1 + p[d + 1] * w2 - oy) * f) | 0) + XY * (((p[a + 2] * w0 + p[b + 2] * w1 + p[d + 2] * w2 - oz) * f) | 0)] = 1; }
     }
     for (const step of [1, X, XY]) { for (let i = step * 2, e = size - step * 2; i < e; i++) h[i] = (g[i - step * 2] + g[i + step * 2] + 2 * (g[i - step] + g[i + step]) + 3 * g[i]) * (1 / 9); [g, h] = [h, g]; }
     const reach = cell * 1.5;
     for (let v = 0; v < this.v; v++) {
-      const i = v * 3; if (c[i] >= GLOW_OFFSET - 0.1) continue;
+      const i = v * 3; if (c[i] >= GLOW_OFFSET - 0.1 || only >= 0 && this.b[v] !== only) continue;
       const x = (p[i] + n[i] * reach - ox) * f - 0.5, y = (p[i + 1] + n[i + 1] * reach - oy) * f - 0.5, z = (p[i + 2] + n[i + 2] * reach - oz) * f - 0.5, x0 = x | 0, y0 = y | 0, z0 = z | 0, u = x - x0, w = y - y0, q = z - z0, o = x0 + X * y0 + XY * z0;
       const s = ((g[o] * (1 - u) + g[o + 1] * u) * (1 - w) + (g[o + X] * (1 - u) + g[o + X + 1] * u) * w) * (1 - q) + ((g[o + XY] * (1 - u) + g[o + XY + 1] * u) * (1 - w) + (g[o + XY + X] * (1 - u) + g[o + XY + X + 1] * u) * w) * q;
       const ao = Math.min(1, Math.max(0.3, 1.3 - s * 1.9)) * (0.93 + 0.07 * n[i + 1]);

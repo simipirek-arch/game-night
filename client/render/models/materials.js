@@ -17,10 +17,10 @@ export const M = {
   wood: [2, 0.5, 0], fur: [3, 0.92, 0], cloth: [4, 0.95, 0], leather: [5, 0.58, 0], paint: [6, 0.3, 0.15], rubber: [7, 0.9, 0], skin: [8, 0.55, 0], feather: [9, 0.72, 0],
 };
 
-/** Weapons: surfaces from a texture (weapons/skins.js). Kinds 10-17, 20 sticker, 21 print, 22 coated glass; the grain runs along Z, with UPRIGHT along Y. */
+/** Weapons: surfaces from a texture (weapons/skins.js). Kinds 10-18, 20 sticker, 21 print, 22 coated glass; the grain runs along Z, with UPRIGHT along Y. */
 export const G = {
   steel: [10, 0.36, 1], satin: [10, 0.44, 0.95], chrome: [10, 0.17, 1], brass: [10, 0.3, 1], cast: [11, 0.5, 0.9], blued: [11, 0.38, 0.92], black: [11, 0.5, 0.8],
-  polymer: [12, 0.62, 0], gloss: [12, 0.24, 0], wood: [13, 0.4, 0], hide: [14, 0.62, 0], check: [15, 0.55, 0], cloth: [16, 0.9, 0], paint: [17, 0.4, 0.1], rubber: [12, 0.86, 0], glass: [22, 0.04, 0],
+  polymer: [12, 0.62, 0], gloss: [12, 0.24, 0], wood: [13, 0.4, 0], hide: [14, 0.62, 0], check: [15, 0.55, 0], cloth: [16, 0.9, 0], paint: [17, 0.4, 0.1], plaid: [18, 0.92, 0], rubber: [12, 0.86, 0], glass: [22, 0.04, 0],
 };
 export const UPRIGHT = 32, HOT = 64;
 /** Glow of the barrel of the gun in the hands, 0..1 (surfaces with HOT). */
@@ -132,12 +132,12 @@ const SURFACE = `
     bool upright = code >= 32.0; if (upright) code -= 32.0;
     vec3 q = upright ? sp.xzy : sp, an = abs(upright ? vBindN.xzy : vBindN), dqx = dFdx(q), dqy = dFdy(q);
     float layer = code - 10.0, tile = 9.0;
-    if (code == 11.0) tile = 8.0; else if (code == 12.0) tile = 24.0; else if (code == 13.0) tile = 5.0; else if (code == 14.0) tile = 15.0; else if (code == 15.0) tile = 26.0; else if (code == 16.0) tile = 20.0;
-    if (code == 17.0) layer = 1.0;
+    if (code == 11.0) tile = 8.0; else if (code == 12.0) tile = 24.0; else if (code == 13.0) tile = 5.0; else if (code == 14.0) tile = 30.0; else if (code == 15.0) tile = 26.0; else if (code == 16.0 || code == 18.0) tile = 20.0;
+    if (code == 17.0) layer = 1.0; else if (code == 18.0) layer = 6.0;
     vec2 uv, ux, uy; // projection from the side that the surface faces
     if (an.x >= an.y && an.x >= an.z) { uv = q.zy; ux = dqx.zy; uy = dqy.zy; } else if (an.y >= an.z) { uv = q.zx + 0.37; ux = dqx.zx; uy = dqy.zx; } else { uv = q.xy + 0.71; ux = dqx.xy; uy = dqy.xy; }
     vec4 d = textureGrad(tSurface, vec3(uv * tile, layer), ux * tile, uy * tile);
-    float stain = textureGrad(tSurface, vec3(uv * 6.1 + 0.2, 7.0), ux * 6.1, uy * 6.1).r, tone = d.r - 0.5, edge = vSurf.w;
+    float stain = textureGrad(tSurface, vec3(uv * 13.0 + 0.2, 7.0), ux * 13.0, uy * 13.0).r, tone = d.r - 0.5, edge = vSurf.w;
     vec2 slope = d.ba - vec2(0.502); float relief = 0.0;
     vec3 base = diffuseColor.rgb;
     if (code == 10.0) { // bare, brushed metal: dull in the hollows, polished on the edges
@@ -153,10 +153,14 @@ const SURFACE = `
     } else if (code == 13.0) { // oiled wood
       base = mix(base * vec3(0.44, 0.36, 0.30), base * vec3(1.28, 1.2, 1.1), clamp(d.r * 1.25 - 0.1, 0.0, 1.0)) * (0.86 + stain * 0.28); sRough += (d.g - 0.5) * 0.3 + (stain - 0.5) * 0.18; relief = 1.1;
       base = mix(base, base * 1.35 + vec3(0.05, 0.035, 0.02), edge * smoothstep(0.4, 0.66, stain) * 0.75);
-    } else if (code == 14.0) { base *= 0.82 + d.r * 0.42 + (stain - 0.5) * 0.4; base += edge * stain * 0.05; sRough += (d.g - 0.5) * 0.3; relief = 2.0; sFuzz = 0.12; }
+    } else if (code == 14.0) { base *= 0.82 + d.r * 0.42 + (stain - 0.5) * 0.4; base += edge * stain * 0.05; sRough += (d.g - 0.5) * 0.3; relief = 1.3; sFuzz = 0.12; }
     else if (code == 15.0) { base *= 0.55 + d.r * 0.9; sRough += (d.g - 0.5) * 0.3 - smoothstep(0.7, 0.95, d.r) * 0.12; relief = 2.6; }
     else if (code == 16.0) { base *= 0.8 + d.r * 0.42 + (stain - 0.5) * 0.3; relief = 1.6; sFuzz = 0.35; }
-    else { // paint on metal, chipped on the edges
+    else if (code == 18.0) { // flannel in a tartan
+      vec2 g = fract(uv * 15.0), wide = smoothstep(0.02, 0.05, g) - smoothstep(0.45, 0.48, g), fine_ = smoothstep(0.7, 0.715, g) - smoothstep(0.745, 0.76, g);
+      base *= (1.0 - 0.52 * wide.x) * (1.0 - 0.52 * wide.y); base = mix(base, vec3(0.62, 0.55, 0.36), 0.4 * max(fine_.x, fine_.y));
+      base *= 0.84 + d.r * 0.4 + (stain - 0.5) * 0.25; relief = 1.5; sFuzz = 0.4;
+    } else { // paint on metal, chipped on the edges
       base *= 1.0 + tone * 0.16 + (stain - 0.5) * 0.3; sRough += (d.g - 0.5) * 0.24 + (stain - 0.5) * 0.2; relief = 0.5;
       float chip = max(smoothstep(0.52, 0.58, stain * 0.8 + edge * 0.27 + tone * 0.12 - 0.13), smoothstep(0.36, 0.48, tone) * 0.55);
       base = mix(base, vec3(0.40, 0.40, 0.41), chip * 0.85); sMetal = mix(sMetal, 0.95, chip); sRough = mix(sRough, 0.4, chip);
@@ -164,7 +168,7 @@ const SURFACE = `
     diffuseColor.rgb = base;
     float near_ = 1.0 - smoothstep(0.3, 1.2, px * tile * 60.0);
     sGrad = vec2(dot(slope, ux), dot(slope, uy)) * relief * near_;
-    if (hot) { float heat = uHeat * smoothstep(0.25, 0.65, uHeat + (stain - 0.5) * 0.3); totalEmissiveRadiance += vec3(2.4, 0.42, 0.05) * heat * heat; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.07, 0.05), heat * 0.6); }
+    if (hot) { float heat = uHeat * smoothstep(0.25, 0.65, uHeat + (stain - 0.5) * 0.3); totalEmissiveRadiance += vec3(1.15, 0.17, 0.018) * heat * heat * (0.55 + 0.7 * stain); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.07, 0.05), heat * 0.6); }
   }
 #endif
 #ifdef FUR_SHELL

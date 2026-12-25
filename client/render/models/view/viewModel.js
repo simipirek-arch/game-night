@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { WEAPONS } from '../../../../shared/defs.js';
 import { ARMS, Trail, VIEW_POSES, animateArm, armModel, sampleSwing } from '../arsenal.js';
-import { toughViewFurMaterial, toughViewMaterial, trailViewMaterial, viewFurMaterial, viewMaterial, VIEW_F } from '../materials.js';
-import { glow, memo, Rig } from '../rig.js';
+import { toughViewFurMaterial, toughViewMaterial, trailViewMaterial, viewFurMaterial, viewHeat, viewMaterial, VIEW_F } from '../materials.js';
+import { memo } from '../rig.js';
 import { clamp, damp, lerp, plateau, pulse, setShown, smoothstep, Timers } from '../anim.js';
 import { GUNS, gunModel, poseString } from '../weapons/index.js';
 import { armsModel, bootModel } from './arms.js';
@@ -23,16 +23,22 @@ const WRIST_L = { fistL: new THREE.Vector3(-0.018, -0.02, 0.06), cradleL: new TH
 const FORWARD = new THREE.Vector3(0, 0, 1);
 const DEFAULT_TIME = { shoot: 0.12, attack: 0.38, ability: 0.8, special: 0.8, kick: 0.45, equip: 0.3, reload: 2, mantle: 0.5, swing: 0.5 };
 
-const flashModel = memo(() => {
-  const b = new Rig();
-  const yellow = glow(0xffd84a), white = glow(0xfff6d8), orange = glow(0xff8a1e);
-  b.tube(0.001, 0.028, 0.15, yellow, [0, 0, -0.075], { seg: 6 });
-  b.ball(0.026, white, [0, 0, -0.01], { detail: 0 });
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2;
-    b.post(0.001, 0.017, 0.085, i % 2 ? yellow : orange, [-Math.sin(a) * 0.045, Math.cos(a) * 0.045, -0.02], { r: [-0.35, 0, a], seg: 4 });
+/** Muzzle flash: petals, a tongue and a glow that fade out to black, drawn additively. */
+const flashShape = memo(() => {
+  const p = [], c = [], hot = [1, 0.86, 0.55], warm = [0.95, 0.42, 0.08], none = [0, 0, 0];
+  const tri = (...points) => { for (const [v, k] of points) { p.push(...v); c.push(...k); } };
+  for (let i = 0; i < 7; i++) { // petals, uneven and leaning forward
+    const a = i * 0.8976 + (i % 2) * 0.2, l = 0.075 + (i * 5 % 4) * 0.017, w = 0.15 + (i % 3) * 0.05, at = (r, d, z) => [Math.sin(a + d) * r, Math.cos(a + d) * r, z], mid = at(l * 0.4, 0, -0.02), tip = at(l, 0, -0.035);
+    for (const s of [-1, 1]) { tri([[0, 0, 0], hot], [mid, warm], [at(l * 0.36, s * w * 1.6, -0.012), none]); tri([mid, warm], [tip, none], [at(l * 0.36, s * w * 1.6, -0.012), none]); }
   }
-  return b.build();
+  for (let i = 0; i < 3; i++) { // tongue
+    const a = i * 1.047 + 0.3, x = Math.cos(a), y = Math.sin(a);
+    for (const s of [-1, 1]) { tri([[0, 0, 0.01], hot], [[0, 0, -0.07], warm], [[x * s * 0.026, y * s * 0.026, -0.05], none]); tri([[0, 0, -0.07], warm], [[0, 0, -0.2], none], [[x * s * 0.026, y * s * 0.026, -0.05], none]); tri([[0, 0, 0.01], hot], [[x * s * 0.012, y * s * 0.012, 0.004], warm], [[x * s * 0.026, y * s * 0.026, -0.05], none]); }
+  }
+  for (let i = 0; i < 18; i++) { const at = (k, r) => [Math.cos(k * 0.349) * r, Math.sin(k * 0.349) * r, -0.004]; tri([[0, 0, -0.004], [1, 0.8, 0.42]], [at(i, 0.024), [0.7, 0.36, 0.1]], [at(i + 1, 0.024), [0.7, 0.36, 0.1]]); tri([at(i, 0.024), [0.7, 0.36, 0.1]], [at(i, 0.062), none], [at(i + 1, 0.062), none]); tri([at(i, 0.024), [0.7, 0.36, 0.1]], [at(i + 1, 0.062), none], [at(i + 1, 0.024), [0.7, 0.36, 0.1]]); }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); geo.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+  return geo;
 });
 
 const ELBOWS = { R: new THREE.Vector3(0.36, -0.56, 0.1), L: new THREE.Vector3(-0.42, -0.56, 0.06) };
@@ -60,7 +66,8 @@ class ViewModel {
     this.pivot = new THREE.Group(); // gun space
     this.group.add(this.pivot);
     this.arms = armsModel().instance(viewMaterial);
-    this.flash = flashModel().still(viewMaterial);
+    this.flash = new THREE.Mesh(flashShape(), trailViewMaterial);
+    this.flash.renderOrder = 7;
     this.boot = bootModel().still(viewMaterial);
     this.pivot.add(this.arms.mesh, this.flash);
     this.group.add(this.boot);
@@ -93,6 +100,7 @@ class ViewModel {
         gun.mesh.frustumCulled = false;
         gun.mesh.receiveShadow = true;
         gun.magCentre = new THREE.Vector3().fromArray(gun.bones.mag ? gunModel(id).centre('mag') : [0, 0, 0]);
+        gun.heat = 0;
         this.#guns.set(id, gun);
         this.pivot.add(gun.mesh);
       }
@@ -173,6 +181,7 @@ class ViewModel {
     if (name === 'reload' && spec) duration ??= spec.reload;
     this.#timers.start(name, duration ?? DEFAULT_TIME[name] ?? 0.4);
     if (name !== 'shoot' || !spec) return;
+    this.gun.heat = Math.min(1.25, this.gun.heat + (this.def.hot ?? 0.5) * 0.03);
     this.#timers.stop('reload');
     this.#recoil = Math.min(this.#recoil + 0.25 + spec.recoil[0] * 0.16, 1.5);
     this.#kickSpeed += Math.min(5 + spec.recoil[0] * 5, 24);
@@ -225,6 +234,8 @@ class ViewModel {
     this.#block = damp(this.#block, blocking ? 1 : 0, 18, dt);
     this.#flashTime -= dt;
     this.#updateBoot(this.#timers.get('kick'));
+    for (const gun of this.#guns.values()) gun.heat = damp(gun.heat, 0, gun === this.gun && busy ? 0.08 : 0.3, dt); // barrels also cool down on the back
+    viewHeat.value = this.gun ? smoothstep(this.gun.heat, 0.3, 1.1) : 0;
     if (this.gun) this.#updateGun(dt, spin);
     if (this.animal) { this.#updateAnimal(); this.#updateTool(fuel); }
   }
@@ -238,7 +249,7 @@ class ViewModel {
   }
 
   #updateGun(dt, spin) {
-    const { def, pivot } = this, hold = HOLD[def.hold], bones = this.gun.bones;
+    const { def, pivot } = this, hold = HOLD[def.hold], rest = def.hip ?? hold.hip, bones = this.gun.bones;
     const aim = def.hold === 'throw' ? 0 : smoothstep(this.#aim, 0, 1), hip = 1 - aim;
     const reload = this.#timers.get('reload'), equip = this.#timers.get('equip'), kick = pulse(this.#timers.get('kick'), 0.4);
     const bob = this.#bobSize * (0.12 + 0.88 * hip), phase = this.#bobPhase, sprint = this.#sprint;
@@ -249,14 +260,14 @@ class ViewModel {
     pivot.visible = !(WEAPONS[this.weapon].scope && this.#aim > 0.85);
 
     pivot.position.set(
-      lerp(hold.hip[0], 0, aim) + Math.cos(phase) * 0.011 * bob - this.#swayX * hip * 0.7 - sprint * 0.03 - this.#slide * 0.03 * hip,
-      lerp(hold.hip[1], -(def.sight ?? 0), aim) - Math.abs(Math.sin(phase)) * 0.013 * bob + Math.sin(this.#time * 1.6) * 0.0018 * hip
+      lerp(rest[0], 0, aim) + Math.cos(phase) * 0.011 * bob - this.#swayX * hip * 0.7 - sprint * 0.03 - this.#slide * 0.03 * hip,
+      lerp(rest[1], -(def.sight ?? 0), aim) - Math.abs(Math.sin(phase)) * 0.013 * bob + Math.sin(this.#time * 1.6) * 0.0018 * hip
         - this.#swayY * hip * 0.5 - this.#air * 0.02 * hip - sprint * 0.035 * compact - drop * 0.34 - kick * 0.05 - climb * 0.16 + this.#slide * 0.025 * hip,
-      lerp(hold.hip[2], hold.aimZ, aim) + this.#recoil * (0.022 + 0.012 * hip) + spring * (0.055 + 0.03 * hip) + sprint * 0.05,
+      lerp(rest[2], hold.aimZ, aim) + this.#recoil * (0.022 + 0.012 * hip) + spring * (0.055 + 0.03 * hip) + sprint * 0.05,
     );
     pivot.rotation.set(
       this.#recoil * (0.03 + 0.05 * hip) + spring * (0.035 + 0.12 * hip) + climb * 0.5 - sprint * 0.3 * compact - drop * 0.9 - this.#swayY * 1.1 * hip - kick * 0.25,
-      hold.yaw * hip + sprint * 0.62 * compact - this.#swayX * 1.3 * hip + kick * 0.3,
+      (def.yaw ?? hold.yaw) * hip + sprint * 0.62 * compact - this.#swayX * 1.3 * hip + kick * 0.3,
       this.#recoil * this.#recoilRoll * 0.12 + this.#slide * 0.32 * hip - this.#swayX * 1.2 * hip + Math.cos(phase) * 0.012 * bob + drop * 0.35 - climb * 0.3,
     );
 
@@ -337,7 +348,8 @@ class ViewModel {
       this.#swingLever(bones, down);
       hand.position.y -= down * 0.012; hand.rotation.x -= down * 0.45;
     }
-    if (bones.hammer) bones.hammer.rotation.x = shot > 0 || !this.#loaded ? -0.75 : 0;
+    if (bones.trigger) bones.trigger.rotation.x = -0.38 * Math.max(pulse(shot, 0.25), spin > 0.2 ? 1 : 0);
+    if (bones.hammer) bones.hammer.rotation.x = def.action === 'drum' ? (shot > 0 ? smoothstep(shot, 0.3, 1) - 1 : 0) * 0.55 : shot > 0 || !this.#loaded ? -0.75 : 0;
     if (bones.rod) { bones.rod.position.set(0, 0.053, -0.5); bones.rod.rotation.set(0, 0, 0); }
     if (bones.pilot) { const k = 1 + Math.sin(this.#time * 37) * 0.18; bones.pilot.scale.set(k, k, (shot > 0 ? 2.4 : 1) * (1 + Math.sin(this.#time * 53) * 0.25)); }
     if (bones.spear) { setShown(bones.spear, this.#loaded); bones.spear.position.set(0, 0.095, -0.5); }
