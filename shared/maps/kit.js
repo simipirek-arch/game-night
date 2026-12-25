@@ -271,7 +271,7 @@ export function createKit({ half, seed, baseType, core = half > BIG ? 80 : half 
     free(x, z, r, h = 2) {
       learn();
       const y = heightAt(x, z);
-      for (const [x0, z0, x1, z1] of areas) if (x > x0 - r && x < x1 + r && z > z0 - r && z < z1 + r) return false;
+      for (let i = 0; i < areas.length; i++) { const a = areas[i]; if (x > a[0] - r && x < a[2] + r && z > a[1] - r && z < a[3] + r) return false; }
       const i1 = Math.floor((x + r) / CELL), j0 = Math.floor((z - r) / CELL), j1 = Math.floor((z + r) / CELL);
       for (let i = Math.floor((x - r) / CELL); i <= i1; i++) for (let j = j0; j <= j1; j++) {
         const list = cells.get(cellKey(i, j));

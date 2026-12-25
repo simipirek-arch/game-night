@@ -154,7 +154,7 @@ export function createTown(k, { top = SNOW } = {}) {
       const flatTop = roof || up ? {} : lit;
       k.box(x0, wallTop, z0, x1, wallTop + deck, z1, mat === 'house' ? 'plaster' : mat, c, flatTop);
       let a = wallTop + deck;
-      if (up) { k.house(x0, z0, x1, z1, up, roof, ridge, o.upC ?? c, { y: a, mat: o.upMat, roofC: o.roofC }); a += up; } else if (roof) gable(x0, z0, x1, z1, a, roof, ridge, c, o.roofC);
+      if (up) { house(x0, z0, x1, z1, up, roof, ridge, o.upC ?? c, { y: a, mat: o.upMat, roofC: o.roofC }); a += up; } else if (roof) gable(x0, z0, x1, z1, a, roof, ridge, c, o.roofC);
       else parapet(x0, z0, x1, z1, a, c, o.rim);
       if (inside !== 'empty') furnish(x0 + w, z0 + w, x1 - w, z1 - w, y, inside, h);
       if (o.sign) { const [side, text, bg, fg] = o.sign, m = { n: [(x0 + x1) / 2, z0 - 0.06, 0], s: [(x0 + x1) / 2, z1 + 0.06, 2], w: [x0 - 0.06, (z0 + z1) / 2, 1], e: [x1 + 0.06, (z0 + z1) / 2, 3] }[side]; k.sign(m[0], y + h - 0.1, m[1], m[2], Math.min(8, (side === 'n' || side === 's' ? x1 - x0 : z1 - z0) * 0.7), 0.75, text, bg ?? '#23456b', fg ?? '#fff4d8'); }
@@ -176,14 +176,14 @@ export function createTown(k, { top = SNOW } = {}) {
       let a = axis === 'x' ? x0 : z0;
       const back = { n: 's', s: 'n', e: 'w', w: 'e' }[front];
       sizes.forEach((w, i) => {
-        const r = axis === 'x' ? [a, z0, a + w, z0 + depth] : [x0, a, x0 + depth, a + w], c = colors[i % colors.length], m = a + w / 2, u = up[i % up.length], ridge = axis;
+        const r = axis === 'x' ? [a, z0, a + w, z0 + depth] : [x0, a, x0 + depth, a + w], c = colors[i % colors.length], m = a + w / 2, u = up[i % up.length], ridge = axis, y = k.h((r[0] + r[2]) / 2, (r[1] + r[3]) / 2);
         if (i === passage) { // a way through under the first floor
           k.rect(...r, 'stone', { c: 0x9c938b, tex: 'cobble' });
-          const deck = 3.4; // solid floors on two thin side walls
-          if (axis === 'x') { k.box(r[0], 0, r[1], r[0] + 0.5, deck, r[3], 'plaster', c); k.box(r[2] - 0.5, 0, r[1], r[2], deck, r[3], 'plaster', c); } else { k.box(r[0], 0, r[1], r[2], deck, r[1] + 0.5, 'plaster', c); k.box(r[0], 0, r[3] - 0.5, r[2], deck, r[3], 'plaster', c); }
-          k.house(...r, u, gable, ridge, c, { y: deck, roofC: 0x9b4a35 });
+          const deck = y + 3.4; // solid floors on two thin side walls
+          if (axis === 'x') { k.box(r[0], y, r[1], r[0] + 0.5, deck, r[3], 'plaster', c); k.box(r[2] - 0.5, y, r[1], r[2], deck, r[3], 'plaster', c); } else { k.box(r[0], y, r[1], r[2], deck, r[1] + 0.5, 'plaster', c); k.box(r[0], y, r[3] - 0.5, r[2], deck, r[3], 'plaster', c); }
+          house(...r, u, gable, ridge, c, { y: deck, roofC: 0x9b4a35 });
         } else if (i % 2 === 0) t.shell(...r, { c, up: u, roof: gable, ridge, roofC: i % 4 ? 0x9b4a35 : 0xb0583c, doors: [[front, m], [back, m]], inside: ['shop', 'pub', 'flat', 'store'][(i >> 1) % 4], sign: signs[i] && [front, ...signs[i]] });
-        else k.house(...r, 3.5 + u, gable, ridge, c, { roofC: i % 4 === 1 ? 0xa14e38 : 0x8f4632 });
+        else house(...r, 3.5 + u, gable, ridge, c, { y, roofC: i % 4 === 1 ? 0xa14e38 : 0x8f4632 });
         a += w;
       });
       return a;
@@ -248,12 +248,23 @@ export function createTown(k, { top = SNOW } = {}) {
   /** Like k.free, but pavements and lots do not matter: nothing solid within r. */
   function clearOf(x, z, r) { const a = k.areas.splice(0); const ok = k.free(x, z, r, 5); k.areas.push(...a); return ok && !map.lots.some((l) => overlap(area(l.x, l.z, l.q, -l.w / 2, -l.d / 2, l.w / 2, l.d / 2), [x, z, x, z], 1)); }
 
+  /** k.house, on maps without snow with a tiled roof. */
+  function house(x0, z0, x1, z1, eaves, roof, ridge, c, o) {
+    if (top || !roof) { k.house(x0, z0, x1, z1, eaves, roof, ridge, c, o); return; }
+    k.box(x0, o.y ?? 0, z0, x1, (o.y ?? 0) + eaves, z1, o.mat || 'house', c, { seed: Math.floor(k.rand() * 4), top: ['plain', 0x8d8478], trim: true });
+    gable(x0, z0, x1, z1, (o.y ?? 0) + eaves, roof, ridge, c, o.roofC);
+  }
   function parapet(x0, z0, x1, z1, a, c, sides = 'nesw') {
     const p = 0.4, w = 0.25, put = (side, ...r) => { if (sides.includes(side)) k.box(r[0], a, r[1], r[2], a + p, r[3], 'plaster', c, lit); };
     put('n', x0, z0, x1, z0 + w); put('s', x0, z1 - w, x1, z1);
     put('w', x0, z0 + w, x0 + w, z1 - w); put('e', x1 - w, z0 + w, x1, z1 - w);
   }
   function gable(x0, z0, x1, z1, a, roof, ridge, c, rc = 0xb0583c) {
+    if (!top) { // k.ramp puts snow on its roofs
+      const wedge = (ax, az, bx, bz, dir) => { k.prop('tileroof', (ax + bx) / 2, a, (az + bz) / 2, 0, { sx: bx - ax, sy: roof, sz: bz - az, dir, c: rc, side: c }); k.colliders.push({ t: 'ramp', min: [ax, a, az], max: [bx, a + roof, bz], dir, tag: 'stone' }); };
+      if (ridge === 'x') { const m = (z0 + z1) / 2; wedge(x0, z0, x1, m, 'z+'); wedge(x0, m, x1, z1, 'z-'); } else { const m = (x0 + x1) / 2; wedge(x0, z0, m, z1, 'x+'); wedge(m, z0, x1, z1, 'x-'); }
+      return;
+    }
     const b = a + roof, o = { side: ['plaster', c], tag: 'stone' };
     if (ridge === 'x') { const m = (z0 + z1) / 2; k.ramp(x0, a, z0, x1, b, m, 'z+', 'roof', rc, o); k.ramp(x0, a, m, x1, b, z1, 'z-', 'roof', rc, o); }
     else { const m = (x0 + x1) / 2; k.ramp(x0, a, z0, m, b, z1, 'x+', 'roof', rc, o); k.ramp(m, a, z0, x1, b, z1, 'x-', 'roof', rc, o); }
