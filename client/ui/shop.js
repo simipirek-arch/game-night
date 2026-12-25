@@ -53,14 +53,14 @@ export function createShop(emit, close) {
     const tag = el('span', 'item-tag');
     const swap = el('span', 'item-swap');
     const node = button('item', '', onBuy);
-    node.append(
+    node.append(...[
       el('div', 'item-head', el('strong', null, title), price),
       art ? el('div', 'item-art', art) : null,
       el('p', 'item-blurb', blurb),
       swap,
       ...extra,
       tag,
-    );
+    ].filter(Boolean)); // append() would write out a missing picture as "null"
     node.addEventListener('pointerenter', () => {
       cursor = pane.items.findIndex((i) => i.node === node);
       paintCursor();

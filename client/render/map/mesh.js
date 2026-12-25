@@ -37,7 +37,7 @@ export class Mesher {
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
     // Natural rock without its own coordinates is mapped from the side it faces, in world space, so that neighbours fit together.
-    if (!uvs && mat === 'cliffRock') uvs = w.map((v) => (Math.abs(ny) > 0.7 ? [v[0] / 5, v[2] / 5] : [(Math.abs(nx) > Math.abs(nz) ? v[2] : v[0]) / 5, v[1] / 5]));
+    if (!uvs && mat === 'cliffRock') { const t = this.rockTile ?? 5; uvs = w.map((v) => (Math.abs(ny) > 0.7 ? [v[0] / t, v[2] / t] : [(Math.abs(nx) > Math.abs(nz) ? v[2] : v[0]) / t, v[1] / t])); }
     for (let t = 2; t < w.length; t++) for (const i of [0, t - 1, t]) {
       b.pos.push(w[i][0], w[i][1], w[i][2]);
       const n = normals && normals[i];

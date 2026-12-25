@@ -362,6 +362,8 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0 0.35em; border: 0.1rem
 .killcam-bar-top, .killcam-bar-bottom { width: 100%; height: 2.2rem; background: linear-gradient(rgb(10 6 4 / 0.86), transparent); }
 .killcam-bar-bottom { background: linear-gradient(transparent, rgb(10 6 4 / 0.9)); }
 .killcam-card { margin-top: auto; margin-bottom: 0.4rem; min-width: 24rem; max-width: 34rem; display: flex; flex-direction: column; align-items: center; gap: 0.3rem; padding: 0.65rem 1.4rem 0.75rem; background: rgb(24 15 11 / 0.95); border: 0.18rem solid var(--rust); border-radius: 0.4rem; box-shadow: 0 0.4rem 1.4rem rgb(0 0 0 / 0.65), var(--drop); }
+/* The animal picker opens on death and takes the lower half */
+:root:has(.species:not([hidden])) .killcam-card { margin-top: 6.4rem; margin-bottom: auto; }
 .killcam.show .killcam-card { animation: killcam-in 0.32s cubic-bezier(0.2, 1.4, 0.4, 1); }
 @keyframes killcam-in { from { opacity: 0; transform: translateY(1.4rem) scale(0.95); } }
 .killcam-label { font: 400 0.82rem/1 var(--display); letter-spacing: 0.16em; padding: 0.15rem 0.55rem; background: var(--rust); color: #fff; border-radius: 0.2rem; }
@@ -494,6 +496,8 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0 0.35em; border: 0.1rem
 @keyframes streak-stamp { from { opacity: 0; transform: translateX(-50%) rotate(-7deg) scale(1.55); } }
 
 .toasts { position: absolute; left: 50%; bottom: 13.8rem; z-index: 5; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 0.3rem; }
+/* Out of the way of the shops and the animal picker */
+:root:has(.modal:not([hidden]), .species:not([hidden])) .toasts { bottom: 0.25rem; }
 .toasts li { max-width: 40rem; padding: 0.35rem 1rem; text-align: center; background: var(--cream); color: var(--ink); border: 0.16rem solid var(--line); border-radius: 0.3rem; box-shadow: var(--drop); }
 .toasts .toast-error { background: var(--rust); color: #fff; }
 .toasts .toast-good { background: var(--moss); }
@@ -548,7 +552,8 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0 0.35em; border: 0.1rem
 .shop-tab { flex: 1; max-height: 3.6rem; display: flex; align-items: center; gap: 0.6rem; text-align: left; font-size: 1.2rem; box-shadow: none; }
 .shop-tab.active { background: var(--cream); color: var(--ink); }
 .shop-grid { flex: 1; display: grid; grid-template-columns: repeat(2, 1fr); grid-template-rows: repeat(2, 1fr); gap: 0.65rem; min-height: 0; }
-.shop-grid.upgrades { grid-template-columns: repeat(4, 1fr); }
+.shop-grid.upgrades { grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(3, 1fr); }
+.upgrades .item { padding: 0.45rem 0.6rem; gap: 0.2rem; overflow: hidden; }
 .item { position: relative; display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; min-height: 0; padding: 0.55rem 0.75rem; text-align: left; background: var(--ink); box-shadow: none; }
 .item-head { display: flex; justify-content: space-between; align-items: baseline; gap: 0.5rem; }
 .item-head strong { font-size: 1.38rem; font-weight: 400; line-height: 1.1; }
@@ -570,8 +575,10 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0 0.35em; border: 0.1rem
 .pips { display: flex; gap: 0.3rem; margin-top: auto; margin-bottom: 0.8rem; }
 .pips i { flex: 1; height: 0.6rem; background: var(--wood-2); border-radius: 0.15rem; }
 .pips i.on { background: var(--sun); }
-.upgrades .item-head { flex-direction: column; gap: 0.2rem; }
-.upgrades .item-head strong { font-size: 1.25rem; }
+.upgrades .item-head { flex-direction: column; gap: 0.1rem; }
+.upgrades .item-head strong { font-size: 1.12rem; white-space: nowrap; }
+.upgrades .item-price { font-size: 1.2rem; }
+.upgrades .pips { margin-bottom: 1rem; }
 .shop-foot { text-align: center; font-size: 0.75rem; color: var(--muted); }
 
 /* Animal shop ("Černý trh") — sized so all 9 cards + swap line + 3 stat rows fit cleanly at 1280x720 */

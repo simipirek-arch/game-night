@@ -10,7 +10,7 @@ const COLUMNS = [
   ['Smrti', (p) => p.deaths, false],
   ['Prodáno', (p) => p.sold, true],
   ['Peníze', (p) => money(p.money), false],
-  ['Ping', (p) => p.ping, false],
+  ['Ping', (p) => (p.bot ? 'bot' : p.ping), false],
 ];
 
 const byPoints = (a, b) => b.pts - a.pts || b.kills - a.kills || a.deaths - b.deaths;
@@ -167,7 +167,8 @@ export function createMatchEnd(emit) {
       const winner = TEAM_NAMES[R.winner] ? R.winner : null;
       const draw = R.score.A === R.score.B;
       const leader = winner ?? (draw ? null : R.score.A > R.score.B ? 'A' : 'B');
-      setText(title, leader ? `Vyhráli ${TEAM_NAMES[leader]}!` : 'Remíza!');
+      const mine = R.players.find((p) => p.id === myId)?.team;
+      setText(title, !leader ? 'Remíza!' : `Vyhráli ${TEAM_NAMES[leader]}${mine === leader ? ' – to jste vy!' : ', příště to vyjde.'}`);
       title.style.color = leader ? TEAM_COLORS[leader] : '';
 
       scoreA.textContent = String(R.score.A ?? 0);

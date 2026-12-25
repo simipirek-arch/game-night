@@ -614,9 +614,13 @@ function buildCables(m, map) {
   }
 }
 
+/** Every file with props registers here; f(mesher, prop, ctx) by the type of the prop, the first one that knows it wins. */
+const REGISTRIES = [PROPS, MAP_PROPS];
+const builderOf = (type) => { for (const set of REGISTRIES) if (set[type]) return set[type]; return null; };
+
 export function buildProps(m, map, ctx) {
   for (const p of map.props) {
-    const f = PROPS[p.type] ?? MAP_PROPS[p.type];
+    const f = builderOf(p.type);
     if (!f) continue; // instanced types and the waterfall are drawn elsewhere
     m.at(p.x, p.y, p.z, p.ry, 1);
     f(m, p, ctx);

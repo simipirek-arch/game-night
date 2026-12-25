@@ -318,7 +318,6 @@ export function createGame(ctx) {
       const thick = eventShown === 'fog';
       scene.fog.near = thick ? 4 : clearFog[0]; scene.fog.far = thick ? EVENTS.fog.far : clearFog[1];
     }
-    if (R.event) ui.toast(`${R.event.name}: ${R.event.desc}`, 'info');
   }
 
   // ---- Menus --------------------------------------------------------------------------------------------------

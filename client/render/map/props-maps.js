@@ -62,13 +62,15 @@ export const MAP_PROPS = {
   rim(m, p) {
     // Rock wall standing on the edge of the terrain and the land rising behind it
     const H = p.half, turn = { n: 0, w: 1, s: 2, e: 3 }[p.side], r = rng(turn + 31), alps = p.kind === 'alps';
-    const C = { alps: [0x8a8e99, SNOW, 0xe6edf7], park: [0x5b7434, 0x8f9a42, 0x7f8a3a], coast: [0xa2937a, 0x8aa04c, 0x7f9a48] }[p.kind];
+    const C = { alps: [0xb2b8c6, SNOW, 0xe6edf7], park: [0x5b7434, 0x8f9a42, 0x7f8a3a], coast: [0xa2937a, 0x8aa04c, 0x7f9a48] }[p.kind];
     const n = p.ys.length - 1, rows = [-2, 0.18, 0.42, 0.7, 1], P = [];
     m.at(0, 0, 0, turn * PI / 2);
     for (let j = 0; j < rows.length; j++) P.push(p.ys.map((y, i) => { const ends = i === 0 || i === n, x = -H + Math.min(2 * H, i * p.step), h = p.h * (alps ? 0.75 + 0.5 * Math.abs(Math.sin(i * 0.7 + turn)) : 1); return [ends ? x : x + (j ? (r() - 0.5) * 1.3 : 0), y + (j ? rows[j] * h + (j < 4 ? (r() - 0.5) * 0.8 : r()) : -2), -H - (ends ? 0 : j > 1 ? r() * 0.7 + j * 0.12 : 0.02)]; }));
     const back = [0.5, 1].map((t) => P[4].map(([x, y]) => [x * (1 + 34 * t / H), y + (alps ? (13 + 9 * Math.sin(x * 0.09 + turn * 2) + r() * 5) * t ** 0.8 : 1.5 * t + r() * 0.5), -H - 34 * t]));
     const all = [...P, ...back], park = p.kind === 'park', tone = all.map((row, j) => row.map(() => (j < 5 ? shade(C[0], (0.85 + r() * 0.22) * (park ? 1 : 1.45)) : shade(alps || !park ? C[0] : C[2], alps || !park ? 1.45 : 0.9 + r() * 0.12))));
+    m.rockTile = 17; // far away; small tiles would show as a pattern
     skin(m, park ? 'plain' : 'cliffRock', all, (j, i) => tone[j][i]);
+    m.rockTile = undefined;
   },
   backdrop(m, p) {
     const H = p.half, r = rng(77), alps = p.kind === 'alps';
