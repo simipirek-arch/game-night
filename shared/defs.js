@@ -1,0 +1,108 @@
+// All tunable game data. Used by both the server and the client.
+// Units: metres, seconds, degrees where noted. In-game names are Czech.
+
+export const NET_HZ = 20;
+export const MAX_PLAYERS = 8;
+
+// Bit flags in actor state (see docs/CONTRACT.md)
+export const F = {
+  GROUND: 1, SLIDE: 2, WALLRUN: 4, CROUCH: 8, AIM: 16, SPRINT: 32,
+  LEAN_L: 64, LEAN_R: 128, FLY: 256, CARRY: 512, SEATED: 1024, RELOAD: 2048,
+  ABILITY: 4096, WALL_LEFT: 8192, // WALL_LEFT: wall is on the left during WALLRUN
+};
+
+// kind: 'hitscan' | 'projectile'. dmg is per pellet. spread/aimSpread are cone half-angles in degrees.
+// rpm = rounds per minute. auto = hold to fire. falloff = [start, end, minMultiplier].
+// recoil = [up, side] degrees per shot. zoom = field-of-view divisor when aiming.
+export const WEAPONS = {
+  pistol:   { name: 'Kačenka 9',       cat: 'pistole',  price: 0,    kind: 'hitscan', dmg: 24, head: 2.5, rpm: 380, auto: false, mag: 12, reserve: 72,  reload: 1.4, pellets: 1, spread: 0.9, aimSpread: 0.2,  recoil: [0.9, 0.3], falloff: [25, 60, 0.6],  zoom: 1.25, move: 1.0 },
+  deagle:   { name: 'Pouštní kvákal',  cat: 'pistole',  price: 350,  kind: 'hitscan', dmg: 58, head: 2.3, rpm: 170, auto: false, mag: 7,  reserve: 35,  reload: 1.8, pellets: 1, spread: 1.5, aimSpread: 0.25, recoil: [3.0, 0.8], falloff: [30, 80, 0.6],  zoom: 1.3,  move: 0.97 },
+  smg:      { name: 'Hadice 90',       cat: 'samopaly', price: 600,  kind: 'hitscan', dmg: 17, head: 1.9, rpm: 850, auto: true,  mag: 50, reserve: 150, reload: 2.2, pellets: 1, spread: 2.2, aimSpread: 1.1,  recoil: [0.5, 0.35], falloff: [18, 50, 0.5], zoom: 1.2,  move: 0.98 },
+  double:   { name: 'Dědova dvojka',   cat: 'brokovnice', price: 450, kind: 'hitscan', dmg: 13, head: 1.4, rpm: 280, auto: false, mag: 2, reserve: 40,  reload: 1.9, pellets: 12, spread: 5.0, aimSpread: 4.0, recoil: [5.5, 1.2], falloff: [9, 32, 0.2],  zoom: 1.1,  move: 0.97, shoveSelf: 5 },
+  pump:     { name: 'Pumpička 8',      cat: 'brokovnice', price: 700, kind: 'hitscan', dmg: 11, head: 1.4, rpm: 75,  auto: false, mag: 7, reserve: 35,  reload: 2.8, pellets: 10, spread: 3.4, aimSpread: 2.6, recoil: [3.6, 0.8], falloff: [13, 42, 0.25], zoom: 1.15, move: 0.95 },
+  ak:       { name: 'Vodka 47',        cat: 'pušky',    price: 1100, kind: 'hitscan', dmg: 33, head: 2.5, rpm: 600, auto: true,  mag: 30, reserve: 90,  reload: 2.3, pellets: 1, spread: 1.6, aimSpread: 0.45, recoil: [1.15, 0.5], falloff: [40, 100, 0.7], zoom: 1.35, move: 0.93 },
+  m4:       { name: 'Tichošlápek',     cat: 'pušky',    price: 1100, kind: 'hitscan', dmg: 27, head: 2.5, rpm: 680, auto: true,  mag: 25, reserve: 100, reload: 2.1, pellets: 1, spread: 1.2, aimSpread: 0.3,  recoil: [0.8, 0.3], falloff: [40, 100, 0.7], zoom: 1.4,  move: 0.94, silent: true },
+  hunting:  { name: 'Myslivecká kulovnice', cat: 'odstřelovačky', price: 800, kind: 'hitscan', dmg: 85, head: 2.2, rpm: 50, auto: false, mag: 5, reserve: 25, reload: 2.7, pellets: 1, spread: 3.0, aimSpread: 0.05, recoil: [3.4, 0.6], falloff: [100, 200, 0.8], zoom: 3.2, scope: true, move: 0.94 },
+  awp:      { name: 'Slonobijka',      cat: 'odstřelovačky', price: 2000, kind: 'hitscan', dmg: 190, head: 2.5, rpm: 38, auto: false, mag: 5, reserve: 15, reload: 3.4, pellets: 1, spread: 5.5, aimSpread: 0.02, recoil: [6.0, 1.0], falloff: [200, 300, 0.9], zoom: 5.0, scope: true, move: 0.85 },
+  minigun:  { name: 'Rotačák',         cat: 'těžké',    price: 2600, kind: 'hitscan', dmg: 15, head: 1.7, rpm: 1500, auto: true, mag: 200, reserve: 200, reload: 4.8, pellets: 1, spread: 2.8, aimSpread: 1.9, recoil: [0.3, 0.3], falloff: [25, 70, 0.5], zoom: 1.15, spinup: 0.7, move: 0.72 },
+  ducknade: { name: 'Kachnomet',       cat: 'těžké',    price: 1500, kind: 'projectile', dmg: 105, head: 1, rpm: 70, auto: false, mag: 4, reserve: 16, reload: 3.0, pellets: 1, spread: 0.8, aimSpread: 0.3, recoil: [3.0, 0.5], falloff: [999, 999, 1], zoom: 1.2, move: 0.88, proj: { speed: 38, gravity: 14, radius: 5.5, fuse: 4, impact: true, bounce: 0, model: 'duck' } },
+  dynamite: { name: 'Dynamit',         cat: 'výbušniny', price: 250, kind: 'projectile', dmg: 160, head: 1, rpm: 60, auto: false, mag: 1, reserve: 3, reload: 0.8, pellets: 1, spread: 0, aimSpread: 0, recoil: [0, 0], falloff: [999, 999, 1], zoom: 1, move: 1.0, proj: { speed: 17, gravity: 18, radius: 7.5, fuse: 2.6, impact: false, bounce: 0.35, model: 'dynamite' } },
+};
+export const WEAPON_IDS = Object.keys(WEAPONS); // index is sent over the network
+
+export const HUNTER = {
+  name: 'Lovec', hp: 100, radius: 0.38, height: 1.8, eye: 1.62, crouchHeight: 1.1, crouchEye: 0.95,
+  walk: 5.6, sprint: 8.6, accel: 70, airAccel: 22, friction: 9, jump: 7.4, gravity: 21,
+  slideBoost: 12.5, slideFriction: 1.15, slideCooldown: 0.6,
+  wallrunTime: 1.5, wallrunSpeed: 9.5, wallrunGravity: 3.0, wallJump: [7.0, 6.8], // [away, up]
+  leanAngle: 14, leanOffset: 0.45,
+  kick: { range: 2.4, cone: 60, dmg: 15, force: 11, cooldown: 0.7 },
+  bleedTime: 15, reviveTime: 3, reviveHp: 50, regenDelay: 7, regen: 6,
+};
+
+// atk = primary attack, ability = right mouse button. Resolved on the server as a cone in front of the animal.
+// cone is the half-angle in degrees. value = sale price in money. carry = can carry a carcass.
+export const ANIMALS = {
+  duck:   { name: 'Kachna',  icon: '🦆', hp: 45,  radius: 0.35, height: 0.8, eye: 0.7,  walk: 6,   sprint: 9,    jump: 6,   gravity: 20, value: 90,  carry: false, fly: { speed: 13, boost: 19, stamina: 7, recover: 2.2 },
+            atk: { name: 'Klovnutí', dmg: 14, range: 2.0, cone: 50, cooldown: 0.4, force: 3 },
+            ability: { name: 'Bombička', type: 'poop', dmg: 45, radius: 3.5, cooldown: 3.0 },
+            desc: 'Létá a bombarduje shora. Nic nevydrží.' },
+  rabbit: { name: 'Králík',  icon: '🐇', hp: 60,  radius: 0.35, height: 0.8, eye: 0.65, walk: 8.5, sprint: 13.5, jump: 9.5, gravity: 20, value: 70,  carry: false,
+            atk: { name: 'Hryz', dmg: 20, range: 2.0, cone: 50, cooldown: 0.4, force: 4 },
+            ability: { name: 'Superskok', type: 'leap', up: 13, forward: 13, dmg: 0, cooldown: 3.5 },
+            desc: 'Nejrychlejší. Vyskočí i na střechu.' },
+  wolf:   { name: 'Vlk',     icon: '🐺', hp: 115, radius: 0.5,  height: 1.1, eye: 1.0,  walk: 7,   sprint: 11.5, jump: 7.5, gravity: 21, value: 150, carry: true,
+            atk: { name: 'Kousnutí', dmg: 30, range: 2.4, cone: 50, cooldown: 0.65, force: 4 },
+            ability: { name: 'Skok na kořist', type: 'pounce', up: 5, forward: 17, dmg: 40, range: 2.4, cooldown: 5 },
+            desc: 'Skočí na lovce a krade úlovky z korby.' },
+  boar:   { name: 'Divočák', icon: '🐗', hp: 190, radius: 0.6,  height: 1.2, eye: 1.05, walk: 6,   sprint: 10,   jump: 6,   gravity: 22, value: 170, carry: true,
+            atk: { name: 'Kly', dmg: 34, range: 2.5, cone: 55, cooldown: 0.8, force: 8 },
+            ability: { name: 'Beranění', type: 'charge', speed: 19, time: 1.1, dmg: 60, force: 16, truckDmg: 180, range: 2.6, cooldown: 6 },
+            desc: 'Rozběhne se a odhodí všechno v cestě, i auto.' },
+  bear:   { name: 'Medvěd',  icon: '🐻', hp: 340, radius: 0.85, height: 2.0, eye: 1.8,  walk: 5,   sprint: 8.8,  jump: 6,   gravity: 22, value: 320, carry: true,
+            atk: { name: 'Tlapa', dmg: 55, range: 3.1, cone: 60, cooldown: 1.0, force: 12, truckDmg: 130 },
+            ability: { name: 'Řev', type: 'roar', radius: 12, dmg: 0, slow: 0.5, time: 3, cooldown: 9 },
+            desc: 'Pomalý tank. Převrátí auto a řevem zpomalí lovce.' },
+};
+export const ANIMAL_IDS = Object.keys(ANIMALS); // index is sent over the network
+
+export const TRUCK = {
+  name: 'Kachnomobil', hp: 600, length: 5.2, width: 2.2, height: 1.9, wheelBase: 3.1, wheelRadius: 0.45,
+  maxSpeed: 21, reverse: 8, accel: 10, brake: 24, steer: 2.1, grip: 6, gravity: 20,
+  // Local seat offsets (x right, y up from the ground, z back; the truck faces -Z).
+  seats: [
+    { id: 'driver',    pos: [-0.5, 0.95, -0.35], shoot: false },
+    { id: 'passenger', pos: [0.5, 0.95, -0.35],  shoot: true },
+    { id: 'bed1',      pos: [-0.45, 1.15, 0.95],  shoot: true },
+    { id: 'bed2',      pos: [0.45, 1.15, 0.95],   shoot: true },
+  ],
+  bed: { min: [-0.95, 0.9, 0.4], max: [0.95, 2.4, 2.5], floor: 0.95, slots: 10 }, // local box that catches carcasses
+  enterRange: 3.2, rightTime: 3, rightHp: 0.6, runoverSpeed: 6, runoverDmg: 7, // damage per m/s above runoverSpeed
+  bumpEject: 7, // vertical speed change (m/s) that throws a carcass out of the bed
+};
+
+// Bought once per half. level prices in order.
+export const UPGRADES = {
+  dmg:    { name: 'Větší ráže',      desc: '+15 % poškození',      who: 'hunter', prices: [400, 800, 1400], step: 0.15 },
+  acc:    { name: 'Lepší muška',     desc: '-20 % rozptyl a zpětný ráz', who: 'hunter', prices: [300, 600, 1000], step: 0.2 },
+  reload: { name: 'Mastné prsty',    desc: '-15 % doba nabíjení',  who: 'hunter', prices: [300, 600, 1000], step: 0.15 },
+  vest:   { name: 'Myslivecká vesta', desc: '+25 zdraví',          who: 'hunter', prices: [500, 1000], step: 25 },
+  engine: { name: 'Tuning motoru',   desc: 'Auto: +15 % rychlost', who: 'truck',  prices: [500, 900], step: 0.15 },
+  armor:  { name: 'Pancéřování',     desc: 'Auto: +40 % výdrž',    who: 'truck',  prices: [500, 900], step: 0.4 },
+  rails:  { name: 'Vyšší bočnice',   desc: 'Úlovky nevypadávají z korby', who: 'truck', prices: [600], step: 1 },
+};
+export const AMMO_PRICE = 60; // refills everything
+
+export const TEAM_MODE = {
+  id: 'teams', name: 'Lovci proti zvěři', roundsPerHalf: 3, roundTime: 120, prepTime: 15, roundEndTime: 6,
+  halftime: 12, matchEndTime: 25, animalLives: 5, respawnTime: 4, startMoney: 300, roundMoney: 200,
+  killMoney: 100, wildKillMoney: 30, killPoints: 2, wildKillPoints: 0, salePoints: 3, wildSalePoints: 1, wipeBonus: 5,
+  wildlife: 6, eatTime: 5, // an animal carrying a carcass for eatTime seconds eats it and gains a life
+};
+
+export const MODES = { teams: { name: TEAM_MODE.name, desc: 'Dva poločasy, týmy si prohodí role.' } };
+export const MAPS = {
+  city:   { name: 'Město', desc: 'Ulice, střechy a parkoviště' },
+  jungle: { name: 'Prales', desc: 'Chrám, řeka a husté stromy' },
+};
+export const TEAM_COLORS = { A: '#ff8a3d', B: '#3da5ff' };
