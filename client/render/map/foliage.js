@@ -161,30 +161,61 @@ const BUILD = {
 };
 const GRASSY = new Set(['grass', 'tallGrass', 'reed', 'dryGrass']);
 
+// Craggy stepped rock geometry with semi-faceted normals and clean cylindrical UVs
+// (makes tall waterfall pillars look like rugged natural cliff rocks instead of smooth capsules).
 function rockGeometry(seed, top) {
-  const r = rng(seed), m = new Mesher(), seg = 10, rings = [[0, 1.0], [0.42, 1.04], [0.82, 0.94], [1, 0.72]];
-  const P = rings.map(([y, R]) => Array.from({ length: seg }, (_, j) => {
-    const a = (j / seg) * 6.283, q = R * (0.93 + r() * 0.12);
-    return [Math.cos(a) * q, y - (y && y < 1 ? r() * 0.09 : 0), -Math.sin(a) * q];
+  const r = rng(seed), m = new Mesher(), seg = 12;
+  const rings = [[0, 1.06], [0.16, 0.96], [0.34, 1.07], [0.54, 0.89], [0.73, 0.97], [0.89, 0.82], [1.0, 0.58]];
+  const R = rings.length;
+  // Subtle asymmetric horizontal ledges per ring so tall rocks aren't symmetric cylinders
+  const ox = rings.map(([y]) => (y > 0 && y < 1 ? (r() - 0.5) * 0.14 : 0));
+  const oz = rings.map(([y]) => (y > 0 && y < 1 ? (r() - 0.5) * 0.14 : 0));
+  const P = rings.map(([y, rad], ri) => Array.from({ length: seg }, (_, j) => {
+    const a = (j / seg) * 6.283 + (ri % 2) * 0.11;
+    const ridge = Math.sin(a * 3 + seed) * 0.08 + Math.cos(a * 5 - ri * 1.1) * 0.06;
+    const q = rad * (0.86 + r() * 0.24 + ridge);
+    const dy = y > 0 && y < 1 ? (r() - 0.5) * 0.065 : 0;
+    return [ox[ri] + Math.cos(a) * q, y + dy, oz[ri] - Math.sin(a) * q];
   }));
-  const N = P.map((ring) => ring.map(([x, y, z]) => {
-    const l = Math.hypot(x, y * 0.7 + 0.2, z) || 1;
-    return [x / l, (y * 0.7 + 0.2) / l, z / l];
+  const RN = P.map((ring) => ring.map(([x, y, z]) => {
+    const l = Math.hypot(x, y * 0.35 + 0.08, z) || 1;
+    return [x / l, (y * 0.35 + 0.08) / l, z / l];
   }));
-  const base = 0xffffff, dark = shade(base, 0.65), mid = shade(base, 0.88);
-  for (let i = 0; i < 3; i++) for (let j = 0; j < seg; j++) {
-    const k = (j + 1) % seg;
-    const a = i < 2 ? [i ? mid : dark, i ? mid : dark, lin(base), lin(base)] : [lin(base), lin(base), top, top];
-    m.poly('rock', [P[i][j], P[i][k], P[i + 1][k], P[i + 1][j]], null, a, [N[i][j], N[i][k], N[i + 1][k], N[i + 1][j]]);
+  const blendN = (a, b, c, rn) => {
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    let fx = uy * vz - uz * vy, fy = uz * vx - ux * vz, fz = ux * vy - uy * vx;
+    const fl = Math.hypot(fx, fy, fz) || 1; fx /= fl; fy /= fl; fz /= fl;
+    let nx = fx * 0.68 + rn[0] * 0.32, ny = fy * 0.68 + rn[1] * 0.32, nz = fz * 0.68 + rn[2] * 0.32;
+    const nl = Math.hypot(nx, ny, nz) || 1;
+    return [nx / nl, ny / nl, nz / nl];
+  };
+  const base = 0xffffff, dark = shade(base, 0.72), mid = shade(base, 0.90), hi = lin(base);
+  for (let i = 0; i < R - 1; i++) {
+    const v0 = rings[i][0], v1 = rings[i + 1][0];
+    const cLo = i === 0 ? dark : i === 1 ? mid : hi;
+    const cHi = i === R - 2 ? top : (i === 0 ? mid : hi);
+    for (let j = 0; j < seg; j++) {
+      const k = (j + 1) % seg;
+      const u0 = j / seg, u1 = (j + 1) / seg;
+      const p0 = P[i][j], p1 = P[i][k], p2 = P[i + 1][k], p3 = P[i + 1][j];
+      const n0 = blendN(p0, p1, p2, RN[i][j]), n1 = blendN(p0, p1, p2, RN[i][k]);
+      const n2 = blendN(p0, p1, p2, RN[i + 1][k]), n3 = blendN(p0, p2, p3, RN[i + 1][j]);
+      m.poly('rock', [p0, p1, p2], [[u0, v0], [u1, v0], [u1, v1]], [cLo, cLo, cHi], [n0, n1, n2]);
+      m.poly('rock', [p0, p2, p3], [[u0, v0], [u1, v1], [u0, v1]], [cLo, cHi, cHi], [n0, n2, n3]);
+    }
   }
+  const topC = [ox[R - 1] * 0.4, 1.04, oz[R - 1] * 0.4];
   for (let j = 0; j < seg; j++) {
     const k = (j + 1) % seg;
-    m.poly('rock', [P[3][j], P[3][k], [0, 1.0, 0]], null, top, [N[3][j], N[3][k], [0, 1, 0]]);
+    const p0 = P[R - 1][j], p1 = P[R - 1][k];
+    const uv = [[0.5 + p0[0] * 0.4, 0.5 + p0[2] * 0.4], [0.5 + p1[0] * 0.4, 0.5 + p1[2] * 0.4], [0.5, 0.5]];
+    m.poly('rock', [p0, p1, topC], uv, top, [blendN(p0, p1, topC, RN[R - 1][j]), blendN(p0, p1, topC, RN[R - 1][k]), [0, 1, 0]]);
   }
   return m.geometry('rock');
 }
 
-export function createFoliage(map, fogUniforms = null) {
+export function createFoliage(map, fogUniforms = null, rockTextures = null) {
   const group = new THREE.Group(), disposables = [], thin = [], wind = { value: 0 }, city = map.id === 'city';
   const atlas = leafAtlas();
   const sunDir = new THREE.Vector3(...map.env.sun).normalize();
@@ -235,7 +266,63 @@ export function createFoliage(map, fogUniforms = null) {
   };
   leaf.customProgramCacheKey = () => 'foliage-leaf-sss';
 
-  const rock = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86, metalness: 0.02 });
+  // Natural stratified cliffRock PBR material for jungle rocks & waterfall pillars (zero UV stretch via instance scale!)
+  const rock = rockTextures
+    ? new THREE.MeshStandardMaterial({
+      map: rockTextures.map,
+      normalMap: rockTextures.normalMap,
+      normalScale: new THREE.Vector2(1.3, 1.3),
+      roughnessMap: rockTextures.roughnessMap,
+      roughness: 0.92,
+      metalness: 0.02,
+      vertexColors: true,
+    })
+    : new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.88, metalness: 0.02 });
+  if (rockTextures) {
+    rock.onBeforeCompile = (s) => {
+      s.uniforms.uMacroNoise = { value: rockTextures.macroNoise };
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vRockWPos;\nvarying vec3 vRockWNrm;')
+        .replace('#include <uv_vertex>', `#include <uv_vertex>
+          #ifdef USE_INSTANCING
+            float instRad = length(instanceMatrix[0].xyz);
+            float instH = length(instanceMatrix[1].xyz);
+            vec2 rockUv = vec2(uv.x * max(instRad * 1.35, 0.9), uv.y * max(instH * 0.28, 0.45));
+            #ifdef USE_MAP
+              vMapUv = rockUv;
+            #endif
+            #ifdef USE_NORMALMAP
+              vNormalMapUv = rockUv;
+            #endif
+            #ifdef USE_ROUGHNESSMAP
+              vRoughnessMapUv = rockUv;
+            #endif
+          #endif`)
+        .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+          #ifdef USE_INSTANCING
+            mat3 rim = mat3(instanceMatrix);
+            vec3 rn = objectNormal / vec3(dot(rim[0], rim[0]), dot(rim[1], rim[1]), dot(rim[2], rim[2]));
+            vRockWNrm = normalize(mat3(modelMatrix) * (rim * rn));
+            vRockWPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xyz;
+          #else
+            vRockWNrm = normalize(mat3(modelMatrix) * objectNormal);
+            vRockWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+          #endif`);
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform sampler2D uMacroNoise;\nvarying vec3 vRockWPos;\nvarying vec3 vRockWNrm;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          vec2 ruv = abs(vRockWNrm.y) > 0.65 ? vRockWPos.xz : vec2(vRockWPos.x + vRockWPos.z, vRockWPos.y);
+          float rm1 = texture2D(uMacroNoise, ruv * 0.075).r;
+          float rm2 = texture2D(uMacroNoise, ruv.yx * 0.19 + 0.31).r;
+          diffuseColor.rgb *= mix(0.88, 1.10, rm1 * 0.6 + rm2 * 0.4);
+          // Natural dark moss creeping on upward-facing rock ledges & tops (matches perimeter cliffs)
+          float rUp = smoothstep(0.36, 0.80, vRockWNrm.y + (rm1 - 0.5) * 0.42);
+          float rDet = clamp(dot(diffuseColor.rgb, vec3(0.35, 0.45, 0.20)) * 3.4, 0.50, 1.48);
+          vec3 rMoss = mix(vec3(0.095, 0.145, 0.052), vec3(0.165, 0.225, 0.082), rm2) * rDet;
+          diffuseColor.rgb = mix(diffuseColor.rgb, rMoss, rUp * 0.88);`);
+    };
+    rock.customProgramCacheKey = () => 'foliage-cliff-rock';
+  }
   if (fogUniforms) {
     patchHeightFog(leaf, fogUniforms, 'leaf-hf');
     patchHeightFog(rock, fogUniforms, 'rock-hf');
@@ -290,7 +377,7 @@ export function createFoliage(map, fogUniforms = null) {
   for (const [key, list] of groups) {
     const [kind, v] = key.split(':'), isRock = kind === 'rock';
     let geo;
-    if (isRock) geo = rockGeometry(40 + +v, lin(city ? WHITE : 0x7c9944));
+    if (isRock) geo = rockGeometry(40 + +v, lin(city ? WHITE : 0xa6a290));
     else { const m = new Mesher(); BUILD[kind](m, rng(100 + +v * 17 + kind.length)); geo = m.geometry('leaf'); }
     const mesh = new THREE.InstancedMesh(geo, isRock ? rock : leaf, list.length);
     list.forEach((p, i) => {

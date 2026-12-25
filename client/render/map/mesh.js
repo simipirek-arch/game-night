@@ -17,7 +17,7 @@ const ORIGIN = [0, 0], LEAF_SOLID = [0.75, 0.25]; // the opaque white cell of th
 class Bucket { pos = []; nor = []; uv = []; col = []; }
 
 // Metres per texture repeat; 0 = one repeat per face.
-const SCALE = { plain: 4, plaster: 5, brick: 2, roof: 2.4, stone: 4, wood: 2, metal: 1.6, concrete: 5, moss: 4, cloth: 2, logs: 2.4, fencePanel: 3, crate: 0 };
+const SCALE = { plain: 4, plaster: 5, brick: 2, roof: 2.4, stone: 4, cliffRock: 5, wood: 2, metal: 1.6, concrete: 5, moss: 4, cloth: 2, logs: 2.4, fencePanel: 3, crate: 0 };
 const FIT = { house: [3, 12.8], panel: [3, 11.2], church: [4, 34] }; // bay width, height of the whole texture (4 bays wide)
 
 export class Mesher {
@@ -122,12 +122,15 @@ export class Mesher {
   }
 
   ball(mat, x, y, z, r, color, sy = 1, seg = 8) {
-    const rows = Math.max(3, seg >> 1), c = lin(color);
+    const rows = Math.max(3, seg >> 1), c = lin(color), emitUv = mat !== 'leaf';
     const at = (i, j) => { const t = (i / rows) * Math.PI, p = (j / seg) * Math.PI * 2; return [Math.sin(t) * Math.cos(p), Math.cos(t), -Math.sin(t) * Math.sin(p)]; };
     for (let i = 0; i < rows; i++) for (let j = 0; j < seg; j++) {
       const n = [at(i + 1, j), at(i + 1, j + 1), at(i, j + 1), at(i, j)], p = n.map((e) => [x + e[0] * r, y + e[1] * r * sy, z + e[2] * r]);
       const w = n.map((e) => [e[0] * this.c + e[2] * this.s, e[1], e[2] * this.c - e[0] * this.s]);
-      if (i === 0) this.poly(mat, [p[0], p[1], p[2]], null, c, [w[0], w[1], w[2]]); else if (i === rows - 1) this.poly(mat, [p[0], p[2], p[3]], null, c, [w[0], w[2], w[3]]); else this.poly(mat, p, null, c, w);
+      const uv = emitUv ? [[j / seg, 1 - (i + 1) / rows], [(j + 1) / seg, 1 - (i + 1) / rows], [(j + 1) / seg, 1 - i / rows], [j / seg, 1 - i / rows]] : null;
+      if (i === 0) this.poly(mat, [p[0], p[1], p[2]], uv ? [uv[0], uv[1], uv[2]] : null, c, [w[0], w[1], w[2]]);
+      else if (i === rows - 1) this.poly(mat, [p[0], p[2], p[3]], uv ? [uv[0], uv[2], uv[3]] : null, c, [w[0], w[2], w[3]]);
+      else this.poly(mat, p, uv, c, w);
     }
   }
 

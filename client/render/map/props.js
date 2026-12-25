@@ -513,8 +513,8 @@ const PROPS = {
   },
   grill(m) { m.box('metal', 0, 0.42, 0, 2.1, 0.4, 0.84, 0x34373d); for (const x of [-0.9, 0.9]) for (const z of [-0.32, 0.32]) m.box('metal', x, 0, z, 0.08, 0.42, 0.08, IRON); m.box('glow', 0, 0.825, 0, 1.9, 0.02, 0.66, 0xf06a20); for (let i = 0; i < 12; i++) m.box('metal', -0.95 + i * 0.173, 0.9, 0, 0.035, 0.03, 0.8, 0x9aa0a8); for (let i = 0; i < 5; i++) m.ball('plain', -0.7 + i * 0.35, 0.98, (i % 2) * 0.2 - 0.1, 0.13, 0xa3552e, 0.5, 6); },
   campfire(m) { for (let i = 0; i < 9; i++) { const a = i * 0.698; m.ball('stone', Math.cos(a) * 0.62, 0.05, Math.sin(a) * 0.62, 0.17, i % 2 ? 0x8a877c : 0x75736a, 0.8, 6); } for (let i = 0; i < 5; i++) { const a = i * 1.257; m.tube('logs', [Math.cos(a) * 0.5, 0.06, Math.sin(a) * 0.5], [-Math.cos(a) * 0.05, 0.42, -Math.sin(a) * 0.05], 0.07, 0.05, 5, 0x5a3c24); } for (let i = 0; i < 6; i++) { const a = i * 1.047; m.cyl('glow', Math.cos(a) * 0.16, 0.1, Math.sin(a) * 0.16, 0.15, 0.5 + (i % 3) * 0.2, i % 2 ? 0xffb030 : 0xff7a20, 5, 0.01); } },
-  cave(m, p) { const n = 9; for (let i = 0; i < n; i++) { const a = PI * (i / n), b = PI * ((i + 1) / n), P = (t, k) => [Math.cos(t) * p.w / 2 * k, Math.sin(t) * p.h * k, 0]; m.poly('glow', [[0, 0, -0.1], [P(b, 1)[0], P(b, 1)[1], -0.1], [P(a, 1)[0], P(a, 1)[1], -0.1]], null, lin(0x0a120e)); const c = P((a + b) / 2, 1.08); m.ball('moss', c[0], c[1], 0, 0.75, i % 2 ? 0x8c8a6a : 0x7d7b5e, 0.8, 6); } },
-  // Smooth-shaded textured mossy cliffs around the jungle perimeter (fixes bare faceted background hills!)
+  cave(m, p) { const n = 9; for (let i = 0; i < n; i++) { const a = PI * (i / n), b = PI * ((i + 1) / n), P = (t, k) => [Math.cos(t) * p.w / 2 * k, Math.sin(t) * p.h * k, 0]; m.poly('glow', [[0, 0, -0.1], [P(b, 1)[0], P(b, 1)[1], -0.1], [P(a, 1)[0], P(a, 1)[1], -0.1]], null, lin(0x0a120e)); const c = P((a + b) / 2, 1.08); m.ball('cliffRock', c[0], c[1], 0, 0.78, i % 2 ? 0x949080 : 0x807d6e, 0.82, 7); } },
+  // Natural stratified mossy cliffs around the jungle perimeter (no masonry block joints!)
   cliff(m, p) {
     const H = p.half, step = 3.2, rows = [-3.2, 0.8, 3.0, 5.2, 7.2, 9.2], r = rng(21), n = Math.ceil((H * 2) / step);
     const R = rows.length;
@@ -545,26 +545,25 @@ const PROPS = {
         }
       }
       for (let j = 0; j < R - 1; j++) {
-        const mat = j >= 3 ? 'moss' : 'stone';
         for (let i = 0; i < n; i++) {
           const a = P[j][i], b = P[j][i + 1], c = P[j + 1][i + 1], d = P[j + 1][i];
           const na = N[j][i], nb = N[j][i + 1], nc = N[j + 1][i + 1], nd = N[j + 1][i];
-          const u0 = i * 0.72, u1 = (i + 1) * 0.72, v0 = j * 0.58, v1 = (j + 1) * 0.58;
-          const v = 0.84 + r() * 0.24;
-          const rockC = shade(j < 1 ? 0x6f7254 : 0x928e6d, v);
-          const mossC = mix(rockC, 0x6c8d3c, j >= 4 ? 0.72 : j === 3 ? 0.35 : 0.12);
-          m.poly(mat, [b, a, d], [[u1, v0], [u0, v0], [u0, v1]], [rockC, rockC, mossC], [nb, na, nd]);
-          m.poly(mat, [b, d, c], [[u1, v0], [u0, v1], [u1, v1]], [rockC, mossC, mossC], [nb, nd, nc]);
+          const u0 = i * 0.64, u1 = (i + 1) * 0.64, v0 = j * 0.52, v1 = (j + 1) * 0.52;
+          const v = 0.86 + r() * 0.22;
+          const loC = shade(j < 1 ? 0x7a7868 : 0x9b9684, v);
+          const hiC = shade(j >= 4 ? 0x8f8e76 : 0xa39e8c, v);
+          m.poly('cliffRock', [b, a, d], [[u1, v0], [u0, v0], [u0, v1]], [loC, loC, hiC], [nb, na, nd]);
+          m.poly('cliffRock', [b, d, c], [[u1, v0], [u0, v1], [u1, v1]], [loC, hiC, hiC], [nb, nd, nc]);
         }
       }
-      // Smooth mossy forest floor shelf on top of the cliff (blends into dense cliff trees and distant mountains)
+      // Mossy cliff rim shelf (shares cliffRock material whose shader blends natural dark moss from above)
       for (let i = 0; i < n; i++) {
         const a = P[5][i], b = P[5][i + 1];
         const backA = [a[0] * (1 + 28 / H), 10.8 + Math.sin(i * 0.45 + side) * 1.4, -H - 28];
         const backB = [b[0] * (1 + 28 / H), 10.8 + Math.sin((i + 1) * 0.45 + side) * 1.4, -H - 28];
-        const u0 = i * 0.8, u1 = (i + 1) * 0.8;
+        const u0 = i * 0.7, u1 = (i + 1) * 0.7;
         const upN = [0, 1, 0];
-        m.poly('moss', [b, a, backA, backB], [[u1, 0], [u0, 0], [u0, 6], [u1, 6]], [lin(0x618238), lin(0x618238), lin(0x4c6e2c), lin(0x4c6e2c)], [upN, upN, upN, upN]);
+        m.poly('cliffRock', [b, a, backA, backB], [[u1, 0], [u0, 0], [u0, 5], [u1, 5]], [lin(0x8a8c72), lin(0x8a8c72), lin(0x6e7658), lin(0x6e7658)], [upN, upN, upN, upN]);
       }
     }
   },

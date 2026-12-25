@@ -1,5 +1,5 @@
-// PBR Terrain (painted macro map + dual-scale anti-tiled procedural normal/roughness/albedo per ground type)
-// and upgraded Water (multi-octave animated normals, Schlick Fresnel, depth tint, caustics, shore foam, waterfall).
+// PBR Terrain (fast 2048 macro paint + per-surface procedural normal/roughness/albedo with distance/grazing fade)
+// and upgraded Water (animated flow normals, Fresnel, depth tint, caustics, organic broken shore foam, waterfall).
 import * as THREE from 'three';
 import { rng } from '../../../shared/rng.js';
 import { canvas, css, texture, noiseTexture, createGroundDetailMaps } from './textures.js';
@@ -16,7 +16,7 @@ function paintGround(map, N) {
   const X = (v) => (v + map.half) * k, blur = (m) => { if (canBlur()) g.filter = m ? `blur(${m * k}px)` : 'none'; };
   g.fillStyle = css(col[map.baseType]); g.fillRect(0, 0, N, N);
 
-  const [bl, b] = canvas(128), id = b.createImageData(128, 128);
+  const [bl, b] = canvas(128, 128, true), id = b.createImageData(128, 128);
   for (let i = 0; i < 128 * 128; i++) {
     const v = r() < 0.5 ? 24 : 236;
     id.data.set([v, v, v, r() * (map.id === 'city' ? 18 : 54)], i * 4);
@@ -27,12 +27,12 @@ function paintGround(map, N) {
 
   const pattern = (tex) => {
     const [pc, p] = canvas(256), n = tex === 'cobble' ? 12 : 4, w = 256 / n;
-    p.fillStyle = 'rgba(46,44,42,.52)'; p.fillRect(0, 0, 256, 256);
+    p.fillStyle = 'rgba(42,40,38,.58)'; p.fillRect(0, 0, 256, 256);
     for (let j = 0; j < n; j++) for (let i = -1; i < n; i++) {
       const v = 148 + r() * 76;
-      p.fillStyle = `rgba(${v | 0},${(v * 0.98) | 0},${(v * 0.94) | 0},.9)`;
+      p.fillStyle = `rgba(${v | 0},${(v * 0.98) | 0},${(v * 0.94) | 0},.92)`;
       p.beginPath();
-      p.roundRect(i * w + (j % 2) * w / 2 + 1.5, j * w + 1.5, w - 3, w - 3, tex === 'cobble' ? 5 : 1);
+      p.roundRect(i * w + (j % 2) * w / 2 + 1.8, j * w + 1.8, w - 3.6, w - 3.6, tex === 'cobble' ? 4 : 1);
       p.fill();
     }
     const pt = g.createPattern(pc, 'repeat');
@@ -52,7 +52,7 @@ function paintGround(map, N) {
         g.fill();
       };
       blur(o.soft); g.fillStyle = c; shape();
-      if (o.tex) { g.globalAlpha = 0.48; g.fillStyle = pattern(o.tex); shape(); g.globalAlpha = 1; }
+      if (o.tex) { g.globalAlpha = 0.52; g.fillStyle = pattern(o.tex); shape(); g.globalAlpha = 1; }
       blur(0);
       if (o.type === 'asphalt') {
         g.strokeStyle = 'rgba(228,236,246,.52)'; g.lineWidth = 0.35 * k;
@@ -61,10 +61,9 @@ function paintGround(map, N) {
         g.setLineDash([]);
       }
     } else if (o.k === 'path') {
-      blur((o.soft || 0) * 0.5); g.strokeStyle = c; g.lineWidth = o.w * k; trace(o.pts); g.stroke();
+      blur((o.soft || 0) * 0.45); g.strokeStyle = c; g.lineWidth = o.w * k; trace(o.pts); g.stroke();
       if (o.tracks) {
-        // Darker compacted mud ruts + dusty centre strip + grassy median tufts
-        blur(0.22);
+        blur(0.18);
         g.strokeStyle = 'rgba(58,38,20,.52)'; g.lineWidth = 3.1 * k; trace(o.pts); g.stroke();
         g.strokeStyle = css(col.dirt, 0.92); g.lineWidth = 1.45 * k; trace(o.pts); g.stroke();
         g.strokeStyle = 'rgba(72,102,40,.45)'; g.lineWidth = 0.85 * k; trace(o.pts); g.stroke();
@@ -78,70 +77,69 @@ function paintGround(map, N) {
       g.setLineDash([2.2 * k, 2.2 * k]); trace([[o.x0, o.z0], [o.x1, o.z1]]); g.stroke();
       g.setLineDash([]); g.lineCap = 'round';
     } else if (o.k === 'raster') {
-      const n = S * 2, [rc, q] = canvas(n), im = q.createImageData(n, n), rgb = o.types.map((t) => new THREE.Color(col[t]).getHex());
+      const n = S * 2, [rc, q] = canvas(n, n, true), im = q.createImageData(n, n), rgb = o.types.map((t) => new THREE.Color(col[t]).getHex());
       for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
         const t = o.types.indexOf(map.groundType((i + 0.5) / 2 - map.half, (j + 0.5) / 2 - map.half));
         if (t >= 0) im.data.set([rgb[t] >> 16, (rgb[t] >> 8) & 255, rgb[t] & 255, 235], (j * n + i) * 4);
       }
-      q.putImageData(im, 0, 0); blur(0.35); g.drawImage(rc, 0, 0, N, N); blur(0);
+      q.putImageData(im, 0, 0); blur(0.3); g.drawImage(rc, 0, 0, N, N); blur(0);
     }
   }
 
+  // Paint soft overlays on a smaller 512px layer & blur there (much faster than blurring at full canvas resolution!)
   if (map.id === 'city') {
-    // Slush and drifts on paved parts + darker tyre tracks in lanes
-    const L = 1024, [lc, l] = canvas(L), e = L / S, E = (v) => (v + map.half) * e;
-    for (let i = 0; i < 420; i++) {
+    const L = 512, [lc, l] = canvas(L), e = L / S, E = (v) => (v + map.half) * e;
+    for (let i = 0; i < 400; i++) {
       const x = r() * S - map.half, z = r() * S - map.half, t = map.groundType(x, z);
       if (t === 'snow') continue;
       l.fillStyle = `rgba(228,236,247,${t === 'asphalt' ? 0.14 : 0.34})`;
       l.beginPath(); l.ellipse(E(x), E(z), (0.5 + r() * 2) * e, (0.3 + r() * 0.9) * e, r() * 3, 0, 7); l.fill();
     }
-    blur(0.45); g.drawImage(lc, 0, 0, N, N);
-    blur(0.22); g.strokeStyle = 'rgba(24,26,32,.2)'; g.lineWidth = 0.55 * k;
+    const [lbc, lb] = canvas(L);
+    if (canBlur()) lb.filter = `blur(${0.45 * e}px)`;
+    lb.drawImage(lc, 0, 0);
+    g.drawImage(lbc, 0, 0, N, N);
+
+    blur(0.2); g.strokeStyle = 'rgba(24,26,32,.2)'; g.lineWidth = 0.55 * k;
     for (const v of [-60, 60]) for (const lane of [-2.8, -1.3, 1.3, 2.8]) {
       trace([[-60, v + lane], [60, v + lane]]); g.stroke();
       trace([[v + lane, -60], [v + lane, 60]]); g.stroke();
     }
     blur(0);
   } else {
-    // Jungle dirt yard & paths: soil variation, tyre tracks around the shop/truck, pebbles, grassy edges
     const { x: sx, z: sz } = map.shop;
-    const L = 1024, [lc, l] = canvas(L), e = L / S, E = (v) => (v + map.half) * e;
-    // Soil moisture & dark humus patches across dirt areas
-    for (let i = 0; i < 520; i++) {
+    const L = 512, [lc, l] = canvas(L), e = L / S, E = (v) => (v + map.half) * e;
+    for (let i = 0; i < 480; i++) {
       const x = r() * S - map.half, z = r() * S - map.half;
       const t = map.groundType(x, z);
       if (t !== 'dirt' && t !== 'grass') continue;
       l.fillStyle = t === 'dirt'
         ? (r() < 0.5 ? `rgba(68,46,24,${0.12 + r() * 0.18})` : `rgba(148,118,74,${0.12 + r() * 0.16})`)
         : `rgba(54,82,28,${0.14 + r() * 0.16})`;
-      l.beginPath();
-      l.ellipse(E(x), E(z), (0.6 + r() * 2.4) * e, (0.4 + r() * 1.4) * e, r() * 3.14, 0, 7);
-      l.fill();
+      l.beginPath(); l.ellipse(E(x), E(z), (0.6 + r() * 2.4) * e, (0.4 + r() * 1.4) * e, r() * 3.14, 0, 7); l.fill();
     }
-    // Encroaching grass tufts around the perimeter of the camp yard
     for (let i = 0; i < 95; i++) {
       const a = r() * 6.283, dist = 11.5 + r() * 4.2;
-      const gx = sx + Math.cos(a) * dist, gz = sz + Math.sin(a) * dist;
       l.fillStyle = `rgba(74,108,42,${0.32 + r() * 0.35})`;
-      l.beginPath(); l.ellipse(E(gx), E(gz), (0.7 + r() * 1.5) * e, (0.5 + r() * 1.1) * e, r() * 3, 0, 7); l.fill();
+      l.beginPath(); l.ellipse(E(sx + Math.cos(a) * dist), E(sz + Math.sin(a) * dist), (0.7 + r() * 1.5) * e, (0.5 + r() * 1.1) * e, r() * 3, 0, 7); l.fill();
     }
-    blur(0.35); g.drawImage(lc, 0, 0, N, N); blur(0);
+    const [lbc, lb] = canvas(L);
+    if (canBlur()) lb.filter = `blur(${0.38 * e}px)`;
+    lb.drawImage(lc, 0, 0);
+    g.drawImage(lbc, 0, 0, N, N);
 
-    // Curved truck tyre tracks curving through the camp yard and towards the road
-    blur(0.16);
+    // Truck tyre tracks curving through the camp yard
+    blur(0.14);
     g.strokeStyle = 'rgba(54,34,16,0.46)';
     g.lineWidth = 0.55 * k;
     for (const off of [-0.95, 0.95]) {
-      trace([[sx - 15 + off, sz + 11], [sx - 6 + off, sz + 5], [sx - 1 + off, sz + 2], [sx + 3 + off, sz - 4], [sx + 6 + off, sz - 9]]);
-      g.stroke();
-      trace([[sx - 11, sz + 15 + off], [sx - 4, sz + 9 + off], [sx + 4, sz + 6 + off], [sx + 9, sz + 1 + off]]);
-      g.stroke();
+      trace([[sx - 15 + off, sz + 11], [sx - 6 + off, sz + 5], [sx - 1 + off, sz + 2], [sx + 3 + off, sz - 4], [sx + 6 + off, sz - 9]]); g.stroke();
+      trace([[sx - 11, sz + 15 + off], [sx - 4, sz + 9 + off], [sx + 4, sz + 6 + off], [sx + 9, sz + 1 + off]]); g.stroke();
     }
     blur(0);
 
-    // Crisp pebbles & small stones scattered over dirt roads and the camp yard (unblurred!)
-    for (let i = 0; i < 1600; i++) {
+    // Crisp unblurred pebbles scattered over dirt roads and the camp yard
+    for (let i = 0; i < 1200; i++) {
       const px = r() * S - map.half, pz = r() * S - map.half;
       if (map.groundType(px, pz) !== 'dirt') continue;
       const v = 128 + r() * 72;
@@ -152,13 +150,14 @@ function paintGround(map, N) {
     blotches();
   }
 
-  // Multi-radius baked contact AO blobs around colliders and foliage standing on the ground
-  const M = 1024, [ac, a] = canvas(M), m = M / S, Y = (v) => (v + map.half) * m; a.fillStyle = '#000';
+  // Contact AO blobs: rasterized & blurred on a fast 512px offscreen canvas before compositing onto N x N
+  const M = 512, [ac, a] = canvas(M), m = M / S, Y = (v) => (v + map.half) * m;
+  a.fillStyle = '#000';
   for (const c of map.colliders) {
     const box = c.t !== 'cyl', x = box ? (c.min[0] + c.max[0]) / 2 : c.x, z = box ? (c.min[2] + c.max[2]) / 2 : c.z, y = map.heightAt(x, z);
     if ((box ? c.min[1] : c.y0) > y + 0.3 || (box ? c.max[1] : c.y1) < y + 0.3) continue;
-    if (box) a.fillRect(Y(c.min[0]) - 1.5, Y(c.min[2]) - 1.5, (c.max[0] - c.min[0]) * m + 3, (c.max[2] - c.min[2]) * m + 3);
-    else { a.beginPath(); a.arc(Y(x), Y(z), c.r * m + 2, 0, 7); a.fill(); }
+    if (box) a.fillRect(Y(c.min[0]) - 0.8, Y(c.min[2]) - 0.8, (c.max[0] - c.min[0]) * m + 1.6, (c.max[2] - c.min[2]) * m + 1.6);
+    else { a.beginPath(); a.arc(Y(x), Y(z), c.r * m + 1, 0, 7); a.fill(); }
   }
   for (const p of map.props) {
     if (p.type === 'tree' || p.type === 'bush') {
@@ -166,32 +165,49 @@ function paintGround(map, N) {
       a.beginPath(); a.arc(Y(p.x), Y(p.z), rad * m, 0, 7); a.fill();
     }
   }
-  g.globalAlpha = 0.24; blur(1.4); g.drawImage(ac, 0, 0, N, N);
-  g.globalAlpha = 0.36; blur(0.45); g.drawImage(ac, 0, 0, N, N);
-  blur(0); g.globalAlpha = 1;
+  const [abc, ab] = canvas(M);
+  if (canBlur()) ab.filter = `blur(${1.4 * m}px)`;
+  ab.globalAlpha = 0.24; ab.drawImage(ac, 0, 0);
+  if (canBlur()) ab.filter = `blur(${0.45 * m}px)`;
+  ab.globalAlpha = 0.36; ab.drawImage(ac, 0, 0);
+  g.drawImage(abc, 0, 0, N, N);
   return cv;
 }
 
-/** Encodes groundType(x, z) weights into a smooth 256x256 RGBA mask texture for per-surface PBR detail. */
+/**
+ * Encodes groundType(x, z) into a smooth 256x256 RGBA mask texture for per-surface PBR detail.
+ * In jungle, cobbles (G) are restricted strictly to paved temple/ruins circles; steep 'stone' banks use natural rock (A)!
+ */
 function buildGroundTypeMask(map) {
   const n = 256, S = map.half * 2, city = map.id === 'city';
+  const cobbleAreas = !city ? map.paint.filter((o) => o.tex === 'cobble') : [];
+  const inCobble = (x, z) => {
+    for (const o of cobbleAreas) {
+      if (o.k === 'circle' && Math.hypot(x - o.x, z - o.z) <= o.r) return true;
+      if (o.k === 'rect' && x >= o.x0 && x <= o.x1 && z >= o.z0 && z <= o.z1) return true;
+    }
+    return false;
+  };
+
   const data = new Uint8Array(n * n * 4);
   for (let j = 0; j < n; j++) {
     const z = ((j + 0.5) / n) * S - map.half;
     for (let i = 0; i < n; i++) {
       const x = ((i + 0.5) / n) * S - map.half;
       const t = map.groundType(x, z);
-      const o = ((n - 1 - j) * n + i) * 4; // flipped Y to align with ground UV (v=1 at -half)
+      const o = ((n - 1 - j) * n + i) * 4;
       if (city) {
         data[o] = t === 'asphalt' ? 255 : 0;      // R: wet asphalt
         data[o + 1] = t === 'stone' ? 255 : 0;    // G: cobbles / stone slabs
         data[o + 2] = t === 'snow' ? 255 : 0;     // B: snow
         data[o + 3] = (t === 'dirt' || t === 'sand') ? 255 : 0; // A: dirt / sand
       } else {
-        data[o] = t === 'dirt' ? 255 : 0;         // R: soil / dirt
-        data[o + 1] = t === 'stone' ? 255 : 0;    // G: temple cobbles / mossy stone
+        const isCob = t === 'stone' && inCobble(x, z);
+        const isBankRock = (t === 'stone' && !isCob) || t === 'sand' || t === 'water';
+        data[o] = t === 'dirt' ? 255 : 0;         // R: soil / pebbles
+        data[o + 1] = isCob ? 255 : 0;            // G: temple & ruins cobbles ONLY
         data[o + 2] = t === 'grass' ? 255 : 0;    // B: grass / forest floor
-        data[o + 3] = (t === 'sand' || t === 'water') ? 255 : 0; // A: sand / wet riverbank
+        data[o + 3] = isBankRock ? 255 : 0;       // A: natural steep rock / muddy riverbank (zero fish-scales!)
       }
     }
   }
@@ -222,7 +238,7 @@ export function createGround(map, { size, aniso, fogUniforms = null }) {
   const city = map.id === 'city';
   const tex = texture(paintGround(map, size), { repeat: false, aniso });
   const typeMask = buildGroundTypeMask(map);
-  const details = createGroundDetailMaps(aniso);
+  const details = createGroundDetailMaps(aniso, city);
   const noise = noiseTexture();
 
   const mat = new THREE.MeshStandardMaterial({
@@ -232,20 +248,18 @@ export function createGround(map, { size, aniso, fogUniforms = null }) {
   });
 
   const waterY = map.waterLevel ?? -999;
-  const sunDir = new THREE.Vector3(...map.env.sun).normalize();
 
   mat.onBeforeCompile = (s) => {
     s.uniforms.uTypeMask = { value: typeMask };
     s.uniforms.uNoise = { value: noise };
-    s.uniforms.uNrmA = { value: city ? details.asphalt.normal : details.soil.normal };
-    s.uniforms.uInfA = { value: city ? details.asphalt.info : details.soil.info };
-    s.uniforms.uNrmB = { value: details.cobble.normal };
-    s.uniforms.uInfB = { value: details.cobble.info };
-    s.uniforms.uNrmC = { value: city ? details.snow.normal : details.soil.normal };
-    s.uniforms.uInfC = { value: city ? details.snow.info : details.soil.info };
+    s.uniforms.uNrmA = { value: details.a.normal };
+    s.uniforms.uInfA = { value: details.a.info };
+    s.uniforms.uNrmB = { value: details.b.normal };
+    s.uniforms.uInfB = { value: details.b.info };
+    s.uniforms.uNrmC = { value: details.c.normal };
+    s.uniforms.uInfC = { value: details.c.info };
     s.uniforms.uIsCity = { value: city ? 1.0 : 0.0 };
     s.uniforms.uWaterY = { value: waterY };
-    s.uniforms.uGroundSun = { value: sunDir };
 
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vGPos;\nvarying vec2 vGUv;\nvarying vec3 vTanX;')
@@ -268,31 +282,38 @@ export function createGround(map, { size, aniso, fogUniforms = null }) {
         uniform sampler2D uNrmC;
         uniform sampler2D uInfC;
         uniform float uIsCity;
-        uniform float uWaterY;
-        uniform vec3 uGroundSun;`)
+        uniform float uWaterY;`)
       .replace('#include <map_fragment>', `#include <map_fragment>
         vec4 gMask = texture2D(uTypeMask, vGUv);
         float wSum = max(gMask.r + gMask.g + gMask.b + gMask.a, 0.001);
         gMask /= wSum;
 
-        // Dual-scale anti-tiled world UVs (eliminates visible repetition across long roads and hills)
+        // Dual-scale anti-tiled UVs for organic surfaces; single crisp scale for cobblestones (no moire waves!)
         float antiMix = texture2D(uNoise, vGPos.xz * 0.023).r;
         vec2 uv1 = vGPos.xz * 0.42;
         vec2 uv2 = vec2(vGPos.x * 0.16 - vGPos.z * 0.09, vGPos.x * 0.09 + vGPos.z * 0.16);
+        vec2 cobUv = vGPos.xz * 0.48;
 
         vec3 infA = mix(texture2D(uInfA, uv1 * 1.15).rgb, texture2D(uInfA, uv2 * 1.2).rgb, antiMix * 0.45);
-        vec3 infB = mix(texture2D(uInfB, uv1 * 0.92).rgb, texture2D(uInfB, uv2 * 0.85).rgb, antiMix * 0.3);
+        vec3 infB = texture2D(uInfB, cobUv).rgb;
         vec3 infC = mix(texture2D(uInfC, uv1 * 0.65).rgb, texture2D(uInfC, uv2 * 0.7).rgb, antiMix * 0.5);
 
         float microA = (infA.r - 0.5) * 0.52;
-        float microB = (infB.r - 0.5) * 0.48;
-        float microC = (infC.r - 0.5) * 0.32;
+        // Clearer dark cobblestone joints up close, fading gracefully at distance
+        vec3 gToCam = cameraPosition - vGPos;
+        float gCamDist = length(gToCam);
+        float nearCob = 1.0 - smoothstep(10.0, 32.0, gCamDist);
+        float microB = (infB.r - 0.5) * mix(0.28, 0.66, nearCob);
+        float microC = (infC.r - 0.5) * (uIsCity > 0.5 ? 0.30 : 0.48);
         float dn = texture2D(uNoise, vGPos.xz * 0.073).r * 0.55 + texture2D(uNoise, vGPos.zx * 0.018).r * 0.45;
 
-        float albedoMod = 1.0 + gMask.r * microA + gMask.g * microB + gMask.b * microC + gMask.a * microA * 0.7;
+        // In jungle: B=grass uses soil/humus detail (infA), A=steep rock/bank uses natural rock detail (infC)
+        float albedoMod = uIsCity > 0.5
+          ? (1.0 + gMask.r * microA + gMask.g * microB + gMask.b * microC + gMask.a * microA * 0.7)
+          : (1.0 + gMask.r * microA + gMask.g * microB + gMask.b * microA * 0.55 + gMask.a * microC);
         diffuseColor.rgb *= albedoMod * mix(0.84, 1.14, dn);
 
-        // City wet asphalt puddles (darker wet tarmac in puddle patches)
+        // City wet asphalt puddles
         float puddleN = texture2D(uNoise, vGPos.xz * 0.068).r * 0.6 + texture2D(uNoise, vGPos.zx * 0.14).r * 0.4;
         float gPuddle = uIsCity * gMask.r * smoothstep(0.50, 0.66, puddleN);
         diffuseColor.rgb *= 1.0 - gPuddle * 0.34;
@@ -303,31 +324,36 @@ export function createGround(map, { size, aniso, fogUniforms = null }) {
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
         float rA = infA.g;
         float rB = infB.g;
-        float rC = uIsCity > 0.5 ? infC.g * 0.82 : mix(0.82, 0.96, infC.g);
-        roughnessFactor = clamp(gMask.r * rA + gMask.g * rB + gMask.b * rC + gMask.a * 0.88, 0.08, 0.98);
-        // Glossy wet asphalt puddles reflect dusk sky & lights via PMREM!
+        float rC = uIsCity > 0.5 ? infC.g * 0.82 : infC.g;
+        roughnessFactor = uIsCity > 0.5
+          ? clamp(gMask.r * rA + gMask.g * rB + gMask.b * rC + gMask.a * 0.88, 0.08, 0.98)
+          : clamp(gMask.r * rA + gMask.g * rB + gMask.b * 0.90 + gMask.a * rC, 0.08, 0.98);
         roughnessFactor = mix(roughnessFactor, 0.09, gPuddle);
-        // Subtle damp cobblestone sheen in city
-        roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.72, uIsCity * gMask.g * smoothstep(0.45, 0.75, puddleN));
-        // Wet riverbank sand & jungle damp soil tracks
+        roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.78, uIsCity * gMask.g * smoothstep(0.50, 0.78, puddleN));
         roughnessFactor = mix(roughnessFactor, 0.18, gWetBank);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         vec3 nA = mix(texture2D(uNrmA, uv1 * 1.15).xyz, texture2D(uNrmA, uv2 * 1.2).xyz, antiMix * 0.45) * 2.0 - 1.0;
-        vec3 nB = mix(texture2D(uNrmB, uv1 * 0.92).xyz, texture2D(uNrmB, uv2 * 0.85).xyz, antiMix * 0.3) * 2.0 - 1.0;
+        vec3 nB = texture2D(uNrmB, cobUv).xyz * 2.0 - 1.0;
         vec3 nC = mix(texture2D(uNrmC, uv1 * 0.65).xyz, texture2D(uNrmC, uv2 * 0.7).xyz, antiMix * 0.5) * 2.0 - 1.0;
-        vec3 gMapN = nA * (gMask.r * 0.85 + gMask.a * 0.6) + nB * (gMask.g * 1.05) + nC * (gMask.b * (uIsCity > 0.5 ? 0.55 : 0.7));
-        // Calm puddles flatten micro-normals into mirror-flat water surfaces
+
+        // Weaken cobble normal with distance & grazing angle so squares never shimmer like waves
+        float nDistFade = 1.0 - smoothstep(7.0, 30.0, gCamDist);
+        float gElev = abs(gToCam.y) / max(gCamDist, 0.001);
+        float cobbleStr = 0.68 * nDistFade * (0.28 + 0.72 * smoothstep(0.06, 0.36, gElev));
+
+        vec3 gMapN = uIsCity > 0.5
+          ? (nA * (gMask.r * 0.78 + gMask.a * 0.55) + nB * (gMask.g * cobbleStr) + nC * (gMask.b * 0.50 * (0.35 + 0.65 * nDistFade)))
+          : (nA * (gMask.r * 0.78 + gMask.b * 0.45) + nB * (gMask.g * cobbleStr) + nC * (gMask.a * 0.82 * (0.4 + 0.6 * nDistFade)));
         gMapN.xy *= 1.0 - gPuddle * 0.92;
         vec3 gT = normalize(vTanX - normal * dot(normal, vTanX));
         vec3 gB = cross(normal, gT);
-        normal = normalize(gT * gMapN.x + gB * gMapN.y + normal * max(gMapN.z + 0.35, 0.25));`)
+        normal = normalize(gT * gMapN.x + gB * gMapN.y + normal * max(gMapN.z + 0.42, 0.3));`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        // Subtle sunlit snow crystal glints in city
         if (uIsCity > 0.5 && gMask.b > 0.2) {
-          vec3 vw = normalize(cameraPosition - vGPos);
+          vec3 vw = gToCam / max(gCamDist, 0.001);
           float hSpark = fract(sin(dot(floor(vGPos.xz * 14.0), vec2(127.1, 311.7))) * 43758.5453);
           float vSpark = fract(sin(dot(floor(vGPos.xz * 14.0 + floor(vw.xz * 10.0)), vec2(269.5, 183.3))) * 43758.5453);
-          float glint = smoothstep(0.975, 0.999, hSpark * vSpark) * gMask.b * smoothstep(26.0, 2.0, length(cameraPosition - vGPos));
+          float glint = smoothstep(0.975, 0.999, hSpark * vSpark) * gMask.b * smoothstep(26.0, 2.0, gCamDist);
           totalEmissiveRadiance += vec3(1.1, 1.15, 1.3) * glint * 0.7;
         }`);
   };
@@ -363,7 +389,8 @@ const WATER_NOISE = `
   }`;
 
 export function createWater(map, env, fogUniforms = null) {
-  const n = 512, data = new Uint8Array(n * n), S = map.half * 2;
+  // 256x256 bilinear depth map matches the 1m height grid smoothly while cutting load-time heightAt calls by 4x
+  const n = 256, data = new Uint8Array(n * n), S = map.half * 2;
   for (let j = 0; j < n; j++) {
     const z = ((j + 0.5) / n) * S - map.half;
     for (let i = 0; i < n; i++) {
@@ -413,7 +440,6 @@ export function createWater(map, env, fogUniforms = null) {
         vUv = uv;
         vec3 p = position;
         if (uFall > 0.5) {
-          // Subtle cascading outward arch on the waterfall curtain
           float arch = sin(uv.y * 3.14159) * 0.45 + (1.0 - uv.y) * 0.85;
           p.z += arch + sin(uv.x * 16.0 + uTime * 4.5) * 0.06;
         }
@@ -438,7 +464,6 @@ export function createWater(map, env, fogUniforms = null) {
         float a;
 
         if (uFall > 0.5) {
-          // Multi-layered frothy cascading waterfall
           float flowA = fbmW(vec2(vW.x * 1.9, vW.y * 0.42 + uTime * 3.6));
           float flowB = vn(vec2(vW.x * 4.2 + 3.0, vW.y * 0.85 + uTime * 5.2));
           float streaks = smoothstep(0.32, 0.74, flowA * 0.65 + flowB * 0.35);
@@ -451,18 +476,15 @@ export function createWater(map, env, fogUniforms = null) {
           col = mix(waterBody, foamCol, foam);
           a = clamp((0.68 + foam * 0.28) * edgeMask, 0.0, 0.96);
         } else {
-          // Animated multi-octave flow normal map
           float eps = 0.09;
           float hc = waveH(vW.xz, uTime);
           float hx = waveH(vW.xz + vec2(eps, 0.0), uTime) - hc;
           float hz = waveH(vW.xz + vec2(0.0, eps), uTime) - hc;
           vec3 N = normalize(vec3(-hx * 2.2, 1.0, -hz * 2.2));
 
-          // Depth from 512x512 terrain height delta
           float d = (texture2D(uDepth, vW.xz / (2.0 * uHalf) + 0.5).r * 255.0 - 64.0) / 127.0;
           float depth01 = clamp(d / 1.15, 0.0, 1.0);
 
-          // Depth tint: crystal shallow turquoise-amber -> jade -> deep teal
           vec3 shallowCol = vec3(0.18, 0.44, 0.34);
           vec3 midCol = vec3(0.05, 0.25, 0.23);
           vec3 deepCol = vec3(0.015, 0.09, 0.11);
@@ -478,32 +500,38 @@ export function createWater(map, env, fogUniforms = null) {
           float fresnel = 0.03 + 0.92 * pow(1.0 - ndv, 4.5);
           vec3 R = reflect(-V, N);
           vec3 skyRefl = mix(uSkyHor, uSkyTop, pow(clamp(R.y, 0.0, 1.0), 0.65));
-          // Subtle green jungle canopy bounce near riverbanks
           vec3 canopyRefl = vec3(0.10, 0.20, 0.09);
           skyRefl = mix(canopyRefl, skyRefl, smoothstep(0.02, 0.38, R.y));
           skyRefl = mix(skyRefl, uFogColor, uFogEvent * 0.85);
 
           col = mix(bodyCol, skyRefl, clamp(fresnel * 0.88, 0.0, 0.86));
 
-          // Crisp sparkling HDR sun glints + broad sheen
+          // Crisp sparkling HDR sun glints
           float specDot = max(dot(R, uSun), 0.0);
           col += uSunC * (pow(specDot, 220.0) * 2.8 + pow(specDot, 28.0) * 0.22) * (1.0 - uFogEvent * 0.85);
 
-          // Animated shore foam (lapping along shallow banks + waterfall plunge pool foam)
-          float shoreWave = sin(d * 24.0 - uTime * 2.8 + hc * 5.0) * 0.5 + 0.5;
-          float shoreBand = (1.0 - smoothstep(0.0, 0.26, d)) * smoothstep(-0.08, 0.02, d);
-          float shoreFoam = smoothstep(0.32, 0.76, shoreBand * (0.65 + 0.55 * shoreWave) + (hc - 0.55) * shoreBand * 0.8);
+          // Organic broken shore foam: varying width along the bank, lacy noise breakup, soft feathered fade
+          float bankVar = fbmW(vW.xz * 0.26 + vec2(3.1, -1.7));
+          float bandWidth = 0.06 + bankVar * 0.34;
+          float shoreDist = clamp(1.0 - d / max(bandWidth, 0.05), 0.0, 1.0) * smoothstep(-0.04, 0.03, d);
+          float rippleWave = sin(d * 18.0 - uTime * 2.2 + bankVar * 7.0) * 0.5 + 0.5;
+          float lacy = fbmW(vW.xz * 1.45 - vec2(0.0, uTime * 0.42)) * 0.62 + vn(vW.xz * 3.8 + vec2(uTime * 0.25, -uTime * 0.35)) * 0.38;
+          // Break the line into patchy wisps that fade gently outward
+          float patchPresence = smoothstep(0.30, 0.72, bankVar);
+          float shoreFoam = pow(shoreDist, 1.35) * smoothstep(0.38, 0.76, lacy + shoreDist * 0.32 + rippleWave * 0.14) * (0.28 + 0.72 * patchPresence);
 
-          // Mid-stream whitewater foam streaks + plunge pool ring beneath waterfall
+          // Plunge pool foam beneath waterfall + subtle mid-stream whitewater wisps
           float wfDist = length(vW.xz - uWaterfallXZ);
-          float plungeFoam = smoothstep(7.5, 1.2, wfDist) * smoothstep(0.28, 0.68, fbmW(vW.xz * 1.4 - vec2(0.0, uTime * 1.8)));
-          float streamFoam = smoothstep(0.76, 0.90, fbmW(vW.xz * vec2(2.4, 1.1) - vec2(0.0, uTime * 0.9))) * 0.35;
+          float plungeFoam = smoothstep(7.5, 1.2, wfDist) * smoothstep(0.30, 0.70, fbmW(vW.xz * 1.4 - vec2(0.0, uTime * 1.8)));
+          float streamFoam = smoothstep(0.76, 0.90, fbmW(vW.xz * vec2(2.4, 1.1) - vec2(0.0, uTime * 0.9))) * 0.28;
 
-          float foam = clamp(shoreFoam * 0.85 + plungeFoam * 0.9 + streamFoam, 0.0, 1.0);
-          vec3 foamCol = mix(vec3(0.84, 0.92, 0.88), vec3(0.96, 0.98, 0.95), shoreWave);
-          col = mix(col, foamCol, foam * 0.78);
+          float foam = clamp(shoreFoam * 0.72 + plungeFoam * 0.88 + streamFoam, 0.0, 1.0);
+          vec3 foamCol = mix(vec3(0.78, 0.88, 0.84), vec3(0.95, 0.97, 0.94), lacy);
+          col = mix(col, foamCol, foam * 0.68);
 
-          a = clamp(mix(0.42, 0.92, smoothstep(0.0, 0.55, d)) + foam * 0.26, 0.0, 0.97);
+          // Feather shoreline alpha smoothly into the wet sand bank
+          float edgeAlpha = smoothstep(-0.02, 0.08, d);
+          a = clamp(mix(0.32, 0.92, smoothstep(0.0, 0.55, d)) * edgeAlpha + foam * 0.22, 0.0, 0.96);
         }
 
         // Unified height fog + Mie sun scattering + dense 'fog' event
@@ -535,7 +563,6 @@ export function createWater(map, env, fogUniforms = null) {
 
   for (const p of map.props) {
     if (p.type === 'waterfall') {
-      // Subdivided curtain for gentle outward waterfall arch
       const g = new THREE.PlaneGeometry(p.w, p.h, 8, 10);
       geos.push(g);
       const f = new THREE.Mesh(g, fallMat);

@@ -498,35 +498,99 @@ export function createBackdrop(map, fogUniforms) {
     vOff += rows * (s + 1);
   }
 
-  // City distant skyline silhouettes (tower blocks, church spires, factory chimneys) merged into the same geometry
+  // City distant skyline silhouettes (pushed behind foreground panel houses, with pitched roofs, spires & faint twilight windows)
   if (city) {
-    const addBox = (cx, cz, w, h, d, ry, hex) => {
-      cTmp.setHex(hex);
+    const pushQuad = (a, b, c, d, nx, ny, nz, cr, cg, cb) => {
+      const base = vOff;
+      for (const pt of [a, b, c, d]) {
+        pos.push(pt[0], pt[1], pt[2]);
+        nor.push(nx, ny, nz);
+        col.push(cr, cg, cb);
+        vOff++;
+      }
+      idx.push(base, base + 1, base + 2, base, base + 2, base + 3);
+    };
+    const pushTri = (a, b, c, nx, ny, nz, cr, cg, cb) => {
+      const base = vOff;
+      for (const pt of [a, b, c]) {
+        pos.push(pt[0], pt[1], pt[2]);
+        nor.push(nx, ny, nz);
+        col.push(cr, cg, cb);
+        vOff++;
+      }
+      idx.push(base, base + 1, base + 2);
+    };
+    const cRoof = new THREE.Color();
+    const addBuilding = (cx, cz, w, h, d, ry, wallHex, roofStyle) => {
+      cTmp.setHex(wallHex);
       const co = Math.cos(ry), si = Math.sin(ry);
+      const toW = ([x, y, z]) => [cx + x * co + z * si, y - 1, cz + z * co - x * si];
+      const toN = ([x, y, z]) => {
+        const rx = x * co + z * si, rz = z * co - x * si;
+        const l = Math.hypot(rx, y, rz) || 1;
+        return [rx / l, y / l, rz / l];
+      };
       const pts = [
         [-w / 2, 0, -d / 2], [w / 2, 0, -d / 2], [w / 2, 0, d / 2], [-w / 2, 0, d / 2],
         [-w / 2, h, -d / 2], [w / 2, h, -d / 2], [w / 2, h, d / 2], [-w / 2, h, d / 2],
-      ].map(([x, y, z]) => [cx + x * co + z * si, y - 1, cz + z * co - x * si]);
-      const faces = [[4, 5, 1, 0], [5, 6, 2, 1], [6, 7, 3, 2], [7, 4, 0, 3], [7, 6, 5, 4]];
-      for (const f of faces) {
-        const b = vOff;
-        const isTop = f[0] === 7 && f[1] === 6;
-        for (const k of f) {
-          pos.push(pts[k][0], pts[k][1], pts[k][2]);
-          nor.push(0, isTop ? 1 : 0.4, 0);
-          col.push(isTop ? 0.9 : cTmp.r, isTop ? 0.93 : cTmp.g, isTop ? 0.97 : cTmp.b);
-          vOff++;
+      ].map(toW);
+      const sideSpecs = [
+        [[4, 5, 1, 0], [0, 0, -1]],
+        [[5, 6, 2, 1], [1, 0, 0]],
+        [[6, 7, 3, 2], [0, 0, 1]],
+        [[7, 4, 0, 3], [-1, 0, 0]],
+      ];
+      for (const [f, ln] of sideSpecs) {
+        const [nx, ny, nz] = toN(ln);
+        pushQuad(pts[f[0]], pts[f[1]], pts[f[2]], pts[f[3]], nx, ny, nz, cTmp.r, cTmp.g, cTmp.b);
+      }
+
+      if (roofStyle === 'gable') {
+        const rh = 2.6 + r() * 3.4;
+        const r0 = toW([-w / 2, h + rh, 0]), r1 = toW([w / 2, h + rh, 0]);
+        cRoof.setHex(r() < 0.5 ? 0x7c747e : 0x6f7a8c);
+        // Snowy frosted pitched slopes
+        const [n0x, n0y, n0z] = toN([0, d / 2, -rh]);
+        const [n1x, n1y, n1z] = toN([0, d / 2, rh]);
+        pushQuad(r0, r1, pts[5], pts[4], n0x, n0y, n0z, cRoof.r * 0.7 + 0.28, cRoof.g * 0.7 + 0.30, cRoof.b * 0.7 + 0.32);
+        pushQuad(r1, r0, pts[7], pts[6], n1x, n1y, n1z, cRoof.r * 0.7 + 0.28, cRoof.g * 0.7 + 0.30, cRoof.b * 0.7 + 0.32);
+        // Gable end triangles
+        const [glx, gly, glz] = toN([-1, 0, 0]);
+        const [grx, gry, grz] = toN([1, 0, 0]);
+        pushTri(r0, pts[4], pts[7], glx, gly, glz, cTmp.r * 0.92, cTmp.g * 0.92, cTmp.b * 0.94);
+        pushTri(r1, pts[6], pts[5], grx, gry, grz, cTmp.r * 0.92, cTmp.g * 0.92, cTmp.b * 0.94);
+      } else if (roofStyle === 'spire') {
+        const sh = 9.5 + r() * 6.0;
+        const ap = toW([0, h + sh, 0]);
+        cRoof.setHex(0x5f6b78);
+        const sFaces = [
+          [[ap, pts[5], pts[4]], [0, d / 2, -sh]],
+          [[ap, pts[6], pts[5]], [sh, w / 2, 0]],
+          [[ap, pts[7], pts[6]], [0, d / 2, sh]],
+          [[ap, pts[4], pts[7]], [-sh, w / 2, 0]],
+        ];
+        for (const [tri, ln] of sFaces) {
+          const [nx, ny, nz] = toN(ln);
+          pushTri(tri[0], tri[1], tri[2], nx, ny, nz, cRoof.r, cRoof.g, cRoof.b);
         }
-        idx.push(b, b + 1, b + 2, b, b + 2, b + 3);
+      } else {
+        // Snowy flat roof + small rooftop stair penthouse silhouette
+        pushQuad(pts[7], pts[6], pts[5], pts[4], 0, 1, 0, 0.86, 0.90, 0.95);
       }
     };
-    const palette = [0x8b95a6, 0x9aa0ad, 0x868c9a, 0xa29d9c];
-    for (let i = 0; i < 42; i++) {
-      const a = (i / 42) * Math.PI * 2 + (r() - 0.5) * 0.08;
-      const dist = 132 + r() * 48;
-      const w = 10 + r() * 14, d = 8 + r() * 10, h = 10 + r() * 20;
-      addBox(Math.cos(a) * dist, Math.sin(a) * dist, w, h, d, a, palette[i % palette.length]);
-      if (i % 7 === 0) addBox(Math.cos(a) * dist, Math.sin(a) * dist, 2.2, h + 16, 2.2, a, 0x7c8492); // spire / chimney
+
+    const palette = [0x768092, 0x838b9c, 0x6f788a, 0x8a868d];
+    for (let i = 0; i < 40; i++) {
+      const a = (i / 40) * Math.PI * 2 + (r() - 0.5) * 0.08;
+      const dist = 158 + r() * 62;
+      const w = 11 + r() * 14, d = 8 + r() * 9, h = 9 + r() * 17;
+      const style = i % 3 === 0 ? 'flat' : 'gable';
+      addBuilding(Math.cos(a) * dist, Math.sin(a) * dist, w, h, d, a + Math.PI * 0.5, palette[i % palette.length], style);
+      if (i % 7 === 0) {
+        addBuilding(Math.cos(a) * (dist + 4), Math.sin(a) * (dist + 4), 3.6, h + 9, 3.6, a, 0x6e7788, 'spire');
+      } else if (style === 'flat' && r() < 0.6) {
+        addBuilding(Math.cos(a) * dist, Math.sin(a) * dist, w * 0.34, h + 2.6, d * 0.42, a + Math.PI * 0.5, 0x6d7585, 'flat');
+      }
     }
   }
 
@@ -537,6 +601,44 @@ export function createBackdrop(map, fogUniforms) {
   geo.setIndex(idx);
 
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, metalness: 0.0 });
+  if (city) {
+    const hazeCol = fogUniforms ? fogUniforms.uFogColor : { value: new THREE.Color(map.env.fog[0]) };
+    mat.onBeforeCompile = (s) => {
+      s.uniforms.uBdHazeCol = hazeCol;
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nvarying vec3 vBdPos;\nvarying vec3 vBdNrm;')
+        .replace('#include <worldpos_vertex>', `#include <worldpos_vertex>
+          vBdPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+          vBdNrm = normalize(mat3(modelMatrix) * objectNormal);`);
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform vec3 uBdHazeCol;\nvarying vec3 vBdPos;\nvarying vec3 vBdNrm;')
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          {
+            float isWall = step(abs(vBdNrm.y), 0.25) * step(1.5, vBdPos.y) * step(length(vBdPos.xz), 235.0);
+            vec2 wg = vec2((vBdPos.x + vBdPos.z) * 0.44, vBdPos.y * 0.38);
+            vec2 wc = floor(wg), wf = fract(wg);
+            float winBox = step(0.24, wf.x) * step(wf.x, 0.76) * step(0.22, wf.y) * step(wf.y, 0.78);
+            float h = fract(sin(dot(wc, vec2(127.1, 311.7))) * 43758.5453);
+            // Subtle dark window recesses break up flat wall silhouettes
+            diffuseColor.rgb *= 1.0 - isWall * winBox * step(0.30, h) * 0.26;
+            // Blend skyline gently into the cool twilight winter haze
+            float hazeAmt = mix(0.24, 0.42, isWall);
+            diffuseColor.rgb = mix(diffuseColor.rgb, uBdHazeCol, hazeAmt);
+          }`)
+        .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+          {
+            float isWall = step(abs(vBdNrm.y), 0.25) * step(2.2, vBdPos.y) * step(length(vBdPos.xz), 235.0);
+            vec2 wg = vec2((vBdPos.x + vBdPos.z) * 0.44, vBdPos.y * 0.38);
+            vec2 wc = floor(wg), wf = fract(wg);
+            float winBox = step(0.26, wf.x) * step(wf.x, 0.74) * step(0.24, wf.y) * step(wf.y, 0.76);
+            float h = fract(sin(dot(wc, vec2(127.1, 311.7))) * 43758.5453);
+            float lit = isWall * winBox * step(0.76, h);
+            vec3 winCol = mix(vec3(0.95, 0.72, 0.36), vec3(0.78, 0.86, 0.98), step(0.93, h));
+            totalEmissiveRadiance += winCol * lit * 0.32;
+          }`);
+    };
+    mat.customProgramCacheKey = () => 'backdrop-city-skyline';
+  }
   if (fogUniforms) patchHeightFog(mat, fogUniforms, 'backdrop-hf');
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;

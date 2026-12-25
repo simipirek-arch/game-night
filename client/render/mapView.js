@@ -73,7 +73,7 @@ export function createMapView(map, scene, { quality = 'high', renderer = null, g
 
   const aniso = resolvedQuality === 'low' ? 2 : 8;
   const ground = own(createGround(map, {
-    size: resolvedQuality === 'low' ? 2048 : 4096,
+    size: resolvedQuality === 'low' ? 1024 : 2048,
     aniso,
     fogUniforms: heightFog.uniforms,
   }));
@@ -88,47 +88,58 @@ export function createMapView(map, scene, { quality = 'high', renderer = null, g
     own({ dispose() { g.dispose(); mat.dispose(); } }, mesh);
   }
 
-  // Static props, one merged mesh per PBR material bucket
-  const { mats, textures } = createMaterials(aniso);
-  const signs = signAtlas(map.props.filter((p) => p.type === 'sign'));
-  const posters = posterAtlas(aniso);
-  mats.sign = new THREE.MeshStandardMaterial({
-    map: signs.texture,
-    emissive: 0xffffff,
-    emissiveMap: signs.texture,
-    emissiveIntensity: 0.55,
-    roughness: 0.45,
-    metalness: 0.08,
-    vertexColors: true,
-  });
-  mats.poster = new THREE.MeshStandardMaterial({
-    map: posters,
-    roughness: 0.78,
-    metalness: 0.0,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -2,
-    vertexColors: true,
-  });
-  mats.glow = new THREE.MeshBasicMaterial({ vertexColors: true });
+  // Build static prop buckets first so we only synthesize procedural PBR materials actually used by this map
+  const signProps = map.props.filter((p) => p.type === 'sign');
+  const signs = signProps.length ? signAtlas(signProps) : null;
+  const mesher = new Mesher(), geometries = [];
+  buildProps(mesher, map, { city, signs: signs ? signs.rects : [] });
+
+  const used = new Set(mesher.buckets.keys());
+  if (!city) used.add('cliffRock'); // shared by jungle instanced rocks & waterfall pillars
+
+  const { mats, textures, shared } = createMaterials(aniso, used);
+  const posters = used.has('poster') ? posterAtlas(aniso) : null;
+  if (signs && used.has('sign')) {
+    mats.sign = new THREE.MeshStandardMaterial({
+      map: signs.texture,
+      emissive: 0xffffff,
+      emissiveMap: signs.texture,
+      emissiveIntensity: 0.55,
+      roughness: 0.45,
+      metalness: 0.08,
+      vertexColors: true,
+    });
+  }
+  if (posters) {
+    mats.poster = new THREE.MeshStandardMaterial({
+      map: posters,
+      roughness: 0.78,
+      metalness: 0.0,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -2,
+      vertexColors: true,
+    });
+  }
   const twinkle = { value: 0 };
-  mats.glow.onBeforeCompile = (s) => {
-    s.uniforms.uT = twinkle;
-    s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nuniform float uT; varying float vTw;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec3 cell = floor(position * 1.2); vTw = 1.32 + 0.16 * sin(uT * 2.2 + dot(cell, vec3(3.1, 7.7, 5.3)));');
-    s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying float vTw;')
-      .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vTw;');
-  };
-  mats.glow.customProgramCacheKey = () => 'map-glow';
+  if (used.has('glow')) {
+    mats.glow = new THREE.MeshBasicMaterial({ vertexColors: true });
+    mats.glow.onBeforeCompile = (s) => {
+      s.uniforms.uT = twinkle;
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', '#include <common>\nuniform float uT; varying float vTw;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvec3 cell = floor(position * 1.2); vTw = 1.32 + 0.16 * sin(uT * 2.2 + dot(cell, vec3(3.1, 7.7, 5.3)));');
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', '#include <common>\nvarying float vTw;')
+        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vTw;');
+    };
+    mats.glow.customProgramCacheKey = () => 'map-glow';
+  }
 
   for (const [name, mat] of Object.entries(mats)) {
     patchHeightFog(mat, heightFog.uniforms, `mat-${name}-hf`);
   }
 
-  const mesher = new Mesher(), geometries = [];
-  buildProps(mesher, map, { city, signs: signs.rects });
   for (const name of mesher.buckets.keys()) {
     const g = mesher.geometry(name), mesh = new THREE.Mesh(g, mats[name]);
     mesh.name = name;
@@ -144,12 +155,12 @@ export function createMapView(map, scene, { quality = 'high', renderer = null, g
       geometries.forEach((g) => g.dispose());
       Object.values(mats).forEach((m) => m.dispose());
       textures.forEach((t) => t.dispose());
-      signs.texture.dispose();
-      posters.dispose();
+      signs?.texture.dispose();
+      posters?.dispose();
     },
   });
 
-  const foliage = own(createFoliage(map, heightFog.uniforms));
+  const foliage = own(createFoliage(map, heightFog.uniforms, shared.cliffRock ?? null));
   root.add(foliage.group);
 
   if (map.waterLevel !== null) {

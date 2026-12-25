@@ -11,22 +11,24 @@
 - **Ambient Occlusion**: Multi-radius baked ground contact AO blobs ([ground.js](client/render/map/ground.js)), grounded vertex AO ([mesh.js](client/render/map/mesh.js)), and half-res depth-only hemisphere SSAO with separable bilateral blur at `high`/`ultra` ([ssao.js](client/render/post/ssao.js)).
 
 ### 2. Procedural PBR Materials
-- Upgraded static map materials in [textures.js](client/render/map/textures.js) to `MeshStandardMaterial` with procedurally generated **albedo + height-derived normal + roughness** maps and world-space dual-scale anti-tiling + ground-level dampness weathering:
+- Upgraded static map materials in [textures.js](client/render/map/textures.js) to `MeshStandardMaterial` with procedurally generated **albedo + height-derived normal + roughness** maps and world-space dual-scale anti-tiling + ground-level dampness weathering, generated **lazily only for materials actually used by the active map** (with `{ willReadFrequently: true }` readback canvases and single-pass `getImageData` normal baking for fast load times):
   - Fine-grained stucco **plaster** (no large blotches; subtle drip stains only below sills and ground splash at base).
   - Varied earthy **brick** with deep recessed sandy mortar normals and matte mortar roughness.
   - Corrugated weathered **metal** with rust streaks, grime, and lowered chroma saturation (fixes flat over-saturated containers).
-  - **Wood**, **crate**, furrowed **logs/bark**, chiseled **stone**, velvety **mossy stone**, **concrete**, **fencePanel**, **roof** tiles, **cloth**, glossy **carPaint**, frosty **ice**, and **poster** atlas.
+  - **Wood**, **crate**, furrowed **logs/bark**, chiseled **stone** masonry (kept strictly for temple, ruins, columns, and city stone), natural stratified **cliffRock** (layered fissures & moss from above, zero masonry joints — shared by jungle perimeter cliffs, cave boulders, and instanced waterfall rock pillars), irregular darker earthy **moss** on temple tops, **concrete**, **fencePanel**, **roof** tiles, **cloth**, glossy **carPaint**, frosty **ice**, and **poster** atlas.
   - Reflective **glass with fake rooms** (`mats.glass`) using procedural 3D parallax interior rooms under Fresnel PMREM sky reflections, plus glossy low-roughness window panes on `house`/`panel`/`church` facades.
-- Upgraded PBR terrain in [ground.js](client/render/map/ground.js) using a ground-type RGBA mask + dual-scale anti-tiled detail normal/roughness/albedo maps for **wet asphalt** (mirror-smooth sky-reflecting puddles), **cobbles**, **snow** (drift normals + sunlit crystal glints), **soil** (pebbles, compacted tyre tracks, encroaching grass edges in the jungle yard), and wet riverbank **sand**.
+- Upgraded PBR terrain in [ground.js](client/render/map/ground.js) using a 2048×2048 macro texture (`1024` on `low`, with 512px offscreen blur passes for fast load), a ground-type RGBA mask, and map-specific procedural detail normal/roughness/albedo maps:
+  - **City**: wet **asphalt** (mirror-smooth sky-reflecting puddles), flat-topped sharp-jointed **cobbles** (with distance and grazing-angle normal attenuation so squares never shimmer like waves), and **snow** (drift normals + sunlit crystal glints).
+  - **Jungle**: granular **soil** with pebbles, compacted tyre tracks, and encroaching yard-edge grass; **cobbles** restricted strictly to temple and ruins paved circles; natural layered **bankRock** / mud on steep slopes and riverbanks (eliminating fish-scale patterns).
 
 ### 3. Environment Detail & Ambient Life
-- **Better Trees & Foliage ([foliage.js](client/render/map/foliage.js), [textures.js](client/render/map/textures.js))**: Fuller painterly leaf clusters, upward-biased spherical crown normals, backlit **sun subsurface translucency**, sunlit crown tips, layered grass (`grass` + `tallGrass`) with traveling wind gusts, denser ferns around the jungle yard/ruins, and dense cliff-top rainforest canopy.
+- **Better Trees, Foliage & Rocks ([foliage.js](client/render/map/foliage.js), [textures.js](client/render/map/textures.js))**: Fuller painterly leaf clusters, upward-biased spherical crown normals, backlit **sun subsurface translucency**, sunlit crown tips, layered grass (`grass` + `tallGrass`) with traveling wind gusts, denser ferns around the jungle yard/ruins, dense cliff-top rainforest canopy, and craggy 7-ring stepped instanced rocks using the shared `cliffRock` PBR material with instance-scale UV correction (so tall waterfall pillars stay sharp and non-stretched).
 - **City & Street Detail ([props.js](client/render/map/props.js))**: Richer building facades (stepped cornices, metal eaves gutters & corner downspouts, projecting upper-floor balconies with iron railings), sculpted **snow caps**, gleaming **icicles**, Czech street **posters**, overhead catenary streetlamp **cables**, and upgraded **cars/vans** (glossy metallic paint, reflective glass cabins, mirrors, grilles, alloy rims, glowing headlights/taillights).
-- **Smooth Cliffs & Distant Backdrop ([props.js](client/render/map/props.js), [sky.js](client/render/map/sky.js))**: Rebuilt jungle perimeter cliffs with smooth averaged vertex normals and mossy stone UVs; added 360° smooth-shaded distant mountain ranges (snowy hills + distant skyline silhouettes in `city`; layered misty rainforest ridges in `jungle`, zero shadow cost).
+- **Natural Cliffs & Distant Backdrop ([props.js](client/render/map/props.js), [sky.js](client/render/map/sky.js))**: Rebuilt jungle perimeter cliffs with smooth averaged vertex normals and jointless stratified `cliffRock` (with moss creeping from above); added 360° smooth-shaded distant mountain ranges (snowy hills + pushed-back distant Czech skyline with pitched gable roofs, church spires, subtle twilight windows, and deeper haze blend in `city`; layered misty rainforest ridges in `jungle`, zero shadow cost).
 - **Ambient Motion ([sky.js](client/render/map/sky.js))**: GPU-animated rising **smoke** from city chimneys, jungle campfires/grills, and waterfall plunge-pool mist (1 draw call); circling flapping **birds** (1 draw call); multi-size **snowfall** in `city` and HDR pulsing **fireflies** in `jungle` (1 draw call).
 
 ### 4. Water & Waterfall
-- Upgraded river & waterfall shader in [ground.js](client/render/map/ground.js): 3-octave animated flow normals, Schlick Fresnel with procedural sky/canopy reflection and HDR sun glints, 512×512 depth map with shallow-to-deep turquoise/jade/teal absorption tint, animated shallow-water caustics, lapping animated shore foam + plunge-pool whitewater foam, arched multi-layer frothy waterfall sheet, and unified height fog.
+- Upgraded river & waterfall shader in [ground.js](client/render/map/ground.js): 3-octave animated flow normals, Schlick Fresnel with procedural sky/canopy reflection and HDR sun glints, 256×256 bilinear depth map with shallow-to-deep turquoise/jade/teal absorption tint, animated shallow-water caustics, noise-broken variable-width feathered shore foam + plunge-pool whitewater foam, arched multi-layer frothy waterfall sheet, and unified height fog.
 
 ### 5. Post-Processing & Renderer API
 - Pipeline under `client/render/post/` ([index.js](client/render/post/index.js), [quad.js](client/render/post/quad.js), [bloom.js](client/render/post/bloom.js), [ssao.js](client/render/post/ssao.js), [godrays.js](client/render/post/godrays.js), [final.js](client/render/post/final.js)):
@@ -94,17 +96,20 @@ Neither `client/main.js`, `client/game/game.js`, nor `client/ui/**` was modified
 | Jungle (spawn) | `ultra` | 4.7 ms | ~213 | — | — |
 | City (spawn) | `high` | — | — | 69 | 0.44M |
 
-### Milestone 2 Final (to be filled in by supervisor)
+### Milestone 2 Final (supervisor measurement)
 | Map | Quality | Frame Time | FPS | Draw Calls | Triangles | Load Time |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
-| City | `low` | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ |
-| City | `medium` | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ |
-| City | `high` | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ |
-| City | `ultra` | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ |
-| Jungle | `low` | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ |
-| Jungle | `medium` | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ |
-| Jungle | `high` | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ |
-| Jungle | `ultra` | _TBD_ | _TBD_ | _TBD_ | _TBD_ | _TBD_ |
+| City | `low` | 3.0 ms | ~333 | 42 | 0.27M | 2.6 s |
+| City | `medium` | 4.2 ms | ~238 | 77 | 0.47M | 2.6 s |
+| City | `high` | 4.5 ms | ~222 | 80 | 0.47M | 2.6 s |
+| City | `ultra` | 4.9 ms | ~204 | 83 | 0.47M | 2.6 s |
+| Jungle | `low` | 4.1 ms | ~244 | 43 | 0.50M | 3.8 s |
+| Jungle | `medium` | 5.3 ms | ~189 | 77 | 0.94M | 3.8 s |
+| Jungle | `high` | 6.4 ms | ~156 | 80 | 0.98M | 3.8 s |
+| Jungle | `ultra` | 8.4 ms | ~119 | 82 | 0.98M | 3.8 s |
+
+Render time only (renderer.render + forced GPU sync), 1920x1080, pixel ratio 1, average over 8 view directions at the hunter spawn, two passes.
+Game logic, other players and effects are not included. One pass each of city `high` and jungle `low` had a one-off spike (12 ms and 11 ms in the worst direction) and is left out.
 
 ---
 
