@@ -53,14 +53,33 @@ To render landmarks in the live client and place them in V3 maps:
 | `bridge` | Kamenný most přes Vlčí strž | `36 x 20 x 14.6 m` | 4 (N/S gorge arch, S guardroom, S smuggler vault) | Covered Fortified Gatehouse Watchdeck (`y = 8.8 m`) | 78 | ~7,600 |
 
 ### Batch 2 Mountains Design Notes
-- `test/landmarks.test.js` sets `ctx.city = lm.maps.includes('city') || lm.maps.includes('mountains')` so snow caps and icicles are counted in Node tests consistently with `mountains` (`env.snow: true`).
-- `observatory` uses an octagonal drum (`lm_oct_drum` + 12 diagonal `L.solid` corner colliders spanning both floors) capped by a 16-ribbed double-sided dome (`lm_dome`, outer `r = 7.55`, inner `r = 7.45`, open `-Z` observation slit) so the building reads as round from all sides with zero corner ceiling gaps.
-- `bridge` builds upward from flat ground (`y = 0`) with 8.2 m stone approach ramps (`y = 0..4.6`), rock cliff flanks (`lm_rock_pier`), and a central vaulted stone arch (`lm_bridge_arch` with downward-facing intrados) spanning an icy alpine stream passage, plus a fortified gatehouse with raised iron portcullises and a rear stone stair up to the covered watchdeck (`y = 8.8 m`).
-- All pitched roofs (`ski_lift`, `hut`, `sawmill`, `bridge`), stairs (`lm_ramp_underside`), the bridge arch intrados (`lm_bridge_arch`), and the observatory dome (`lm_dome`) emit downward-facing (`ny < 0`) underside faces so `rayUpMesh` passes everywhere under cover.
+- `test/landmarks.test.js` sets `ctx.city = lm.maps.includes('city') || lm.maps.includes('mountains')` so snow caps and icicles are counted in Node tests consistently with `mountains` (`env.snow: true`), while jungle landmarks have `ctx.city = false` (no snow/icicles).
+- `hut` and `sawmill` use wood/log interior cladding (`lowMat: 'wood', hiMat: 'logs'`) plus mounted cabin gear (`lm_wall_gear`: snowshoes, trail maps, crosscut saws, tool racks) and a fully furnished sawmill loft (`lm_bedroll`, table, extra crates, tools).
+- `observatory` seals the 4 diagonal outer-balcony corners in `lm_oct_drum` (both top snow/stone face at `y = 4.015` and underside at `y = 3.735`, plus 4 corner `L.solid` footings) so no brown interior floor shows through.
+- `ski_lift` mounts `"POZOR KOLO – NEKRMTE KLADKY"` off-axis at `x = -6.4` so the bull wheel shaft never hides the text from the main door.
+
+## Batch 3 — Jungle Landmarks Summary (`maps: ['jungle']`)
+
+| ID | Czech Name | Footprint (`w x d x h`) | Entrances | Highest Playable Vantage | Colliders | Est. Triangles |
+|---|---|---|---|---|---|---|
+| `temple` | Chrámová pyramida boha Kvaka | `32 x 32 x 16 m` | 3 (N, W, E ground portals) | Covered Summit Shrine (`y = 9.0 m`) via both outer grand stair & inner stairs | 81 | ~9,400 |
+| `plane` | Vrak letadla Kvak Air 04 | `36 x 28 x 10.5 m` | 3 (rear cargo ramp + both halves of torn break) | Walkable Fuselage Spine (`y = 3.65 m`) via bent South wing ramp | 38 | ~7,400 |
+| `treevillage` | Stromová vesnice Větvov | `34 x 30 x 17.5 m` | 3 (S, N, W ground lodge doors) | Chief's Longhouse on Mother Tree 3 (`y = 7.2 m`) via zigzag stair & rope bridges | 69 | ~9,200 |
+| `camp` | Výzkumný tábor Džungle-7 | `32 x 26 x 15 m` | 4 (Lab S/E, Command Tent N, Bunk Tent W) | Covered Timber Watchtower (`y = 6.0 m`) + 15 m Radio Mast | 68 | ~7,800 |
+| `idol` | Hlava kamenného boha Kvakotl | `28 x 30 x 17.5 m` | 3 (open fanged mouth, back exit, W fissure) | Panoramic Feathered Crown Terrace (`y = 10.8 m`) via 3-flight cave stair | 60 | ~9,100 |
+
+### Batch 3 Jungle Design Notes
+- Zero snow or icicles: none of the jungle landmarks use `SNOW_TOP`, `PROPS.container`, `PROPS.dumpster`, `PROPS.fence`, or `L.ramp(..., 'roof', ...)` (which add snow in `props.js`). Instead they use moss tops, vines (`lm_vine_curtain`), roots (`lm_roots`), ferns (`lm_fern`), fire bowls (`lm_fire_bowl`), torches (`lm_torch`), and jade crystals (`lm_cave_crystals`).
+- Organic silhouettes with fitted colliders:
+  - `plane` builds two curved 10-segment double-sided ribbed aluminum fuselage sections (`lm_plane_fuselage`) with aerodynamic nose cone, cockpit console (`lm_cockpit_dash`), torn break plates, 9.8 m tail fin, radial engines (`lm_plane_engine`), and tapered double-sided wings (`lm_plane_wing`) paired with `L.rampCol` on the walkable South wing.
+  - `treevillage` builds 3 vertical-grain wood kapok trunks (`lm_giant_trunk`) with fluted twisting bark ridges, knots, moss patches, 6 buttress roots, and 16-clump two-tone canopies, linked by 3 suspended plank rope bridges (`lm_rope_bridge` + elevated `L.rampCol`). Platform 1 clears the entire Flight 2 stairwell (`x in [-13.8, -11.8], z in [4.4, 10.4]`).
+  - `camp` builds authentic canvas expedition tents (`lm_expedition_tent`: sagging double-sided canvas roof, protruding poles, guy ropes with wooden pegs, rolled-up tied door flaps, repair patches) alongside the mossy container lab, 6 m watchtower, generator, and 15 m radio mast.
+  - `temple` populates both inner sanctum levels with guardian statues, broken columns, mossy rubble cover, offering pedestals (`lm_temple_ruin`), and glyph wall reliefs, with the north summit landing split strictly clear of the north rear stair (`x >= 0.4` and `z >= -7.8`).
+  - `idol` wraps a 360° sculpted stone head (`lm_idol_head` — rounded temples/jawline, stacked carved bands, ornate ear spools with jade plugs & pendants, rear braided hair/feather relief, moss & roots) strictly outside the watertight `[-7.2, 7.2] x [-7.8, 7.5]` inner cave shell (`y = 0..10.8`) with no temple slits and no interior back-face intrusion.
 
 ## Test Suite Notes (`test/landmarks.test.js`)
 - Runs natively in Node (`node --test test/landmarks.test.js`) including full `Mesher` triangle counting and vertical upward raycasts against the built geometry.
-- Verifies all landmarks (Batch 1 + Batch 2 = 10 landmarks) across all 4 quarter turns (`q = 0..3`) at non-zero world placement `(12, -8, 2)`:
+- Verifies all landmarks (Batch 1 + Batch 2 + Batch 3 = 15 landmarks) across all 4 quarter turns (`q = 0..3`) at non-zero world placement `(12, -8, 2)`:
   - Collider count `<= 120`, valid bounds, inside rotated footprint, finite values.
   - Deterministic rebuilds (`deepEqual` colliders & props).
   - Every prop type emits `> 0` triangles via `LANDMARK_PROPS`, `PROPS`, or `MAP_PROPS`, uses only valid material buckets, emits finite vertices/normals, and stays `<= 12,000` triangles total.

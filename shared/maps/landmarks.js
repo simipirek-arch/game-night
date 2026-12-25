@@ -47,6 +47,11 @@ export function landmarkFrame(k, x, z, q, y = 0) {
       const [wx0, wz0, wx1, wz1] = rect(lx0, lz0, lx1, lz1);
       k.ramp(wx0, y + ly0, wz0, wx1, y + ly1, wz1, turnDir(dir, q), mat, c, opt);
     },
+    /** Invisible ramp collider (pairs with custom organic/rope-bridge/wing meshes). */
+    rampCol(lx0, ly0, lz0, lx1, ly1, lz1, dir, tag = 'wood') {
+      const [wx0, wz0, wx1, wz1] = rect(lx0, lz0, lx1, lz1);
+      k.colliders.push({ t: 'ramp', min: [wx0, round(y + ly0), wz0], max: [wx1, round(y + ly1), wz1], dir: turnDir(dir, q), tag });
+    },
     /** Horizontal slab with one optional rectangular hole [hx0, hz0, hx1, hz1]. */
     slab(lx0, lz0, lx1, lz1, ly0, ly1, hole, mat, c, opt = {}) {
       if (!hole) { L.box(lx0, ly0, lz0, lx1, ly1, lz1, mat, c, opt); return; }
@@ -1009,7 +1014,7 @@ function buildSkiLift(k, x, z, q, y) {
   L.sign(0, 4.0, -2.56, 0, 7.6, 0.72, 'NÁSTUP – LYŽE DOLŮ, ZOBÁK NAHORU', '#1d3557', '#ffd166');
   L.sign(0, 3.8, 13.06, 2, 5.8, 0.65, 'POKLADNA – SKIPAS ZA PŮL KACHNY', '#24465c', '#ffe49e');
   L.sign(0, 7.25, 12.5, 0, 5.0, 0.6, 'VRCHOLOVÝ ČAJ – 90 % RUMU', '#5a2a18', '#ffe49e');
-  L.sign(0, 3.95, 2.46, 2, 5.4, 0.58, 'POZOR KOLO – NEKRMTE KLADKY', '#f0b92e', '#1c1d20');
+  L.sign(-6.4, 3.65, 2.46, 2, 4.0, 0.54, 'POZOR KOLO – NEKRMTE KLADKY', '#f0b92e', '#1c1d20');
 }
 
 // ---------------------------------------------------------------------------
@@ -1041,16 +1046,22 @@ function buildHut(k, x, z, q, y) {
   L.box(-8.2, 3.4, -6.6, -7.8, 6.4, 5.1, 'logs', 0x9c6b3f);
   L.box(7.8, 3.4, -6.6, 8.2, 6.4, 5.1, 'logs', 0x9c6b3f);
 
-  // Warm wood-panelled inner plaster lining on ALL tap room & bunk room walls (inner walls != raw exterior logs!)
-  L.prop('lm_stairwell_wall', -4.5, 0, 5.08, 0, { w: 6.4, h: 3.15, bandH: 1.2, lowC: 0x7a5230, hiC: 0xefe5d2, stripeC: DARK });
-  L.prop('lm_stairwell_wall', 4.5, 0, 5.08, 0, { w: 6.4, h: 3.15, bandH: 1.2, lowC: 0x7a5230, hiC: 0xefe5d2, stripeC: DARK });
-  L.prop('lm_stairwell_wall', -4.5, 0, -6.58, 2, { w: 6.4, h: 3.15, bandH: 1.2, lowC: 0x7a5230, hiC: 0xefe5d2, stripeC: DARK });
-  L.prop('lm_stairwell_wall', 4.5, 0, -6.58, 2, { w: 6.4, h: 3.15, bandH: 1.2, lowC: 0x7a5230, hiC: 0xefe5d2, stripeC: DARK });
-  L.prop('lm_stairwell_wall', -7.78, 0, -0.75, 3, { w: 11.4, h: 3.15, bandH: 1.2, lowC: 0x7a5230, hiC: 0xefe5d2, stripeC: DARK });
-  L.prop('lm_stairwell_wall', 7.78, 0, -2.2, 1, { w: 8.6, h: 3.15, bandH: 1.2, lowC: 0x7a5230, hiC: 0xefe5d2, stripeC: DARK });
-  L.prop('lm_stairwell_wall', 0, 3.4, -6.58, 2, { w: 15.4, h: 3.0, bandH: 1.1, lowC: 0x8a5e38, hiC: 0xf2eadb, stripeC: DARK });
-  L.prop('lm_stairwell_wall', -7.78, 3.4, -0.75, 3, { w: 11.4, h: 3.0, bandH: 1.1, lowC: 0x8a5e38, hiC: 0xf2eadb, stripeC: DARK });
-  L.prop('lm_stairwell_wall', 7.78, 3.4, -0.75, 1, { w: 11.4, h: 3.0, bandH: 1.1, lowC: 0x8a5e38, hiC: 0xf2eadb, stripeC: DARK });
+  // Warm dark-wood wainscot & honey log cladding on ALL tap room & bunk room walls (authentic cabin interior!)
+  const logWall = { bandH: 1.15, lowMat: 'wood', hiMat: 'logs', lowC: 0x6b4528, hiC: 0xab7848, stripeC: DARK };
+  L.prop('lm_stairwell_wall', -4.5, 0, 5.08, 0, { w: 6.4, h: 3.15, ...logWall });
+  L.prop('lm_stairwell_wall', 4.5, 0, 5.08, 0, { w: 6.4, h: 3.15, ...logWall });
+  L.prop('lm_stairwell_wall', -4.5, 0, -6.58, 2, { w: 6.4, h: 3.15, ...logWall });
+  L.prop('lm_stairwell_wall', 4.5, 0, -6.58, 2, { w: 6.4, h: 3.15, ...logWall });
+  L.prop('lm_stairwell_wall', -7.78, 0, -0.75, 3, { w: 11.4, h: 3.15, ...logWall });
+  L.prop('lm_stairwell_wall', 7.78, 0, -2.2, 1, { w: 8.6, h: 3.15, ...logWall });
+  L.prop('lm_stairwell_wall', 0, 3.4, -6.58, 2, { w: 15.4, h: 3.0, ...logWall });
+  L.prop('lm_stairwell_wall', -7.78, 3.4, -0.75, 3, { w: 11.4, h: 3.0, ...logWall });
+  L.prop('lm_stairwell_wall', 7.78, 3.4, -0.75, 1, { w: 11.4, h: 3.0, ...logWall });
+  // Cabin wall gear: crossed snowshoes, mountain trail map & rustic axe rack
+  L.prop('lm_wall_gear', -2.6, 1.55, -6.54, 2, { kind: 'snowshoes' });
+  L.prop('lm_wall_gear', 2.4, 1.45, -6.54, 2, { kind: 'map' });
+  L.prop('lm_wall_gear', 7.74, 4.75, -4.6, 1, { kind: 'snowshoes' });
+  L.prop('lm_wall_gear', -7.74, 1.65, 2.6, 3, { kind: 'tools' });
   // Stone foundation plinth trim & warm sconces flanking front & back doors
   L.prop('lm_trim', 0, 0, -0.75, 0, { w: 16.65, h: 0.52, d: 12.75, c: STONE });
   for (const sx of [-1.75, 1.75]) {
@@ -1210,11 +1221,12 @@ function buildObservatory(k, x, z, q, y) {
   L.slab(-5.95, -5.95, 5.95, 5.95, 3.75, 4.0, [3.6, -3.0, 5.95, 3.2], 'wood', 0x7a5230);
   L.box(3.46, 4.0, -3.0, 3.62, 5.02, 3.2, 'metal', IRON); // gallery stair-hole rail
 
-  // Accessible 360° Outer Viewing Balcony (y = 3.75..4.0, wraps outside octagon to +-9.2)
+  // Accessible 360° Outer Viewing Balcony (y = 3.75..4.0, wraps outside octagon to +-9.2; corner wedges sealed in lm_oct_drum)
   L.box(-9.2, 3.75, -9.2, 9.2, 4.0, -6.4, 'stone', 0xb2ada4, SNOW_TOP);
   L.box(-9.2, 3.75, 6.4, 9.2, 4.0, 9.2, 'stone', 0xb2ada4, SNOW_TOP);
   L.box(-9.2, 3.75, -6.4, -6.4, 4.0, 6.4, 'stone', 0xb2ada4, SNOW_TOP);
   L.box(6.4, 3.75, -6.4, 9.2, 4.0, 6.4, 'stone', 0xb2ada4, SNOW_TOP);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) L.solid(sx > 0 ? 5.2 : -6.4, 3.75, sz > 0 ? 5.2 : -6.4, sx > 0 ? 6.4 : -5.2, 4.0, sz > 0 ? 6.4 : -5.2, 'stone');
   for (const sx of [-8.8, 8.8]) for (const sz of [-8.8, 8.8]) L.cyl(sx, sz, 0, 3.75, 0.24, 'stone');
   L.box(-9.2, 4.0, -9.2, 9.2, 5.02, -9.02, 'metal', IRON, SNOW_TOP);
   L.box(-9.2, 4.0, 9.02, 9.2, 5.02, 9.2, 'metal', IRON, SNOW_TOP);
@@ -1276,11 +1288,15 @@ function buildSawmill(k, x, z, q, y) {
   L.box(11.1, 0, 2.2, 11.5, 7.4, 2.65, 'wood', DARK);
   L.box(11.1, 5.6, -3.2, 11.5, 7.4, 6.1, 'wood', WOOD);
 
-  // Clean interior timber panelling on ALL interior walls + matching exterior & interior windows (clear of stair!)
-  L.prop('lm_stairwell_wall', 0, 0, -7.08, 2, { w: 22.0, h: 3.5, bandH: 1.15, lowC: 0x6e4a2b, hiC: 0xd9c7a8, stripeC: 0x4b3220 });
-  L.prop('lm_stairwell_wall', -11.08, 0, -2.6, 3, { w: 8.6, h: 3.5, bandH: 1.15, lowC: 0x6e4a2b, hiC: 0xd9c7a8, stripeC: 0x4b3220 });
-  L.prop('lm_stairwell_wall', -11.08, 3.8, -0.5, 3, { w: 12.6, h: 3.5, bandH: 1.1, lowC: 0x6e4a2b, hiC: 0xe3d3b8, stripeC: 0x4b3220 });
-  L.prop('lm_stairwell_wall', 11.08, 0, -5.15, 1, { w: 3.8, h: 3.5, bandH: 1.15, lowC: 0x6e4a2b, hiC: 0xd9c7a8, stripeC: 0x4b3220 });
+  // Warm dark-timber & horizontal plank/log cladding on ALL sawmill interior walls + wall tools & maps!
+  const millWall = { bandH: 1.15, lowMat: 'wood', hiMat: 'logs', lowC: 0x624024, hiC: 0x9c6e42, stripeC: 0x452d1a };
+  L.prop('lm_stairwell_wall', 0, 0, -7.08, 2, { w: 22.0, h: 3.5, ...millWall });
+  L.prop('lm_stairwell_wall', -11.08, 0, -2.6, 3, { w: 8.6, h: 3.5, ...millWall });
+  L.prop('lm_stairwell_wall', -11.08, 3.8, -0.5, 3, { w: 12.6, h: 3.5, ...millWall });
+  L.prop('lm_stairwell_wall', 11.08, 0, -5.15, 1, { w: 3.8, h: 3.5, ...millWall });
+  L.prop('lm_wall_gear', 11.04, 1.55, -5.2, 1, { kind: 'saw' });
+  L.prop('lm_wall_gear', -3.6, 1.55, -7.04, 2, { kind: 'tools' });
+  L.prop('lm_wall_gear', -11.04, 1.55, -0.6, 3, { kind: 'map' });
   L.prop('lm_trim', 0, 0, -0.5, 0, { w: 23.25, h: 0.45, d: 14.25, c: 0x7e838c });
   for (const wx of [-7.0, 7.0]) {
     L.prop('lm_window', wx, 1.5, -7.52, 0, { w: 2.2, h: 1.65, d: 0.18, style: 'rect', lit: true });
@@ -1315,12 +1331,19 @@ function buildSawmill(k, x, z, q, y) {
   L.prop('lm_ramp_underside', 1.0, 0, -6.1, 1, { w: 2.0, l: 7.0, h: 3.8, mat: 'wood', c: 0x5c3c24, elevated: false });
   L.box(-2.68, 3.8, -5.1, -2.5, 4.85, 6.1, 'wood', DARK); // East loft overlook railing
   L.box(-11.1, 3.8, 5.92, -2.5, 4.85, 6.1, 'wood', DARK); // South loft railing
-  // Upper Loft Foreman's Office & Timber Cover
+  // Upper Loft Foreman's Quarters: desk, bookshelf, bedroll, break table, supply crates, tools & wall decor!
   L.thing('lm_furniture', -9.4, 3.8, -0.4, 3, [2.1, 0.95, 0.85], 'wood', { kind: 'desk', c: 0x6e4a2b });
   L.thing('lm_bookshelf', -9.6, 3.8, -6.75, 2, [1.8, 2.2, 0.48], 'wood', { w: 1.8, h: 2.2 });
-  L.thing('lm_log_stack', -6.6, 3.8, 4.2, 0, [3.2, 1.1, 1.3], 'wood', { w: 3.2, h: 1.1, d: 1.3 });
+  L.thing('lm_bedroll', -7.2, 3.8, -5.6, 2, [1.9, 0.36, 0.9], 'cloth', { c: 0x8f2d24 });
+  L.thing('lm_furniture', -8.2, 3.8, 1.9, 0, [1.5, 0.78, 1.5], 'wood', { kind: 'cafe_table', c: 0xa87747 });
+  L.thing('lm_log_stack', -6.6, 3.8, 4.4, 0, [3.2, 1.1, 1.3], 'wood', { w: 3.2, h: 1.1, d: 1.3 });
   L.crate(-9.8, 3.8, -4.4, 1.0);
+  L.crate(-9.8, 3.8, -3.2, 0.85);
+  L.crate(-3.6, 3.8, 4.5, 0.95);
+  L.crate(-3.6, 3.8, 2.6, 0.85);
   L.prop('lm_notice_board', -11.04, 4.9, -0.4, 3, { w: 1.4, h: 1.0, c: 0x5c3c24 });
+  L.prop('lm_wall_gear', -11.04, 5.1, -5.6, 3, { kind: 'tools' });
+  L.prop('lm_wall_gear', -4.2, 5.0, -7.04, 2, { kind: 'saw' });
   L.prop('lm_poster', -11.04, 4.8, 4.4, 3, { w: 1.1, h: 1.4, c: 0x243d2c, c2: 0xffd166, v: 2 });
 
   // Ground Floor Hero Saw Machinery, Grounded Conveyor, Sawdust Mound & Log Stacks!
@@ -1513,6 +1536,619 @@ function buildBridge(k, x, z, q, y) {
   L.sign(-3.74, 8.6, 0, 3, 4.6, 0.62, 'POZOR STRŽ – NEPADAT', '#7c1f1f', '#fff4d8');
   L.sign(-6.2, 3.15, 3.46, 2, 3.6, 0.52, 'CELNICE – PAŠERÁCI VPRAVO', '#243d2c', '#ffe8a3');
   L.sign(6.4, 3.15, 3.46, 2, 3.8, 0.52, 'MÝTO PRO MEDVĚDY: 2 RYBY', '#5a2a18', '#ffe49e');
+}
+
+// ===========================================================================
+// BATCH 3 — JUNGLE (maps: ['jungle']) — Zero snow/icicles, organic shapes!
+// ===========================================================================
+
+// ---------------------------------------------------------------------------
+// 11. JUNGLE — Stepped Mesoamerican Temple Pyramid (w: 32, d: 32, h: 16)
+// ---------------------------------------------------------------------------
+function buildTemple(k, x, z, q, y) {
+  const L = landmarkFrame(k, x, z, q, y);
+  const STONE = 0x8f8872, DARK = 0x6f6a58, MOSS_TOP = { top: ['moss', 0x567d38] };
+
+  // Flagstone inner sanctuary floor (visual)
+  L.box(-13.4, 0.0, -13.4, 13.4, 0.03, 10.5, 'stone', 0x7c7664, { noCol: true });
+
+  // TIER 1 (x in [-14.0, 14.0], z in [-14.0, 11.0], y = 0..3.0, t = 0.5) — Enterable Ground Sanctum!
+  L.wallX(-14.0, 14.0, -13.75, 0, 3.0, 0.5, [[-1.5, 1.5, 0, 2.7]], 'stone', STONE); // North portal
+  L.wallZ(-13.75, -13.5, 10.5, 0, 3.0, 0.5, [[-1.5, 1.5, 0, 2.7]], 'stone', STONE); // West portal
+  L.wallZ(13.75, -13.5, 10.5, 0, 3.0, 0.5, [[-1.5, 1.5, 0, 2.7]], 'stone', STONE);  // East portal
+  L.box(-14.0, 0, 10.5, 14.0, 3.0, 11.0, 'stone', STONE);                           // South wall behind grand stair
+  // Tier 1 Roof / Terrace 1 Slab (y = 2.75..3.0) with open East interior stair well [9.6, -8.2, 11.8, -2.0] (leaves x = 11.8..14.0 walkway!)
+  L.slab(-14.0, -14.0, 14.0, 11.0, 2.75, 3.0, [9.6, -8.2, 11.8, -2.0], 'stone', STONE, MOSS_TOP);
+  // Second Way Up Inside — Interior Stair 1 (East aisle: x in [9.8, 11.6], z = -2.0 -> -8.2, y = 0..3.0, slope 0.484)
+  L.ramp(9.8, 0, -8.2, 11.6, 3.0, -2.0, 'z-', 'stone', 0x9c947d, { steps: true });
+  L.prop('lm_ramp_underside', 10.7, 0, -5.1, 0, { w: 1.8, l: 6.2, h: 3.0, mat: 'stone', c: DARK, elevated: false });
+
+  // Inner Sanctuary (Ground Floor): Golden Duck Altar, 2 Guardian Statues, 4 Columns, Broken Columns/Rubble, Offerings, Fire Bowls & Glyph Walls!
+  L.thing('lm_temple_altar', 0, 0, -1.5, 2, [2.8, 1.3, 1.8], 'stone', {});
+  L.thing('lm_temple_ruin', -4.2, 0, -1.5, 2, [1.25, 2.4, 1.25], 'stone', { kind: 'statue' });
+  L.thing('lm_temple_ruin', 4.2, 0, -1.5, 2, [1.25, 2.4, 1.25], 'stone', { kind: 'statue' });
+  for (const sx of [-5.2, 5.2]) for (const sz of [-7.2, 4.4]) {
+    L.prop('lm_trim', sx, 0, sz, 0, { w: 0.95, h: 2.75, d: 0.95, c: 0xa49c84, pillar: true });
+    L.cyl(sx, sz, 0, 2.75, 0.48, 'stone');
+  }
+  for (const [fx, fz] of [[-3.4, -4.6], [3.4, -4.6], [-3.4, 2.0], [3.4, 2.0]]) {
+    L.thing('lm_fire_bowl', fx, 0, fz, 0, [1.0, 1.1, 1.0], 'stone', { s: 0.95 });
+  }
+  // Broken columns, mossy stone rubble cover & ritual offering pedestals filling the grand sanctum (clear of all 3 doors & East stair!)
+  L.thing('lm_temple_ruin', -8.8, 0, -8.2, 0, [2.4, 1.4, 1.2], 'stone', { kind: 'broken_col' });
+  L.thing('lm_temple_ruin', 6.4, 0, -10.2, 1, [2.4, 1.4, 1.2], 'stone', { kind: 'broken_col' });
+  L.thing('lm_temple_ruin', -9.2, 0, 3.8, 0, [2.0, 1.1, 1.2], 'stone', { kind: 'rubble' });
+  L.thing('lm_temple_ruin', 4.2, 0, 7.6, 2, [2.0, 1.1, 1.2], 'stone', { kind: 'rubble' });
+  L.thing('lm_temple_ruin', -7.8, 0, -3.4, 3, [1.4, 1.2, 0.9], 'stone', { kind: 'offering' });
+  L.thing('lm_temple_ruin', 7.4, 0, 3.4, 1, [1.4, 1.2, 0.9], 'stone', { kind: 'offering' });
+  L.thing('lm_temple_ruin', -3.0, 0, 8.2, 0, [1.4, 1.2, 0.9], 'stone', { kind: 'offering' });
+  L.thing('lm_temple_ruin', 2.6, 0, -9.2, 2, [1.4, 1.2, 0.9], 'stone', { kind: 'offering' });
+  L.bench(-9.2, 0, 6.8, 0);
+  L.bench(7.4, 0, 6.8, 0);
+  // Carved interior & exterior glyph relief walls (no bare stone surfaces!)
+  for (const gx of [-6.8, 6.8]) {
+    L.prop('lm_glyph_wall', gx, 0.25, 10.48, 0, { w: 5.2, h: 2.35 });
+    L.prop('lm_glyph_wall', gx, 0.25, -13.48, 2, { w: 5.2, h: 2.35 });
+    L.prop('lm_glyph_wall', gx, 0.25, -14.02, 0, { w: 5.2, h: 2.35 });
+    L.prop('lm_glyph_wall', gx, 0.25, 11.02, 2, { w: 5.2, h: 2.35 });
+  }
+  for (const gz of [-6.8, 5.4]) {
+    L.prop('lm_glyph_wall', -13.48, 0.25, gz, 3, { w: 4.8, h: 2.35 });
+    L.prop('lm_glyph_wall', -14.02, 0.25, gz, 1, { w: 4.8, h: 2.35 });
+    L.prop('lm_glyph_wall', 14.02, 0.25, gz, 3, { w: 4.8, h: 2.35 });
+  }
+  L.prop('lm_glyph_wall', 13.48, 0.25, 5.4, 1, { w: 4.8, h: 2.35 });
+  for (const [tx, tz, tq] of [[-2.4, -13.48, 2], [2.4, -13.48, 2], [-13.48, -2.4, 3], [-13.48, 2.4, 3], [13.48, 2.4, 1], [-2.8, 10.48, 0], [2.8, 10.48, 0]]) {
+    L.prop('lm_torch', tx, 1.65, tz, tq);
+  }
+  // Intruding jungle roots piercing the sanctuary corners
+  L.prop('lm_roots', -12.8, 0, -12.6, 2, { s: 1.05 });
+  L.prop('lm_roots', 9.2, 0, 9.6, 0, { s: 1.0 });
+
+  // TIER 2 (x in [-9.6, 9.6], z in [-10.0, 6.0], y = 3.0..6.0, t = 0.5) — Hollow Upper Mural Hall!
+  L.wallZ(9.35, -9.5, 5.5, 3.0, 6.0, 0.5, [[-3.0, -0.2, 3.0, 5.7]], 'stone', STONE);  // East Terrace 1 door
+  L.wallZ(-9.35, -9.5, 5.5, 3.0, 6.0, 0.5, [[-3.0, -0.2, 3.0, 5.7]], 'stone', STONE); // West Terrace 1 door
+  L.box(-9.6, 3.0, -10.0, 9.6, 6.0, -9.5, 'stone', STONE);
+  L.box(-9.6, 3.0, 5.5, 9.6, 6.0, 6.0, 'stone', STONE);
+  // Tier 2 Roof / Terrace 2 Slab (y = 5.75..6.0) with West interior stair well [-8.4, -7.6, -6.0, -1.6] (leaves z = -10.0..-7.6 solid!)
+  L.slab(-9.6, -10.0, 9.6, 6.0, 5.75, 6.0, [-8.4, -7.6, -6.0, -1.6], 'stone', STONE, MOSS_TOP);
+  // Interior Stair 2 (West aisle: x in [-8.2, -6.2], z = -1.6 -> -7.6, y = 3.0..6.0, slope 0.50)
+  L.ramp(-8.2, 3.0, -7.6, -6.2, 6.0, -1.6, 'z-', 'stone', 0x9c947d, { steps: true });
+  L.prop('lm_ramp_underside', -7.2, 3.0, -4.6, 0, { w: 2.0, l: 6.0, h: 3.0, mat: 'stone', c: DARK, elevated: false });
+  // Tier 2 Hall Furnishing: Glowing Jade Crystal Shrine, 2 Guardian Statues, Broken Columns, Rubble, Offerings & Glyph Walls (z = -1.2 aisle clear!)
+  L.thing('lm_cave_crystals', 0, 3.0, -5.8, 0, [1.3, 1.5, 1.3], 'stone', { s: 1.15, c: 0x4ef0a8 });
+  L.thing('lm_temple_ruin', -3.2, 3.0, -5.8, 2, [1.25, 2.4, 1.25], 'stone', { kind: 'statue' });
+  L.thing('lm_temple_ruin', 3.2, 3.0, -5.8, 2, [1.25, 2.4, 1.25], 'stone', { kind: 'statue' });
+  L.thing('lm_temple_ruin', 5.6, 3.0, 2.6, 0, [2.4, 1.4, 1.2], 'stone', { kind: 'broken_col' });
+  L.thing('lm_temple_ruin', -5.6, 3.0, 2.6, 2, [2.0, 1.1, 1.2], 'stone', { kind: 'rubble' });
+  L.thing('lm_temple_ruin', 6.4, 3.0, -5.8, 2, [1.4, 1.2, 0.9], 'stone', { kind: 'offering' });
+  L.thing('lm_temple_ruin', 0, 3.0, 3.2, 0, [1.4, 1.2, 0.9], 'stone', { kind: 'offering' });
+  L.thing('lm_fire_bowl', -2.8, 3.0, 2.2, 0, [1.0, 1.1, 1.0], 'stone', { s: 0.9 });
+  L.thing('lm_fire_bowl', 2.8, 3.0, 2.2, 0, [1.0, 1.1, 1.0], 'stone', { s: 0.9 });
+  L.prop('lm_glyph_wall', 0, 3.25, -9.48, 2, { w: 6.0, h: 2.3 });
+  L.prop('lm_glyph_wall', 0, 3.25, 5.48, 0, { w: 6.0, h: 2.3 });
+  L.prop('lm_glyph_wall', 0, 3.25, -10.02, 0, { w: 6.0, h: 2.3 });
+  L.prop('lm_glyph_wall', -9.08, 3.25, 2.6, 3, { w: 4.4, h: 2.3 });
+  L.prop('lm_glyph_wall', 9.08, 3.25, 2.6, 1, { w: 4.4, h: 2.3 });
+  L.prop('lm_torch', -3.6, 4.65, -9.48, 2);
+  L.prop('lm_torch', 3.6, 4.65, -9.48, 2);
+  L.prop('lm_torch', -3.6, 4.65, 5.48, 0);
+  L.prop('lm_torch', 3.6, 4.65, 5.48, 0);
+
+  // TIER 3 (x in [-5.8, 5.8], z in [-6.0, 1.0], y = 6.0..9.0) + North Rear Side Stair (strictly clear of landing above!)
+  L.box(-5.8, 6.0, -6.0, 5.8, 9.0, 1.0, 'stone', STONE, MOSS_TOP);
+  L.ramp(-5.6, 6.0, -9.8, 0.4, 9.0, -7.8, 'x+', 'stone', 0x9c947d, { steps: true });
+  L.box(0.4, 8.75, -9.8, 2.4, 9.0, -5.4, 'stone', STONE, MOSS_TOP);  // East top landing strictly x >= 0.4 (zero overlap over stair!)
+  L.box(-1.6, 8.75, -7.8, 0.4, 9.0, -5.4, 'stone', STONE, MOSS_TOP); // South bridge into Summit Shrine North door (strictly z >= -7.8!)
+  L.prop('lm_glyph_wall', -5.82, 6.25, -2.5, 1, { w: 5.0, h: 2.3 });
+  L.prop('lm_glyph_wall', 5.82, 6.25, -2.5, 3, { w: 5.0, h: 2.3 });
+
+  // GRAND CEREMONIAL SOUTH OUTER STAIRCASE (x in [-2.6, 2.6], z = 15.6 -> 1.0, y = 0 -> 9.0, slope 0.616!)
+  L.ramp(-2.6, 0, 10.8, 2.6, 3.0, 15.6, 'z-', 'stone', 0x9c947d, { steps: true });
+  L.ramp(-2.6, 3.0, 5.9, 2.6, 6.0, 10.8, 'z-', 'stone', 0x9c947d, { steps: true });
+  L.ramp(-2.6, 6.0, 1.0, 2.6, 9.0, 5.9, 'z-', 'stone', 0x9c947d, { steps: true });
+  // Sloped monumental stone balustrades & ceremonial fire bowls flanking every tier!
+  for (const s of [-1, 1]) {
+    const bx0 = s > 0 ? 2.6 : -3.2, bx1 = s > 0 ? 3.2 : -2.6;
+    L.ramp(bx0, 0, 10.8, bx1, 3.85, 15.6, 'z-', 'stone', DARK);
+    L.ramp(bx0, 3.0, 5.9, bx1, 6.85, 10.8, 'z-', 'stone', DARK);
+    L.ramp(bx0, 6.0, 1.0, bx1, 9.85, 5.9, 'z-', 'stone', DARK);
+    L.thing('lm_fire_bowl', s * 3.8, 0, 14.8, 0, [1.1, 1.2, 1.1], 'stone', { s: 1.05 });
+    L.thing('lm_fire_bowl', s * 4.8, 3.0, 9.6, 0, [1.0, 1.1, 1.0], 'stone', { s: 0.95 });
+    L.thing('lm_fire_bowl', s * 4.8, 6.0, 4.8, 0, [1.0, 1.1, 1.0], 'stone', { s: 0.95 });
+  }
+
+  // SUMMIT SHRINE (x in [-4.4, 4.4], z in [-5.4, 0.4], y = 9.0..12.6) + Double-Sided Corbel Roof to y = 15.4 m!
+  L.wallX(-4.4, 4.4, 0.15, 9.0, 12.6, 0.5, [[-1.5, 1.5, 9.0, 11.8]], 'stone', STONE);  // South grand entrance
+  L.wallX(-4.4, 4.4, -5.15, 9.0, 12.6, 0.5, [[-1.4, 1.4, 9.0, 11.8]], 'stone', STONE); // North inner-stair entrance
+  L.box(-4.4, 9.0, -4.9, -3.9, 12.6, -0.1, 'stone', STONE);
+  L.box(3.9, 9.0, -4.9, 4.4, 12.6, -0.1, 'stone', STONE);
+  L.prop('lm_corbel_roof', 0, 12.6, -2.5, 0, { w: 9.4, d: 6.4, h: 2.5, c: STONE });
+  L.solid(-4.6, 12.6, -5.6, 4.6, 15.2, 0.6, 'stone');
+  // Matching arched windows on West & East Summit Shrine walls + Summit Altar & Torches
+  for (const s of [-1, 1]) {
+    L.prop('lm_window', s * 4.42, 10.1, -2.5, s > 0 ? 3 : 1, { w: 1.6, h: 1.6, d: 0.18, style: 'arch', lit: true, c: 0xa49c84 });
+    L.prop('lm_window', s * 3.88, 10.1, -2.5, s > 0 ? 1 : 3, { w: 1.6, h: 1.6, d: 0.14, style: 'arch', lit: true, c: 0xa49c84 });
+  }
+  L.thing('lm_temple_altar', -2.6, 9.0, -2.5, 3, [1.8, 1.3, 2.6], 'stone', {});
+  L.prop('lm_torch', 3.86, 10.8, -1.0, 1);
+  L.prop('lm_torch', 3.86, 10.8, -4.0, 1);
+
+  // Rich Jungle Dress: hanging vines, encroaching roots & lush ferns around all 3 terraces (zero snow!)
+  L.prop('lm_vine_curtain', -8.2, 2.95, 11.05, 2, { w: 5.0, h: 2.4, n: 7 });
+  L.prop('lm_vine_curtain', 8.2, 2.95, 11.05, 2, { w: 5.0, h: 2.4, n: 7 });
+  L.prop('lm_vine_curtain', 0, 5.95, -10.05, 0, { w: 6.4, h: 2.6, n: 8 });
+  L.prop('lm_vine_curtain', 0, 12.6, 0.45, 2, { w: 5.6, h: 1.6, n: 7 });
+  L.prop('lm_roots', -13.8, 0, 8.2, 1, { s: 1.25 });
+  L.prop('lm_roots', 13.8, 0, -8.5, 3, { s: 1.25 });
+  for (const [fx, fz, fs] of [[-14.8, 12.2, 1.2], [14.8, 12.2, 1.15], [-14.8, -12.8, 1.1], [14.8, -12.8, 1.2], [-6.8, 14.5, 1.1], [6.8, 14.5, 1.1]]) {
+    L.prop('lm_fern', fx, 0, fz, 0, { s: fs, n: 7 });
+  }
+
+  // Original Czech jungle-temple joke signs
+  L.sign(0, 12.25, 0.46, 2, 5.8, 0.62, 'CHRÁM ZLATÉHO KVÁKU – NEŠLAPAT NA HADY', '#3b2e1c', '#ffd24a');
+  L.sign(0, 2.8, -14.06, 0, 5.4, 0.56, 'VSTUP DO SVATYNĚ – POZOR NA KLETBU', '#2b4228', '#ffe49e');
+  L.sign(-14.06, 2.8, 0, 1, 5.0, 0.54, 'OBĚTIŠTĚ – BEREME I KARTY', '#4a2b18', '#ffd24a');
+  L.sign(14.06, 2.8, 0, 3, 5.0, 0.54, 'TAJNÉ SCHODY – ZÁKAZ VÝTAHU', '#2b4228', '#ffe49e');
+}
+
+// ---------------------------------------------------------------------------
+// 12. JUNGLE — Crashed Cargo Plane (w: 36, d: 28, h: 10.5)
+// ---------------------------------------------------------------------------
+function buildPlane(k, x, z, q, y) {
+  const L = landmarkFrame(k, x, z, q, y);
+  const OLIVE = 0x6f7c62, DARK = 0x3b4248;
+
+  // FRONT FUSELAGE + WALK-IN COCKPIT (x in [-12.0, -1.8], tapered rounded nose cone to x = -15.8!)
+  L.prop('lm_plane_fuselage', -6.9, 0, 0, 0, { len: 10.2, r: 2.25, c: OLIVE, tornSide: 'right', nose: true });
+  L.box(-12.0, 0, -1.95, -1.8, 0.35, 1.95, 'metal', 0x5c646c);                                // cabin deck
+  L.ramp(-1.8, 0, -1.85, -0.7, 0.35, 1.85, 'x-', 'metal', 0x5c646c);                          // torn-break entry ramp
+  L.solid(-12.0, 0.35, -2.25, -1.8, 3.25, -1.95, 'metal');                                     // North hull curve
+  L.solid(-12.0, 0.35, 1.95, -1.8, 3.25, 2.25, 'metal');                                       // South hull curve
+  L.solid(-15.5, 0, -1.9, -12.0, 3.2, 1.9, 'metal');                                           // nose cone bulkhead
+  L.solid(-11.8, 3.45, -1.95, -1.8, 3.65, 1.95, 'metal');                                      // walkable fuselage spine (flush with wing!)
+  // Cockpit Console & Dual Pilot Seats + Interior Cargo Crates & Emergency Cabin Lights
+  L.thing('lm_cockpit_dash', -10.8, 0.35, 0, 0, [2.1, 1.3, 2.3], 'metal', {});
+  L.crate(-7.8, 0.35, -1.3, 0.85);
+  L.crate(-4.6, 0.35, 1.35, 0.85);
+  L.barrel(-6.2, 0.35, 1.45, 0xc8372d);
+  for (const lx of [-8.8, -5.0]) L.prop('lm_lantern', lx, 3.68, 0, 0, { style: 'strip', len: 1.4 });
+
+  // REAR TAIL FUSELAGE + LOWERED CARGO RAMP + 10 m TALL VERTICAL TAIL FIN (x in [1.8, 11.4], tail to +15.6!)
+  L.prop('lm_plane_fuselage', 6.6, 0, 0, 0, { len: 9.6, r: 2.25, c: OLIVE, tornSide: 'left', tail: true });
+  L.box(1.8, 0, -1.95, 11.4, 0.35, 1.95, 'metal', 0x5c646c);                                  // rear cargo deck
+  L.ramp(0.7, 0, -1.85, 1.8, 0.35, 1.85, 'x+', 'metal', 0x5c646c);                            // torn-break ramp
+  L.ramp(11.4, 0, -1.85, 13.8, 0.35, 1.85, 'x-', 'metal', 0x5c646c);                          // lowered rear loading ramp
+  L.solid(1.8, 0.35, -2.25, 11.4, 3.25, -1.95, 'metal');                                      // North hull curve
+  L.solid(1.8, 0.35, 1.95, 11.4, 3.25, 2.25, 'metal');                                        // South hull curve
+  L.solid(1.8, 3.45, -1.95, 11.4, 3.65, 1.95, 'metal');                                       // rear spine collider
+  L.solid(11.4, 3.0, -0.35, 15.6, 9.8, 0.35, 'metal');                                        // vertical tail fin collider
+  // Rear Cabin Cargo: strapped crates, fuel drums, luggage cart & emergency ceiling strips
+  L.crate(4.2, 0.35, -1.35, 0.85);
+  L.crate(7.8, 0.35, 1.35, 0.85);
+  L.barrel(5.8, 0.35, 1.45, 0x3b6ea8);
+  L.barrel(9.2, 0.35, -1.45, 0xd9a126);
+  for (const lx of [4.6, 8.6]) L.prop('lm_lantern', lx, 3.68, 0, 0, { style: 'strip', len: 1.4 });
+
+  // BENT SOUTH WING AS WALKABLE RAMP TO TOP OF FUSELAGE (x in [-7.2, -3.0], z = 11.6 -> 1.9, y = 0 -> 3.65!)
+  L.prop('lm_plane_wing', -5.1, 0, 2.0, 0, { l: 9.6, y0: 3.65, y1: 0.05, w0: 4.6, w1: 2.4, c: 0x7c876e, tipC: 0x5eff78 });
+  L.rampCol(-6.4, 0, 1.9, -3.8, 3.65, 11.6, 'z-', 'metal');
+  // Starboard Engine Nacelle mounted west of the walking lane (clear of wing ramp!)
+  L.prop('lm_plane_engine', -7.6, 2.0, 5.6, 0, {});
+  L.solid(-9.2, 1.0, 4.9, -6.5, 2.9, 6.3, 'metal');
+
+  // BROKEN PORT / NORTH WING TILTED DRAMATICALLY UPWARD + 2ND PROPELLER ENGINE!
+  L.prop('lm_plane_wing', -5.1, 0, -2.0, 2, { l: 9.4, y0: 2.4, y1: 5.0, w0: 4.4, w1: 2.2, c: 0x7c876e, tipC: 0xff453a });
+  L.prop('lm_plane_engine', -7.5, 3.5, -5.8, 0, {});
+  L.solid(-7.2, 2.2, -11.4, -3.2, 5.2, -2.2, 'metal');
+
+  // Scattered Cargo Crates, Draped Parachute, Survival Gear & Jungle Overgrowth Cover around Crash Site!
+  for (const [cx, cz, cs] of [
+    [-12.2, 6.8, 1.2], [-10.8, 7.2, 0.95], [3.6, 7.8, 1.2], [5.0, 7.4, 0.9],
+    [10.2, 6.4, 1.15], [4.5, -7.8, 1.25], [6.0, -7.4, 0.95], [-12.5, -7.2, 1.15],
+  ]) L.crate(cx, 0, cz, cs);
+  L.prop('lm_parachute', 4.3, 0.3, 7.6, 0, { r: 2.6, h: 2.3 });
+  L.prop('lm_parachute', -11.5, 0.2, 7.0, 1, { r: 2.2, h: 2.0 });
+  L.thing('lm_furniture', -12.6, 0, -5.0, 3, [2.1, 0.95, 0.8], 'wood', { kind: 'desk', c: 0x6e4a2b });
+  L.barrel(2.2, 0, 7.2, 0xc8372d);
+  L.barrel(2.2, 0, 8.2, 0x3b6ea8);
+  L.barrel(3.2, 0, -7.2, 0xd9a126);
+  L.thing('lm_furniture', 10.6, 0, -6.4, 1, [2.1, 0.95, 0.95], 'metal', { kind: 'luggage' });
+  // Creeping jungle vines, roots & tropical ferns reclaiming the wreck (zero snow!)
+  L.prop('lm_vine_curtain', -6.8, 3.85, 2.28, 2, { w: 4.4, h: 2.2, n: 6 });
+  L.prop('lm_vine_curtain', 6.4, 3.85, -2.28, 0, { w: 4.8, h: 2.4, n: 7 });
+  L.prop('lm_vine_curtain', -5.1, 4.6, -9.8, 0, { w: 3.0, h: 3.4, n: 5 });
+  L.prop('lm_roots', -9.8, 0, 2.35, 2, { s: 1.0 });
+  L.prop('lm_roots', 8.4, 0, -2.35, 0, { s: 1.05 });
+  for (const [fx, fz, fs] of [[-14.5, 4.5, 1.2], [-14.5, -4.5, 1.1], [14.5, 5.2, 1.2], [14.5, -5.2, 1.15], [-0.4, 8.8, 1.2], [0.2, -8.5, 1.2], [-9.2, 11.2, 1.1]]) {
+    L.prop('lm_fern', fx, 0, fz, 0, { s: fs, n: 7 });
+  }
+
+  // Original Czech crash-site joke signs (all mounted flush on hull!)
+  L.sign(-9.2, 2.55, 2.32, 2, 5.0, 0.56, 'KVAK AIR 04 – PŘISTÁNÍ NA PRVNÍ DOBROU', '#1d3557', '#ffd166');
+  L.sign(6.6, 2.55, 2.32, 2, 5.2, 0.56, 'NOUZOVÝ VÝCHOD – KDYŽ SE TRUP ROZPADNE', '#c8372d', '#ffffff');
+  L.sign(6.6, 2.55, -2.32, 0, 4.6, 0.54, 'ČERNÁ SKŘÍŇKA – UŽ JE ZELENÁ', '#243d2c', '#ffe8a3');
+  L.sign(-6.8, 2.55, -2.32, 0, 4.8, 0.54, 'NÁKLAD: BANÁNY A NÁHRADNÍ KŘÍDLO', '#5a341c', '#ffe49e');
+}
+
+// ---------------------------------------------------------------------------
+// 13. JUNGLE — Rope-Bridge Tree Village (w: 34, d: 30, h: 17.5)
+// ---------------------------------------------------------------------------
+function buildTreeVillage(k, x, z, q, y) {
+  const L = landmarkFrame(k, x, z, q, y);
+  const WOOD = 0x8f6038, DARK = 0x5c3c24, THATCH = 0x7d8a4a, BAMBOO = 0xa8824c;
+
+  // THREE COLOSSAL ORGANIC KAPOK / BANYAN TREE TRUNKS WITH BUTTRESS ROOTS & CANOPY CROWNS!
+  const trees = [
+    [-10.2, 8.2, 1.2, 15.2],  // Tree 1 (SW — Platform 1 at y = 3.6 m, clear of Flight 2 & Hut 1!)
+    [10.4, 7.6, 1.4, 15.8],   // Tree 2 (SE — Platform 2 at y = 5.4 m)
+    [0, -10.8, 1.6, 17.0],    // Tree 3 (North Mother Tree — Platform 3 at y = 7.2 m)
+  ];
+  for (const [tx, tz, tr, th] of trees) {
+    L.prop('lm_giant_trunk', tx, 0, tz, 0, { r: tr, h: th });
+    L.cyl(tx, tz, 0, th, tr * 0.96, 'wood');
+  }
+
+  // GROUND-LEVEL VILLAGE TRADING LODGE (x in [-3.4, 3.4], z in [4.8, 10.6], y = 0..3.1) — 3 Roofed Ground Entrances!
+  L.box(-3.2, 0.0, 5.0, 3.2, 0.03, 10.4, 'wood', 0x7a5230, { noCol: true });
+  L.wallX(-3.4, 3.4, 10.45, 0, 3.1, 0.3, [[-1.2, 1.2, 0, 2.4]], 'wood', WOOD); // South entrance
+  L.wallX(-3.4, 3.4, 4.95, 0, 3.1, 0.3, [[-1.2, 1.2, 0, 2.4]], 'wood', WOOD);  // North clearing entrance
+  L.wallZ(-3.25, 5.1, 10.3, 0, 3.1, 0.3, [[6.8, 8.8, 0, 2.4]], 'wood', WOOD);  // West stair-side door
+  L.box(3.1, 0, 5.1, 3.4, 3.1, 10.3, 'wood', WOOD);
+  L.box(-3.8, 2.95, 4.4, 3.8, 3.22, 11.0, 'wood', THATCH, { top: ['moss', 0x567d38] }); // double-sided overhanging roof!
+  L.prop('lm_window', 3.42, 1.1, 7.7, 3, { w: 1.8, h: 1.3, d: 0.16, style: 'rect', lit: true });
+  L.prop('lm_window', 3.08, 1.1, 7.7, 1, { w: 1.8, h: 1.3, d: 0.14, style: 'rect', lit: true });
+  L.thing('lm_furniture', 2.2, 0, 7.7, 1, [3.2, 1.05, 0.9], 'wood', { kind: 'bar', c: 0x6e4a2b, w: 3.1 });
+  L.crate(-2.2, 0, 5.8, 0.85);
+  L.prop('lm_lantern', 0, 2.95, 7.7, 0, { style: 'pendant', drop: 0.55 });
+  // Ground Village Campfire Clearing (centre z = -1.5)
+  L.thing('lm_campfire', 0, 0, -1.5, 0, [1.4, 1.2, 1.4], 'stone', {});
+  L.bench(-2.6, 0, -1.5, 3);
+  L.bench(2.6, 0, -1.5, 1);
+
+  // PLATFORM 1 (Tree 1 SW: main deck x in [-11.8, -4.2], z in [2.0, 10.2] + Flight 2 arrival deck x in [-13.8, -11.8], z in [2.0, 4.4] — zero slab over Flight 2!)
+  L.box(-11.8, 3.35, 2.0, -4.2, 3.6, 10.2, 'wood', WOOD);
+  L.box(-13.8, 3.35, 2.0, -11.8, 3.6, 4.4, 'wood', WOOD);
+  // 2-Flight L-Shaped Timber Staircase up to Platform 1 (Flight 1: x = -4.2 -> -11.8, z = 10.4..12.4; Flight 2: x = -13.8..-11.8, z = 10.4 -> 4.4!)
+  L.ramp(-11.8, 0, 10.4, -4.2, 1.8, 12.4, 'x-', 'wood', BAMBOO, { steps: true });
+  L.prop('lm_ramp_underside', -8.0, 0, 11.4, 1, { w: 2.0, l: 7.6, h: 1.8, mat: 'wood', c: DARK, elevated: false });
+  L.box(-13.8, 1.6, 10.4, -11.8, 1.8, 12.4, 'wood', WOOD);
+  L.ramp(-13.8, 1.8, 4.4, -11.8, 3.6, 10.4, 'z-', 'wood', BAMBOO, { steps: true });
+  L.prop('lm_ramp_underside', -12.8, 1.8, 7.4, 0, { w: 2.0, l: 6.0, h: 1.8, mat: 'wood', c: DARK, elevated: true });
+  // Platform 1 Perimeter Railings (Flight 2 arrival at z = 2.0..4.4, Bridge 1 at z = 3.2..5.2, Bridge 3 at x = -6.8..-4.8 wide open!)
+  L.box(-11.8, 3.6, 10.02, -4.2, 4.65, 10.2, 'wood', DARK);
+  L.box(-11.8, 3.6, 4.4, -11.62, 4.65, 10.02, 'wood', DARK);
+  L.box(-13.8, 3.6, 2.0, -13.62, 4.65, 4.4, 'wood', DARK);
+  L.box(-13.8, 3.6, 2.0, -6.8, 4.65, 2.18, 'wood', DARK);
+  L.box(-4.38, 3.6, 5.2, -4.2, 4.65, 10.02, 'wood', DARK);
+  // Hut 1 on Platform 1 (x in [-8.4, -4.6], z in [5.8, 9.6], y = 3.6..6.6)
+  L.wallX(-8.4, -4.6, 5.95, 3.6, 6.6, 0.3, [[-7.4, -5.6, 3.6, 5.9]], 'wood', WOOD); // North door
+  L.box(-8.4, 3.6, 6.1, -8.1, 6.6, 9.6, 'wood', WOOD);
+  L.box(-4.9, 3.6, 6.1, -4.6, 6.6, 9.6, 'wood', WOOD);
+  L.box(-8.1, 3.6, 9.3, -4.9, 6.6, 9.6, 'wood', WOOD);
+  L.box(-8.8, 6.5, 5.4, -4.2, 6.82, 10.0, 'wood', THATCH, { top: ['moss', 0x567d38] });
+  L.prop('lm_window', -6.5, 4.6, 9.62, 2, { w: 1.5, h: 1.2, d: 0.16, style: 'rect', lit: true });
+  L.prop('lm_window', -6.5, 4.6, 9.28, 0, { w: 1.5, h: 1.2, d: 0.14, style: 'rect', lit: true });
+  L.thing('lm_bedroll', -6.5, 3.6, 8.2, 0, [1.85, 0.36, 0.85], 'cloth', { c: 0xc8372d });
+  L.prop('lm_lantern', -6.5, 6.5, 7.6, 0, { style: 'pendant', drop: 0.55 });
+
+  // ROPE BRIDGE 1 (Platform 1 East y = 3.6 -> Platform 2 West y = 5.4: x = -4.2..4.2, z in [3.2, 5.2], slope 0.214!)
+  L.prop('lm_rope_bridge', -4.2, 3.6, 4.2, 3, { l: 8.4, h: 1.8, w: 2.0 });
+  L.rampCol(-4.2, 3.6, 3.2, 4.2, 5.4, 5.2, 'x+', 'wood');
+
+  // PLATFORM 2 (Tree 2 SE: x in [4.2, 13.2], z in [2.0, 10.2], y = 5.15..5.4) + Guard Hut 2!
+  L.box(4.2, 5.15, 2.0, 13.2, 5.4, 10.2, 'wood', WOOD);
+  // Platform 2 Perimeter Railings (leaving Bridge 1 West z = 3.2..5.2 & Bridge 2 North x = 5.8..7.8 open!)
+  L.box(4.2, 5.4, 10.02, 13.2, 6.45, 10.2, 'wood', DARK);
+  L.box(13.02, 5.4, 2.0, 13.2, 6.45, 10.02, 'wood', DARK);
+  L.box(4.2, 5.4, 5.2, 4.38, 6.45, 10.02, 'wood', DARK);
+  L.box(4.2, 5.4, 2.0, 5.8, 6.45, 2.18, 'wood', DARK);
+  L.box(7.8, 5.4, 2.0, 13.02, 6.45, 2.18, 'wood', DARK);
+  // Hut 2 on Platform 2 (x in [4.8, 8.8], z in [5.8, 9.6], y = 5.4..8.4)
+  L.wallX(4.8, 8.8, 5.95, 5.4, 8.4, 0.3, [[5.9, 7.7, 5.4, 7.7]], 'wood', WOOD);
+  L.box(4.8, 5.4, 6.1, 5.1, 8.4, 9.6, 'wood', WOOD);
+  L.box(8.5, 5.4, 6.1, 8.8, 8.4, 9.6, 'wood', WOOD);
+  L.box(5.1, 5.4, 9.3, 8.5, 8.4, 9.6, 'wood', WOOD);
+  L.box(4.4, 8.3, 5.4, 9.2, 8.62, 10.0, 'wood', THATCH, { top: ['moss', 0x567d38] });
+  L.prop('lm_window', 6.8, 6.4, 9.62, 2, { w: 1.5, h: 1.2, d: 0.16, style: 'rect', lit: true });
+  L.prop('lm_window', 6.8, 6.4, 9.28, 0, { w: 1.5, h: 1.2, d: 0.14, style: 'rect', lit: true });
+  L.thing('lm_furniture', 6.8, 5.4, 8.2, 0, [2.0, 0.95, 0.8], 'wood', { kind: 'desk', c: 0x6e4a2b });
+  L.prop('lm_lantern', 6.8, 8.3, 7.6, 0, { style: 'pendant', drop: 0.55 });
+
+  // ROPE BRIDGE 2 (Platform 2 North y = 5.4 -> Platform 3 South y = 7.2: x in [5.8, 7.8], z = 2.0 -> -5.2, slope 0.25!)
+  L.prop('lm_rope_bridge', 6.8, 5.4, 2.0, 0, { l: 7.2, h: 1.8, w: 2.0 });
+  L.rampCol(5.8, 5.4, -5.2, 7.8, 7.2, 2.0, 'z-', 'wood');
+
+  // ROPE BRIDGE 3 (Platform 1 North y = 3.6 -> Platform 3 West y = 7.2: x in [-6.8, -4.8], z = 2.0 -> -5.2, slope 0.50!)
+  L.prop('lm_rope_bridge', -5.8, 3.6, 2.0, 0, { l: 7.2, h: 3.6, w: 2.0 });
+  L.rampCol(-6.8, 3.6, -5.2, -4.8, 7.2, 2.0, 'z-', 'wood');
+
+  // PLATFORM 3 — HIGHEST CHIEF'S TREEHOUSE (Tree 3 North: x in [-7.6, 8.4], z in [-11.6, -5.2], y = 6.95..7.2)
+  L.box(-7.6, 6.95, -11.6, 8.4, 7.2, -5.2, 'wood', WOOD);
+  // Perimeter Railings (leaving Bridge 2 x = 5.8..7.8 & Bridge 3 x = -6.8..-4.8 open!)
+  L.box(-7.6, 7.2, -11.6, 8.4, 8.25, -11.42, 'wood', DARK);
+  L.box(-7.6, 7.2, -11.42, -7.42, 8.25, -5.2, 'wood', DARK);
+  L.box(8.22, 7.2, -11.42, 8.4, 8.25, -5.2, 'wood', DARK);
+  L.box(-4.8, 7.2, -5.38, 5.8, 8.25, -5.2, 'wood', DARK);
+  // Chief's Longhouse Hut 3 (x in [-4.0, 4.4], z in [-9.2, -5.6], y = 7.2..10.4) — East & West Portals + Totem Throne!
+  L.wallZ(-3.85, -9.0, -5.8, 7.2, 10.4, 0.3, [[-8.2, -6.4, 7.2, 9.6]], 'wood', WOOD); // West portal
+  L.wallZ(4.25, -9.0, -5.8, 7.2, 10.4, 0.3, [[-8.2, -6.4, 7.2, 9.6]], 'wood', WOOD);  // East portal
+  L.box(-4.0, 7.2, -9.2, 4.4, 10.4, -8.9, 'wood', WOOD);
+  L.box(-4.0, 7.2, -5.9, 4.4, 10.4, -5.6, 'wood', WOOD);
+  // Double-sided pitched palm thatch roof on Chief's Longhouse (using mat: 'wood', ZERO snow!)
+  L.ramp(-4.6, 10.4, -9.6, 4.8, 12.6, -7.4, 'z+', 'wood', THATCH, { side: ['wood', WOOD] });
+  L.ramp(-4.6, 10.4, -7.4, 4.8, 12.6, -5.2, 'z-', 'wood', THATCH, { side: ['wood', WOOD] });
+  L.prop('lm_roof_underside', 0.1, 10.34, -7.4, 0, { w: 9.0, l: 4.2, h: 2.15, ridge: 'x', c: 0x5c4228, gableC: WOOD, beamC: DARK, trusses: 3 });
+  L.prop('lm_window', 0.2, 8.2, -5.58, 2, { w: 2.2, h: 1.3, d: 0.16, style: 'rect', lit: true });
+  L.prop('lm_window', 0.2, 8.2, -5.92, 0, { w: 2.2, h: 1.3, d: 0.14, style: 'rect', lit: true });
+  L.thing('lm_totem_throne', 0.2, 7.2, -8.25, 2, [1.4, 2.2, 0.95], 'wood', {});
+  L.prop('lm_wall_gear', -2.4, 8.4, -8.88, 2, { kind: 'map' });
+  L.prop('lm_lantern', 0.2, 10.34, -7.4, 0, { style: 'pendant', drop: 0.7 });
+
+  // Jungle Vines & Ground Ferns (zero snow!)
+  L.prop('lm_vine_curtain', -8.8, 3.35, 10.22, 2, { w: 5.2, h: 2.4, n: 7 });
+  L.prop('lm_vine_curtain', 8.8, 5.15, 10.22, 2, { w: 5.2, h: 2.8, n: 7 });
+  L.prop('lm_vine_curtain', 0.2, 6.95, -5.18, 2, { w: 6.4, h: 3.0, n: 8 });
+  for (const [fx, fz, fs] of [[-14.5, 4.2, 1.2], [14.5, 4.2, 1.2], [-6.5, -6.8, 1.2], [6.5, -6.8, 1.15], [-4.8, 13.2, 1.1], [5.8, 12.2, 1.2], [0, -6.2, 1.1]]) {
+    L.prop('lm_fern', fx, 0, fz, 0, { s: fs, n: 7 });
+  }
+
+  // Original Czech tree-village joke signs
+  L.sign(0, 2.75, 10.65, 2, 5.4, 0.56, 'VĚTVOV – NADMOŘSKÁ VÝŠKA 7 METRŮ', '#4a2e18', '#ffe49e');
+  L.sign(0, 2.75, 4.75, 0, 5.2, 0.54, 'OBCHOD S BANÁNY – ČERSTVÉ Z VĚTVE', '#243d2c', '#ffd166');
+  L.sign(0.2, 10.05, -5.54, 2, 5.2, 0.54, 'NÁČELNÍKOVA CHÝŠE – BOTY DOLŮ', '#5a2818', '#ffe49e');
+  L.sign(6.8, 7.95, 5.75, 0, 4.2, 0.5, 'MOST – MAX 3 LOVCI NEBO 1 MEDVĚD', '#3b2e1c', '#ffd166');
+}
+
+// ---------------------------------------------------------------------------
+// 14. JUNGLE — Jungle Research Camp (w: 32, d: 26, h: 15)
+// ---------------------------------------------------------------------------
+function buildCamp(k, x, z, q, y) {
+  const L = landmarkFrame(k, x, z, q, y);
+  const OLIVE = 0x5c6e4b, CANVAS = 0xc9bc98, LAB = 0x3f6b6e, WOOD = 0x7a5230, DARK = 0x4b3220;
+
+  // 1. CORRUGATED STEEL CONTAINER FIELD LAB (NW: x in [-12.6, -2.6], z in [-8.6, -2.6], y = 0..3.4, ZERO snow!)
+  L.box(-12.4, 0.0, -8.4, -2.8, 0.03, -2.8, 'concrete', 0xc2c6ca, { noCol: true });
+  L.wallX(-12.6, -2.6, -2.75, 0, 3.4, 0.3, [[-8.6, -6.6, 0, 2.5]], 'metal', LAB);  // South lab door
+  L.wallZ(-2.75, -8.4, -2.8, 0, 3.4, 0.3, [[-6.6, -4.6, 0, 2.5]], 'metal', LAB);   // East lab door
+  L.box(-12.6, 0, -8.6, -2.6, 3.4, -8.3, 'metal', LAB);
+  L.box(-12.6, 0, -8.3, -12.3, 3.4, -2.9, 'metal', LAB);
+  L.box(-12.8, 3.2, -8.8, -2.4, 3.5, -2.4, 'metal', 0x35585b, { top: ['moss', 0x4c7432] }); // double-sided mossy roof!
+  // Clean white lab interior wall panels + matching exterior & interior windows!
+  L.prop('lm_stairwell_wall', -7.6, 0, -8.28, 2, { w: 9.4, h: 3.15, bandH: 1.0, lowC: 0x4e6c70, hiC: 0xebeef0, stripeC: 0xd9a126 });
+  L.prop('lm_stairwell_wall', -12.28, 0, -5.6, 3, { w: 5.4, h: 3.15, bandH: 1.0, lowC: 0x4e6c70, hiC: 0xebeef0, stripeC: 0xd9a126 });
+  for (const wx of [-10.4, -4.8]) {
+    L.prop('lm_window', wx, 1.2, -2.58, 2, { w: 1.8, h: 1.35, d: 0.16, style: 'rect', lit: true });
+    L.prop('lm_window', wx, 1.2, -2.92, 0, { w: 1.8, h: 1.35, d: 0.14, style: 'rect', lit: true });
+    L.prop('lm_window', wx, 1.2, -8.62, 0, { w: 1.8, h: 1.35, d: 0.16, style: 'rect', lit: true });
+    L.prop('lm_window', wx, 1.2, -8.26, 2, { w: 1.8, h: 1.35, d: 0.14, style: 'rect', lit: true });
+  }
+  // Lab Interior: Glowing Bio-Specimen Tables, Control Console, Bookshelf & Strip Lights!
+  L.thing('lm_specimen_table', -9.6, 0, -7.5, 2, [2.3, 1.2, 0.85], 'metal', { w: 2.3 });
+  L.thing('lm_specimen_table', -5.4, 0, -7.5, 2, [2.3, 1.2, 0.85], 'metal', { w: 2.3 });
+  L.thing('lm_control_desk', -11.5, 0, -5.6, 3, [2.2, 1.05, 0.85], 'metal', { w: 2.2, c: 0x3b4856 });
+  L.prop('lm_lantern', -9.6, 3.2, -5.6, 0, { style: 'strip', len: 1.8 });
+  L.prop('lm_lantern', -5.6, 3.2, -5.6, 0, { style: 'strip', len: 1.8 });
+
+  // 2. LARGE COMMAND CANVAS TENT (SW: x in [-12.6, -3.4], z in [2.6, 9.6], y = 0..4.5) — Authentic Canvas Tent with Guy Ropes & Rolled Flaps!
+  L.box(-12.3, 0.0, 2.9, -3.7, 0.03, 9.3, 'wood', 0x7d684c, { noCol: true });
+  L.prop('lm_expedition_tent', -8.0, 0, 6.1, 0, {
+    w: 9.2, d: 7.0, eave: 2.55, peak: 4.45, canvas: CANVAS, roofC: OLIVE,
+    doors: [{ side: 'n', pos: 0, w: 2.4 }, { side: 'e', pos: 0, w: 2.2 }],
+  });
+  // Thin canvas wall & roof colliders matching lm_expedition_tent openings (North door x = -9.2..-6.8, East door z = 5.0..7.2)
+  L.solid(-12.6, 0, 2.52, -9.2, 2.55, 2.72, 'wood');
+  L.solid(-6.8, 0, 2.52, -3.4, 2.55, 2.72, 'wood');
+  L.solid(-3.52, 0, 2.72, -3.32, 2.55, 5.0, 'wood');
+  L.solid(-3.52, 0, 7.2, -3.32, 2.55, 9.6, 'wood');
+  L.solid(-12.6, 0, 9.48, -3.4, 2.55, 9.68, 'wood');
+  L.solid(-12.68, 0, 2.72, -12.48, 2.55, 9.48, 'wood');
+  L.solid(-12.6, 2.55, 2.6, -3.4, 4.45, 9.6, 'wood');
+  // Command Tent Interior: Giant Jungle Map Board, Specimen Table, Radio Desk, Crates & Hanging Lanterns!
+  L.thing('lm_map_board', -8.0, 0, 8.7, 0, [2.4, 2.2, 0.4], 'wood', { w: 2.4, h: 1.45 });
+  L.thing('lm_specimen_table', -11.5, 0, 6.1, 3, [2.3, 1.2, 0.85], 'metal', { w: 2.3 });
+  L.thing('lm_furniture', -5.4, 0, 8.4, 0, [2.1, 0.95, 0.8], 'wood', { kind: 'desk', c: 0x6e4a2b });
+  L.crate(-11.4, 0, 8.4, 0.95);
+  L.prop('lm_lantern', -9.8, 4.2, 6.1, 0, { style: 'pendant', drop: 0.8 });
+  L.prop('lm_lantern', -6.2, 4.2, 6.1, 0, { style: 'pendant', drop: 0.8 });
+
+  // 3. LARGE EXPEDITION BUNK & MESS TENT (SE: x in [3.4, 12.0], z in [3.0, 9.6], y = 0..4.5) — Authentic Canvas Tent!
+  L.box(3.7, 0.0, 3.3, 11.7, 0.03, 9.3, 'wood', 0x7d684c, { noCol: true });
+  L.prop('lm_expedition_tent', 7.7, 0, 6.3, 0, {
+    w: 8.6, d: 6.6, eave: 2.55, peak: 4.45, canvas: CANVAS, roofC: OLIVE,
+    doors: [{ side: 'w', pos: 0, w: 2.2 }, { side: 'n', pos: -0.1, w: 2.4 }],
+  });
+  // Thin canvas wall & roof colliders matching openings (West door z = 5.2..7.4, North door x = 6.4..8.8)
+  L.solid(3.32, 0, 3.0, 3.52, 2.55, 5.2, 'wood');
+  L.solid(3.32, 0, 7.4, 3.52, 2.55, 9.6, 'wood');
+  L.solid(3.52, 0, 2.92, 6.4, 2.55, 3.12, 'wood');
+  L.solid(8.8, 0, 2.92, 12.0, 2.55, 3.12, 'wood');
+  L.solid(3.52, 0, 9.48, 12.0, 2.55, 9.68, 'wood');
+  L.solid(11.88, 0, 3.12, 12.08, 2.55, 9.48, 'wood');
+  L.solid(3.4, 2.55, 3.0, 12.0, 4.45, 9.6, 'wood');
+  // Bunk & Mess Tent Interior: 2 Camp Bedrolls, Mess Table, Bookshelf, Supply Crates & Hanging Lanterns
+  L.thing('lm_bedroll', 10.4, 0, 4.8, 1, [1.9, 0.36, 0.9], 'cloth', { c: 0x8f2d24 });
+  L.thing('lm_bedroll', 10.4, 0, 7.8, 1, [1.9, 0.36, 0.9], 'cloth', { c: 0x2f6b4b });
+  L.thing('lm_furniture', 6.8, 0, 7.6, 0, [1.5, 0.78, 1.5], 'wood', { kind: 'cafe_table', c: 0xa87747 });
+  L.crate(4.6, 0, 8.4, 0.95);
+  L.prop('lm_lantern', 6.2, 4.2, 6.3, 0, { style: 'pendant', drop: 0.8 });
+  L.prop('lm_lantern', 9.2, 4.2, 6.3, 0, { style: 'pendant', drop: 0.8 });
+
+  // 4. EXPEDITION TIMBER WATCHTOWER (NE: x in [5.2, 10.6], z in [-9.2, -3.8], platform y = 6.0 m!)
+  for (const sx of [5.4, 10.4]) for (const sz of [-9.0, -4.0]) L.box(sx - 0.22, 0, sz - 0.22, sx + 0.22, 9.2, sz + 0.22, 'wood', DARK);
+  L.box(5.2, 5.75, -9.2, 10.6, 6.0, -3.8, 'wood', WOOD); // 6.0 m watchtower deck
+  // 2-Flight Switchback Timber Staircase (South-East of Watchtower: Flight 1 y = 0 -> 3.0; Flight 2 y = 3.0 -> 6.0!)
+  L.ramp(10.6, 0, -9.4, 12.6, 3.0, -3.4, 'z-', 'wood', 0x9c6e42, { steps: true });
+  L.prop('lm_ramp_underside', 11.6, 0, -6.4, 0, { w: 2.0, l: 6.0, h: 3.0, mat: 'wood', c: DARK, elevated: false });
+  L.box(10.6, 2.8, -11.4, 14.6, 3.0, -9.4, 'wood', WOOD); // 3.0 m mid-landing
+  L.ramp(12.6, 3.0, -9.4, 14.6, 6.0, -3.4, 'z+', 'wood', 0x9c6e42, { steps: true });
+  L.prop('lm_ramp_underside', 13.6, 3.0, -6.4, 2, { w: 2.0, l: 6.0, h: 3.0, mat: 'wood', c: DARK, elevated: true });
+  L.box(10.6, 5.75, -3.4, 14.6, 6.0, -1.6, 'wood', WOOD); // 6.0 m upper arrival landing
+  // Watchtower Perimeter Railings (leaving East arrival x = 10.6, z = -3.8..-1.6 open? Wait: deck ends at z = -3.8 -> connect landing to deck at x = 8.4..10.6, z = -3.8..-1.6!)
+  L.box(8.4, 5.75, -3.8, 10.6, 6.0, -1.6, 'wood', WOOD); // bridge from upper landing onto watchtower South-East!
+  L.box(5.2, 6.0, -9.2, 10.6, 7.05, -9.02, 'wood', DARK);
+  L.box(5.2, 6.0, -9.02, 5.38, 7.05, -3.8, 'wood', DARK);
+  L.box(5.2, 6.0, -3.98, 8.4, 7.05, -3.8, 'wood', DARK);
+  L.box(10.42, 6.0, -9.02, 10.6, 7.05, -3.8, 'wood', DARK);
+  // Double-sided corrugated metal watchtower roof (mat: 'metal', ZERO snow!) + lookout desk & lantern
+  L.ramp(4.8, 9.2, -9.6, 11.0, 10.8, -6.5, 'z+', 'metal', 0x5c6872, { side: ['wood', WOOD] });
+  L.ramp(4.8, 9.2, -6.5, 11.0, 10.8, -3.4, 'z-', 'metal', 0x5c6872, { side: ['wood', WOOD] });
+  L.prop('lm_roof_underside', 7.9, 9.14, -6.5, 0, { w: 5.8, l: 5.8, h: 1.54, ridge: 'x', mat: 'metal', gableMat: 'wood', c: 0x3b444e, gableC: WOOD, beamC: DARK, trusses: 3 });
+  L.thing('lm_furniture', 6.4, 6.0, -7.6, 2, [2.1, 0.95, 0.8], 'wood', { kind: 'desk', c: 0x6e4a2b });
+  L.prop('lm_lantern', 7.9, 9.14, -6.5, 0, { style: 'pendant', drop: 0.7 });
+
+  // 5. DIESEL GENERATOR, 15 m RADIO MAST (clear of watchtower stair!), CAMPFIRE & EXPEDITION YARD COVER!
+  L.thing('lm_generator', 1.4, 0, -7.8, 2, [2.5, 1.5, 1.45], 'metal', {});
+  L.barrel(3.4, 0, -8.0, 0xc8372d);
+  L.barrel(3.4, 0, -7.1, 0x3b6ea8);
+  L.prop('lm_radio_mast', 1.4, 0, -10.8, 0, { h: 15.0 });
+  L.solid(0.4, 0, -11.8, 2.4, 14.5, -9.8, 'metal');
+  L.thing('lm_bookshelf', 8.6, 0, 8.95, 0, [1.8, 2.1, 0.48], 'wood', { w: 1.8, h: 2.1 });
+  L.prop('lm_wall_gear', -12.24, 1.55, -7.0, 3, { kind: 'map' });
+  L.prop('lm_wall_gear', -12.24, 1.55, -4.2, 3, { kind: 'tools' });
+  L.thing('lm_campfire', 0, 0, 5.8, 0, [1.4, 1.2, 1.4], 'stone', {});
+  L.bench(0, 0, 3.6, 2);
+  L.crate(-1.2, 0, 1.2, 1.0);
+  L.crate(1.8, 0, -1.2, 0.95);
+  L.crate(2.6, 0, -3.4, 0.9); // strictly clear (>5 m) of Lab East door (-2.75, -5.6)!
+  L.garland([-3.5, 3.2, 2.8], [3.5, 3.2, 3.2], 0.45);
+  L.garland([-2.6, 3.3, -2.8], [5.4, 6.1, -4.0], 0.65);
+
+  // Jungle Dress: overhanging lab vines & perimeter ferns (zero snow!)
+  L.prop('lm_vine_curtain', -7.6, 3.45, -2.38, 2, { w: 5.4, h: 1.6, n: 7 });
+  L.prop('lm_vine_curtain', -7.6, 3.45, -8.82, 0, { w: 6.0, h: 2.2, n: 8 });
+  for (const [fx, fz, fs] of [[-14.5, -9.5, 1.25], [-14.5, 10.5, 1.2], [14.5, 10.5, 1.2], [14.5, -1.0, 1.15], [0, 11.2, 1.2], [-2.5, -11.0, 1.15], [8.5, -11.2, 1.2], [-14.2, 0.5, 1.15]]) {
+    L.prop('lm_fern', fx, 0, fz, 0, { s: fs, n: 7 });
+  }
+
+  // Original Czech expedition camp joke signs (all solidly mounted, zero floating!)
+  L.sign(-7.6, 3.15, -2.56, 2, 5.4, 0.56, 'LABORATOŘ – NEOLIZUJTE ŽÁBY', '#1f4d4f', '#ffe49e');
+  L.sign(-8.0, 2.55, 2.16, 0, 5.0, 0.48, 'VÝZKUMNÝ TÁBOR DŽUNGLE-7', '#3b4a2b', '#ffd166');
+  L.sign(7.9, 6.75, -3.74, 2, 4.6, 0.52, 'HLÍDKA – SLEDUJEME KOMÁRY', '#5a341c', '#ffe49e');
+  L.sign(1.4, 0.92, -7.16, 2, 2.1, 0.42, 'GENERÁTOR – UTÍKEJ!', '#d9a126', '#1c1d20');
+}
+
+// ---------------------------------------------------------------------------
+// 15. JUNGLE — Giant Sculpted Idol Head with Cave & Crown (w: 28, d: 30, h: 17.5)
+// ---------------------------------------------------------------------------
+function buildIdol(k, x, z, q, y) {
+  const L = landmarkFrame(k, x, z, q, y);
+  const STONE = 0x8b8676, DARK = 0x625e52, MOSS_TOP = { top: ['moss', 0x4d7a34] };
+
+  // MONUMENTAL ORGANIC SCULPTED STONE IDOL HEAD SHELL (faces +Z south, readable from 60 m!)
+  L.prop('lm_idol_head', 0, 0, 0, 0, { c: STONE });
+
+  // Rough stone cave floor (visual)
+  L.box(-6.6, 0.0, -7.4, 6.6, 0.03, 7.2, 'stone', DARK, { noCol: true });
+
+  // GROUND & UPPER CAVE SHELL (flush x in [-7.2, 7.2], z in [-7.8, 7.5] from y = 0..10.8 — ZERO temple/jaw slits!)
+  // Open Fanged Stone Mouth Entrance on South (z = 7.25, x in [-2.2, 2.2], y = 0..3.4!)
+  L.wallX(-7.2, 7.2, 7.25, 0, 3.6, 0.5, [[-2.2, 2.2, 0, 3.4]], 'stone', STONE);
+  // Back Cave Exit on North (z = -7.55, x in [-1.6, 1.6], y = 0..3.0!)
+  L.wallX(-7.2, 7.2, -7.55, 0, 3.6, 0.5, [[-1.6, 1.6, 0, 3.0]], 'stone', STONE);
+  // West Cave Wall with Secret Fissure Exit (x = -6.95, z in [-5.2, -3.0], y = 0..2.9!)
+  L.wallZ(-6.95, -7.3, 7.0, 0, 3.6, 0.5, [[-5.2, -3.0, 0, 2.9]], 'stone', STONE);
+  // East Cave Wall
+  L.box(6.7, 0, -7.3, 7.2, 3.6, 7.0, 'stone', STONE);
+  // Interior Stone Cave Divider Arch separating Mouth Vestibule (z > -1.0) & Back Sanctum (z < -1.0)
+  L.wallX(-6.7, 4.0, -1.0, 0, 3.35, 0.5, [[-2.4, 2.4, 0, 3.0]], 'stone', DARK);
+
+  // MID & UPPER HEAD SHELL WALLS (y = 3.6..10.8, flush with ground shell so zero gaps show at y = 4.8 m!)
+  L.box(-7.2, 3.6, 7.0, 7.2, 10.8, 7.5, 'stone', STONE);    // Front face backing nose & eyes
+  L.box(-7.2, 3.6, -7.8, 7.2, 10.8, -7.3, 'stone', STONE);  // Back of head
+  L.box(-7.2, 3.6, -7.3, -6.7, 10.8, 7.0, 'stone', STONE);  // West temple wall
+  L.box(6.7, 3.6, -7.3, 7.2, 10.8, 7.0, 'stone', STONE);    // East temple wall
+  // Interior glowing eye-socket viewing windows on the Eye Chamber (y = 7.2..10.8) so glowing eyes exist INSIDE too!
+  for (const s of [-1, 1]) {
+    L.prop('lm_window', s * 3.2, 8.1, 6.98, 0, { w: 2.0, h: 1.4, d: 0.16, style: 'rect', lit: true, c: 0x4ef0a8 });
+  }
+
+  // THREE ACCESSIBLE CAVE FLOORS & WINDING INTERIOR CAVE STAIRWAY UP TO THE CROWN (y = 0 -> 3.6 -> 7.2 -> 10.8 m!)
+  // Floor 1 Ceiling / Mid-Cave Deck (y = 3.35..3.6) with East stair hole [4.0, -1.4, 6.7, 5.4]
+  L.slab(-6.7, -7.3, 6.7, 7.0, 3.35, 3.6, [4.0, -1.4, 6.7, 5.4], 'stone', DARK);
+  // Flight 1 (East cave wall: x in [4.2, 6.4], z = 5.2 -> -1.4, y = 0..3.6, slope 0.545!)
+  L.ramp(4.2, 0, -1.4, 6.4, 3.6, 5.2, 'z-', 'stone', 0x7d7868, { steps: true });
+  L.prop('lm_ramp_underside', 5.3, 0, 1.9, 0, { w: 2.2, l: 6.6, h: 3.6, mat: 'stone', c: DARK, elevated: false });
+
+  // Floor 2 Ceiling / Eye-Level Chamber Deck (y = 6.95..7.2) with North stair hole [-3.4, -6.8, 3.4, -4.4]
+  L.slab(-6.7, -7.3, 6.7, 7.0, 6.95, 7.2, [-3.4, -6.8, 3.4, -4.4], 'stone', DARK);
+  // Flight 2 (North wall: x = 3.4 -> -3.2, z in [-6.7, -4.5], y = 3.6..7.2, slope 0.545!)
+  L.ramp(-3.2, 3.6, -6.7, 3.4, 7.2, -4.5, 'x-', 'stone', 0x7d7868, { steps: true });
+  L.prop('lm_ramp_underside', 0.1, 3.6, -5.6, 1, { w: 2.2, l: 6.6, h: 3.6, mat: 'stone', c: DARK, elevated: true });
+  L.box(3.82, 3.6, -1.4, 4.0, 4.65, 5.4, 'stone', DARK); // Floor 2 stair-hole rail
+
+  // Floor 3 Ceiling / ACCESSIBLE CROWN TERRACE (y = 10.55..10.8) with West stair hatch [-6.2, -4.2, -3.8, 2.4]
+  L.slab(-6.7, -7.3, 6.7, 7.0, 10.55, 10.8, [-6.2, -4.2, -3.8, 2.4], 'stone', STONE, MOSS_TOP);
+  // Flight 3 (West wall: x in [-6.1, -3.9], z = -4.2 -> 2.4, y = 7.2..10.8, slope 0.545!)
+  L.ramp(-6.1, 7.2, -4.2, -3.9, 10.8, 2.4, 'z+', 'stone', 0x7d7868, { steps: true });
+  L.prop('lm_ramp_underside', -5.0, 7.2, -0.9, 2, { w: 2.2, l: 6.6, h: 3.6, mat: 'stone', c: DARK, elevated: true });
+  L.box(-3.4, 7.2, -4.4, 3.4, 8.25, -4.22, 'stone', DARK); // Eye-Chamber stair-hole rail
+
+  // CROWN TERRACE CARVED STONE HEADDRESS BATTLEMENTS & FIRE BOWLS (y = 10.8..12.1)
+  L.box(-7.2, 10.8, -7.8, 7.2, 12.1, -7.2, 'stone', STONE, MOSS_TOP);
+  L.box(-7.2, 10.8, 6.9, 7.2, 12.1, 7.5, 'stone', STONE, MOSS_TOP);
+  L.box(-7.2, 10.8, -7.2, -6.6, 12.1, 6.9, 'stone', STONE, MOSS_TOP);
+  L.box(6.6, 10.8, -7.2, 7.2, 12.1, 6.9, 'stone', STONE, MOSS_TOP);
+  L.box(-3.8, 10.8, -4.2, -3.62, 11.85, 2.4, 'stone', DARK); // Crown stair-hatch rail
+  for (const [fx, fz] of [[-5.2, 5.2], [4.8, 4.8], [-4.8, -5.2], [4.8, -5.2]]) {
+    L.thing('lm_fire_bowl', fx, 10.8, fz, 0, [1.0, 1.1, 1.0], 'stone', { s: 0.95 });
+  }
+  L.thing('lm_temple_altar', 0, 10.8, -3.2, 2, [2.8, 1.3, 1.8], 'stone', {});
+
+  // CAVE INTERIOR STORYTELLING & LIGHTING ON ALL 3 LEVELS (zero empty rooms!)
+  // Ground Mouth Vestibule & Back Sanctum
+  L.thing('lm_cave_crystals', -5.6, 0, 5.2, 0, [1.2, 1.4, 1.2], 'stone', { s: 1.1, c: 0x4ef0a8 });
+  L.thing('lm_cave_crystals', 5.4, 0, -6.2, 0, [1.2, 1.4, 1.2], 'stone', { s: 1.1, c: 0x52d6ff });
+  L.thing('lm_cave_crystals', -5.6, 0, -6.4, 0, [1.2, 1.4, 1.2], 'stone', { s: 1.0, c: 0x4ef0a8 });
+  L.thing('lm_fire_bowl', -3.6, 0, 2.2, 0, [1.0, 1.1, 1.0], 'stone', { s: 0.95 });
+  L.thing('lm_fire_bowl', 3.4, 0, -4.4, 0, [1.0, 1.1, 1.0], 'stone', { s: 0.95 });
+  L.crate(-5.8, 0, 1.6, 0.95);
+  L.crate(-5.8, 0, 0.5, 0.85);
+  L.prop('lm_glyph_wall', -6.68, 0.3, 3.2, 3, { w: 4.4, h: 2.4 });
+  L.prop('lm_glyph_wall', 6.68, 0.3, -4.2, 1, { w: 4.4, h: 2.4 });
+  L.prop('lm_glyph_wall', -4.2, 0.3, -7.28, 2, { w: 4.2, h: 2.4 });
+  L.prop('lm_glyph_wall', 4.2, 0.3, -7.28, 2, { w: 4.2, h: 2.4 });
+  for (const [tx, tz, tq] of [[-3.2, 6.98, 0], [3.2, 6.98, 0], [-3.2, -7.28, 2], [3.2, -7.28, 2], [-3.6, -1.28, 0], [3.6, -0.72, 2]]) {
+    L.prop('lm_torch', tx, 1.8, tz, tq);
+  }
+  // Mid Cave Chamber (y = 3.6)
+  L.thing('lm_temple_altar', -4.2, 3.6, 2.2, 3, [1.8, 1.3, 2.6], 'stone', {});
+  L.thing('lm_cave_crystals', -4.8, 3.6, -5.2, 0, [1.2, 1.4, 1.2], 'stone', { s: 1.05, c: 0x4ef0a8 });
+  L.thing('lm_fire_bowl', 1.6, 3.6, 2.8, 0, [1.0, 1.1, 1.0], 'stone', { s: 0.9 });
+  L.prop('lm_glyph_wall', 0, 3.85, 6.98, 0, { w: 5.6, h: 2.4 });
+  L.prop('lm_glyph_wall', -6.68, 3.85, -1.8, 3, { w: 4.4, h: 2.4 });
+  L.prop('lm_torch', -3.8, 5.3, 6.98, 0);
+  L.prop('lm_torch', 3.2, 5.3, 6.98, 0);
+  // Eye-Level Chamber (y = 7.2)
+  L.thing('lm_cave_crystals', 4.6, 7.2, 3.8, 0, [1.2, 1.4, 1.2], 'stone', { s: 1.05, c: 0x6bffa8 });
+  L.thing('lm_furniture', 4.6, 7.2, -1.2, 1, [2.1, 0.95, 0.8], 'wood', { kind: 'desk', c: 0x6e4a2b });
+  L.thing('lm_bookshelf', 0, 7.2, 6.62, 0, [1.8, 1.5, 0.48], 'wood', { w: 1.8, h: 1.5 });
+  L.prop('lm_glyph_wall', 6.68, 7.45, 0.8, 1, { w: 4.6, h: 2.4 });
+  L.prop('lm_glyph_wall', 0, 7.45, -7.28, 2, { w: 5.2, h: 2.4 });
+  L.prop('lm_torch', 0, 9.15, 6.98, 0);
+  L.prop('lm_torch', 0, 8.9, -7.28, 2);
+
+  // Exterior Jungle Dress: giant vines over brow, sides & back, roots clutching stone cheeks, ferns & exterior fire bowls!
+  L.prop('lm_vine_curtain', -4.4, 11.2, 7.75, 2, { w: 3.4, h: 3.2, n: 5 });
+  L.prop('lm_vine_curtain', 4.4, 11.2, 7.75, 2, { w: 3.4, h: 3.2, n: 5 });
+  L.prop('lm_vine_curtain', 0, 10.8, -8.35, 0, { w: 6.4, h: 3.8, n: 8 });
+  L.prop('lm_vine_curtain', -7.85, 10.6, -0.5, 1, { w: 5.2, h: 3.4, n: 6 });
+  L.prop('lm_vine_curtain', 7.85, 10.6, -0.5, 3, { w: 5.2, h: 3.4, n: 6 });
+  L.prop('lm_roots', -7.6, 0, 5.4, 1, { s: 1.3 });
+  L.prop('lm_roots', 7.6, 0, 5.4, 3, { s: 1.3 });
+  L.prop('lm_roots', 7.6, 0, -4.5, 3, { s: 1.25 });
+  L.prop('lm_roots', 5.2, 0, -8.2, 0, { s: 1.2 });
+  L.thing('lm_fire_bowl', -3.4, 0, 9.6, 0, [1.1, 1.2, 1.1], 'stone', { s: 1.05 });
+  L.thing('lm_fire_bowl', 3.4, 0, 9.6, 0, [1.1, 1.2, 1.1], 'stone', { s: 1.05 });
+  for (const [fx, fz, fs] of [[-9.8, 8.4, 1.25], [9.8, 8.4, 1.25], [-9.6, -8.8, 1.2], [9.6, -8.8, 1.2], [-6.2, 11.8, 1.15], [6.2, 11.8, 1.15]]) {
+    L.prop('lm_fern', fx, 0, fz, 0, { s: fs, n: 7 });
+  }
+
+  // Original Czech idol-head joke signs (correct grammar!)
+  L.sign(0, 4.35, 8.55, 2, 5.6, 0.58, 'BŮH KVAKOTL – VSTUP ÚSTY', '#3b2e1c', '#6bffa8');
+  L.sign(0, 3.7, -8.62, 0, 5.4, 0.56, 'ZADNÍ VÝCHOD – KDYBY SE ZAVŘELA PUSA', '#2b4228', '#ffe49e');
+  L.sign(0, 11.5, 7.56, 2, 5.2, 0.54, 'KORUNA VLÁDCE – VÝHLED BEZ POPLATKU', '#4a2b18', '#ffd24a');
+  L.sign(-3.8, 2.7, 6.94, 0, 4.4, 0.48, 'NEKRMTE HLAVU – UŽ JEDLA TURISTY', '#5a2818', '#ffe49e');
 }
 
 // ---------------------------------------------------------------------------
@@ -1826,5 +2462,174 @@ export const LANDMARKS = {
       { where: 'way', wi: 1, pi: 2, reason: 'Open-air north overlook stair landing (open sky)' },
     ],
     build: buildBridge,
+  },
+
+  // --- Batch 3: Jungle ---
+  temple: {
+    name: 'Chrámová pyramida boha Kvaka',
+    w: 32, d: 32, h: 16,
+    maps: ['jungle'],
+    entrances: [
+      { x: 0, z: -13.75, y: 0, dx: 0, dz: 1 },
+      { x: -13.75, z: 0, y: 0, dx: 1, dz: 0 },
+      { x: 13.75, z: 0, y: 0, dx: -1, dz: 0 },
+    ],
+    ways: [
+      [
+        [0, 0, 15.8],
+        [0, 3.0, 10.8],
+        [0, 6.0, 5.9],
+        [0, 9.0, 0.8],
+        [0, 9.0, -1.5],
+      ],
+      [
+        [15.2, 0, 0],
+        [10.7, 0, 0],
+        [10.7, 3.0, -9.2],
+        [12.9, 3.0, -9.2],
+        [12.9, 3.0, -1.2],
+        [4.0, 3.0, -1.2],
+        [-7.2, 3.0, -1.2],
+        [-7.2, 6.0, -8.8],
+        [1.4, 9.0, -8.8],
+        [1.4, 9.0, -6.6],
+        [0, 9.0, -6.6],
+        [0, 9.0, -1.5],
+      ],
+    ],
+    skyExceptions: [
+      { where: 'way', wi: 0, pi: 0, reason: 'Foot of open-air grand ceremonial south temple stair (open sky)' },
+      { where: 'way', wi: 0, pi: 1, reason: 'Open-air Terrace 1 landing on grand south stair (open sky)' },
+      { where: 'way', wi: 0, pi: 2, reason: 'Open-air Terrace 2 landing on grand south stair (open sky)' },
+      { where: 'way', wi: 0, pi: 3, reason: 'Open-air summit forecourt outside temple shrine portal (open sky)' },
+      { where: 'way', wi: 1, pi: 0, reason: 'Outside approach east of temple ground portal (open sky)' },
+      { where: 'way', wi: 1, pi: 2, reason: 'Open-air East Terrace 1 at top of interior stair 1 (open sky)' },
+      { where: 'way', wi: 1, pi: 3, reason: 'Open-air East Terrace 1 outer walkway bypassing stair hole (open sky)' },
+      { where: 'way', wi: 1, pi: 4, reason: 'Open-air East Terrace 1 outside Tier 2 door (open sky)' },
+      { where: 'way', wi: 1, pi: 7, reason: 'Open-air West Terrace 2 at top of interior stair 2 (open sky)' },
+      { where: 'way', wi: 1, pi: 8, reason: 'Open-air north summit landing at top of rear stair (open sky)' },
+      { where: 'way', wi: 1, pi: 9, reason: 'Open-air north summit landing turning toward shrine (open sky)' },
+      { where: 'way', wi: 1, pi: 10, reason: 'Open-air north summit bridge outside shrine door (open sky)' },
+    ],
+    build: buildTemple,
+  },
+
+  plane: {
+    name: 'Vrak letadla Kvak Air 04',
+    w: 36, d: 28, h: 10.5,
+    maps: ['jungle'],
+    entrances: [
+      { x: 11.4, z: 0, y: 0.35, dx: -1, dz: 0 },
+      { x: -1.8, z: 0, y: 0.35, dx: -1, dz: 0 },
+      { x: 1.8, z: 0, y: 0.35, dx: 1, dz: 0 },
+    ],
+    ways: [
+      [
+        [-5.1, 0, 12.6],
+        [-5.1, 3.65, 2.0],
+        [-5.1, 3.65, 0],
+        [-9.0, 3.65, 0],
+      ],
+    ],
+    skyExceptions: [
+      { where: 'way', wi: 0, pi: 0, reason: 'Jungle clearing approach at tip of bent south wing ramp (open sky)' },
+      { where: 'way', wi: 0, pi: 1, reason: 'Top of bent south wing meeting open-air fuselage roof (open sky)' },
+      { where: 'way', wi: 0, pi: 2, reason: 'Open-air crashed fuselage spine vantage (open sky)' },
+      { where: 'way', wi: 0, pi: 3, reason: 'Open-air front fuselage spine above cockpit (open sky)' },
+    ],
+    build: buildPlane,
+  },
+
+  treevillage: {
+    name: 'Stromová vesnice Větvov',
+    w: 34, d: 30, h: 17.5,
+    maps: ['jungle'],
+    entrances: [
+      { x: 0, z: 10.45, y: 0, dx: 0, dz: -1 },
+      { x: 0, z: 4.95, y: 0, dx: 0, dz: 1 },
+      { x: -3.25, z: 7.8, y: 0, dx: 1, dz: 0 },
+    ],
+    ways: [
+      [
+        [-3.4, 0, 11.4],
+        [-12.8, 1.8, 11.4],
+        [-12.8, 3.6, 3.3],
+        [-5.2, 3.6, 4.2],
+        [5.2, 5.4, 4.2],
+        [6.8, 5.4, 2.8],
+        [6.8, 7.2, -7.0],
+        [0.2, 7.2, -7.0],
+      ],
+    ],
+    skyExceptions: [
+      { where: 'way', wi: 0, pi: 0, reason: 'Open-air jungle clearing foot of SW tree stair (open sky)' },
+      { where: 'way', wi: 0, pi: 1, reason: 'Open-air SW tree stair mid-landing (open sky)' },
+      { where: 'way', wi: 0, pi: 2, reason: 'Open-air Tree 1 timber platform deck (open sky)' },
+      { where: 'way', wi: 0, pi: 3, reason: 'Open-air Tree 1 deck entering rope bridge 1 (open sky)' },
+      { where: 'way', wi: 0, pi: 4, reason: 'Open-air Tree 2 timber platform deck (open sky)' },
+      { where: 'way', wi: 0, pi: 5, reason: 'Open-air Tree 2 deck entering rope bridge 2 (open sky)' },
+      { where: 'way', wi: 0, pi: 6, reason: 'Open-air Tree 3 Chief deck outside longhouse door (open sky)' },
+    ],
+    build: buildTreeVillage,
+  },
+
+  camp: {
+    name: 'Výzkumný tábor Džungle-7',
+    w: 32, d: 26, h: 15,
+    maps: ['jungle'],
+    entrances: [
+      { x: -7.6, z: -2.75, y: 0, dx: 0, dz: -1 },
+      { x: -2.75, z: -5.6, y: 0, dx: -1, dz: 0 },
+      { x: -8.0, z: 2.75, y: 0, dx: 0, dz: 1 },
+      { x: 3.55, z: 6.3, y: 0, dx: 1, dz: 0 },
+    ],
+    ways: [
+      [
+        [11.6, 0, -2.4],
+        [11.6, 3.0, -10.4],
+        [13.6, 3.0, -10.4],
+        [13.6, 6.0, -2.5],
+        [9.3, 6.0, -2.5],
+        [9.3, 6.0, -6.5],
+        [7.9, 6.0, -6.5],
+      ],
+    ],
+    skyExceptions: [
+      { where: 'way', wi: 0, pi: 0, reason: 'Open-air camp clearing at foot of watchtower stair (open sky)' },
+      { where: 'way', wi: 0, pi: 1, reason: 'Open-air watchtower mid-landing at 3 m (open sky)' },
+      { where: 'way', wi: 0, pi: 2, reason: 'Open-air watchtower mid-landing turn (open sky)' },
+      { where: 'way', wi: 0, pi: 3, reason: 'Open-air watchtower upper arrival landing (open sky)' },
+      { where: 'way', wi: 0, pi: 4, reason: 'Open-air watchtower entry catwalk outside roof eaves (open sky)' },
+    ],
+    build: buildCamp,
+  },
+
+  idol: {
+    name: 'Hlava kamenného boha Kvakotl',
+    w: 28, d: 30, h: 17.5,
+    maps: ['jungle'],
+    entrances: [
+      { x: 0, z: 7.25, y: 0, dx: 0, dz: -1 },
+      { x: 0, z: -7.55, y: 0, dx: 0, dz: 1 },
+      { x: -6.95, z: -4.1, y: 0, dx: 1, dz: 0 },
+    ],
+    ways: [
+      [
+        [0, 0, 10.6],
+        [0, 0, 5.4],
+        [5.3, 0, 5.4],
+        [5.3, 3.6, -2.6],
+        [5.3, 3.6, -5.6],
+        [-4.6, 7.2, -5.6],
+        [-5.0, 10.8, 3.3],
+        [0, 10.8, 3.3],
+      ],
+    ],
+    skyExceptions: [
+      { where: 'way', wi: 0, pi: 0, reason: 'Open-air jungle clearing in front of idol mouth entrance (open sky)' },
+      { where: 'way', wi: 0, pi: 6, reason: 'Open-air idol crown terrace emerging from cave stair hatch (open sky)' },
+      { where: 'way', wi: 0, pi: 7, reason: 'Open-air idol crown terrace panoramic summit (open sky)' },
+    ],
+    build: buildIdol,
   },
 };

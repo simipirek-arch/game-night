@@ -765,13 +765,14 @@ export const LANDMARK_PROPS = {
     }
   },
 
-  /** Clean two-tone painted Czech panelák stairwell plaster wall lining (front faces -Z). */
+  /** Clean two-tone interior wall lining (plaster by default, or wood/log cladding via lowMat/hiMat; front faces -Z). */
   lm_stairwell_wall(m, p) {
     const w = p.w ?? 5.4, h = p.h ?? 2.8, bandH = p.bandH ?? 1.25;
     const lowC = p.lowC ?? 0x7da393, hiC = p.hiC ?? 0xebe4d4, stripeC = p.stripeC ?? 0x4f7062;
-    face(m, 'plaster', 0, 0, -0.02, w, bandH, lowC);
+    const lowMat = p.lowMat ?? 'plaster', hiMat = p.hiMat ?? 'plaster';
+    face(m, lowMat, 0, 0, -0.02, w, bandH, lowC);
     face(m, 'plain', 0, bandH, -0.024, w, 0.07, stripeC);
-    face(m, 'plaster', 0, bandH + 0.07, -0.02, w, Math.max(0.1, h - bandH - 0.07), hiC);
+    face(m, hiMat, 0, bandH + 0.07, -0.02, w, Math.max(0.1, h - bandH - 0.07), hiC);
   },
 
   /** Steel apartment mailbox bank (front faces -Z). */
@@ -1160,6 +1161,19 @@ export const LANDMARK_PROPS = {
       const p0 = [Math.sin(a0) * rOut, 7.9, -Math.cos(a0) * rOut], p1 = [Math.sin(a1) * rOut, 7.9, -Math.cos(a1) * rOut];
       m.tube('stone', p0, p1, 0.24, 0.24, 6, trim, { caps: false });
     }
+    // Fill the 4 diagonal corner triangles of the outer balcony (y = 3.735..4.015) from above & below so no inner wood shows!
+    const topMat = ctx.city ? 'plain' : 'stone', topCol = lin(ctx.city ? SNOW : 0xb2ada4), botCol = shade(0xb2ada4, 0.7);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const topA = [sx * 6.42, 4.015, sz * 6.42], topB = [sx * 6.42, 4.015, sz * 3.35], topC = [sx * 3.35, 4.015, sz * 6.42];
+      const botA = [sx * 6.42, 3.735, sz * 6.42], botB = [sx * 6.42, 3.735, sz * 3.35], botC = [sx * 3.35, 3.735, sz * 6.42];
+      if (sx * sz > 0) {
+        m.poly(topMat, [topA, topB, topC], null, topCol);
+        m.poly('stone', [botA, botC, botB], null, botCol);
+      } else {
+        m.poly(topMat, [topA, topC, topB], null, topCol);
+        m.poly('stone', [botA, botB, botC], null, botCol);
+      }
+    }
   },
 
   /** Giant brass-and-steel refractor telescope on equatorial fork mount angled up through the -Z dome slit. */
@@ -1349,5 +1363,681 @@ export const LANDMARK_PROPS = {
     m.cyl('metal', 0, 0.78, 0, 0.24, 0.28, DARK, 8, 0.42);
     m.ball('glow', 0, 1.08, 0, 0.26, 0xff7b24, 0.8, 6);
     m.cyl('glow', 0, 1.12, 0, 0.16, 0.38, 0xffd252, 5, 0.02);
+  },
+
+  /** Mounted cabin/camp wall gear (kind: 'tools' | 'snowshoes' | 'map' | 'saw'; front faces -Z). */
+  lm_wall_gear(m, p) {
+    const kind = p.kind ?? 'tools';
+    if (kind === 'snowshoes') {
+      for (const s of [-1, 1]) {
+        m.tube('wood', [s * 0.24, -0.45, -0.05], [-s * 0.24, 0.52, -0.05], 0.04, 0.04, 5, 0x8a5e38);
+        m.tube('wood', [s * 0.34, -0.25, -0.06], [-s * 0.14, 0.45, -0.06], 0.028, 0.028, 4, 0x6e4a2b);
+        m.tube('wood', [s * 0.12, -0.35, -0.06], [-s * 0.34, 0.35, -0.06], 0.028, 0.028, 4, 0x6e4a2b);
+        m.box('cloth', s * 0.04, 0.04, -0.08, 0.22, 0.14, 0.04, 0x5c341c);
+      }
+      return;
+    }
+    if (kind === 'map') {
+      m.box('wood', 0, 0, -0.03, 1.38, 1.02, 0.06, 0x5c3c24);
+      face(m, 'plain', 0, 0.06, -0.065, 1.24, 0.9, 0xe8d9b5);
+      face(m, 'plain', -0.18, 0.2, -0.07, 0.5, 0.38, 0x7da362);
+      face(m, 'plain', 0.24, 0.38, -0.07, 0.42, 0.42, 0x8db2c7);
+      m.tube('plain', [-0.45, 0.18, -0.075], [0.42, 0.78, -0.075], 0.018, 0.018, 4, 0xc8372d, { caps: false });
+      m.ball('glow', 0.22, 0.62, -0.08, 0.05, 0xff453a, 1, 5);
+      return;
+    }
+    if (kind === 'saw') {
+      m.box('wood', 0, 0.18, -0.03, 1.85, 0.12, 0.06, 0x5c3c24);
+      m.box('metal', 0, 0.1, -0.07, 1.68, 0.22, 0.03, 0xb8c0c8);
+      for (const s of [-1, 1]) m.cyl('wood', s * 0.86, 0.02, -0.1, 0.045, 0.36, 0x8a5e38, 6);
+      return;
+    }
+    // Tool rack: wooden rail + axe, mallet & hand saw
+    m.box('wood', 0, 0.48, -0.04, 1.45, 0.14, 0.08, 0x5c3c24);
+    m.cyl('wood', -0.45, -0.12, -0.08, 0.035, 0.72, 0x9c6e42, 5);
+    m.box('metal', -0.36, 0.44, -0.08, 0.24, 0.16, 0.05, 0xa8b0b8);
+    m.cyl('wood', 0.0, 0.0, -0.08, 0.035, 0.6, 0x9c6e42, 5);
+    m.box('metal', 0.0, 0.46, -0.08, 0.28, 0.12, 0.1, IRON);
+    m.box('metal', 0.46, 0.0, -0.08, 0.16, 0.56, 0.03, 0xc0c8d0);
+    m.box('wood', 0.46, 0.46, -0.08, 0.2, 0.14, 0.06, 0x7a4a2a);
+  },
+
+  /** Unrolled fabric sleeping mat / camp bedroll with bolster & blanket. */
+  lm_bedroll(m, p) {
+    const c = p.c ?? 0x8f2d24;
+    m.box('cloth', 0, 0, 0, 1.86, 0.09, 0.86, 0x4b5c42);
+    m.box('cloth', 0.18, 0.09, 0, 1.38, 0.09, 0.8, c);
+    m.tube('cloth', [-0.72, 0.18, -0.38], [-0.72, 0.18, 0.38], 0.14, 0.14, 7, 0xd8cdb2);
+  },
+
+  // -------------------------------------------------------------------------
+  // Batch 3 (Jungle) Landmark Props — Zero snow/icicles, organic shapes!
+  // -------------------------------------------------------------------------
+
+  /** Hanging twisted jungle liana vine curtain dangling from y = 0 along local X. */
+  lm_vine_curtain(m, p) {
+    const w = p.w ?? 4.8, h = p.h ?? 2.6, n = p.n ?? Math.max(4, Math.round(w * 1.4));
+    for (let i = 0; i < n; i++) {
+      const x = -w / 2 + ((i + 0.5) * w) / n;
+      const len = h * (0.55 + ((i * 11) % 7) * 0.07);
+      const sw = ((i % 2) * 2 - 1) * 0.14;
+      m.tube('moss', [x, 0.05, 0], [x + sw, -len * 0.5, -0.06], 0.045, 0.032, 4, 0x3b6e2e, { caps: false });
+      m.tube('moss', [x + sw, -len * 0.5, -0.06], [x - sw * 0.6, -len, -0.02], 0.032, 0.015, 4, 0x4e8538, { caps: false });
+      if (i % 2 === 0) m.ball('moss', x + sw * 0.8, -len * 0.45, -0.08, 0.16, 0x487d32, 1.2, 5);
+    }
+  },
+
+  /** Sprawling organic jungle tree roots piercing/climbing over stone walls or floors. */
+  lm_roots(m, p) {
+    const s = p.s ?? 1.0, c = 0x5c422a;
+    const branches = [
+      [[0, 0, 0], [0.5 * s, 0.8 * s, -0.15 * s], [0.9 * s, 1.9 * s, -0.08 * s], [0.4 * s, 2.9 * s, 0.04 * s]],
+      [[0, 0, 0], [-0.45 * s, 0.9 * s, -0.18 * s], [-1.05 * s, 1.75 * s, -0.1 * s], [-1.45 * s, 2.6 * s, 0.02 * s]],
+      [[0.2 * s, 0.1 * s, -0.05 * s], [1.1 * s, 0.35 * s, -0.45 * s], [1.9 * s, 0.1 * s, -0.95 * s]],
+      [[-0.2 * s, 0.1 * s, -0.05 * s], [-1.05 * s, 0.3 * s, -0.4 * s], [-1.8 * s, 0.08 * s, -0.85 * s]],
+    ];
+    for (const pts of branches) {
+      for (let i = 0; i < pts.length - 1; i++) {
+        const r0 = (0.16 - i * 0.035) * s, r1 = Math.max(0.03, r0 - 0.035 * s);
+        m.tube('logs', pts[i], pts[i + 1], r0, r1, 5, i % 2 ? 0x4a3520 : c);
+      }
+    }
+    m.ball('moss', 0, 0.45 * s, -0.18 * s, 0.32 * s, 0x3f7030, 0.7, 5);
+  },
+
+  /** Lush tropical jungle fern clump with arching radiating fronds. */
+  lm_fern(m, p) {
+    const s = p.s ?? 1.0, n = p.n ?? 7;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * PI * 2 + (i % 2) * 0.2;
+      const dx = Math.cos(a), dz = Math.sin(a), len = (0.85 + (i % 3) * 0.22) * s;
+      const p0 = [0, 0.05, 0], p1 = [dx * len * 0.55, 0.52 * s, dz * len * 0.55], p2 = [dx * len, 0.24 * s, dz * len];
+      const wx = -dz * 0.18 * s, wz = dx * 0.18 * s, col = i % 2 ? 0x3b7a2e : 0x529438;
+      // Double-sided frond blades
+      m.poly('moss', [p0, [p1[0] + wx, p1[1], p1[2] + wz], p2, [p1[0] - wx, p1[1], p1[2] - wz]], null, lin(col));
+      m.poly('moss', [p0, [p1[0] - wx, p1[1], p1[2] - wz], p2, [p1[0] + wx, p1[1], p1[2] + wz]], null, shade(col, 0.8));
+    }
+  },
+
+  /** Carved ancient Mesoamerican stone fire bowl with glowing embers & flame tongues. */
+  lm_fire_bowl(m, p) {
+    const s = p.s ?? 1.0;
+    m.cyl('stone', 0, 0, 0, 0.46 * s, 0.28 * s, 0x7d7a6c, 8, 0.36 * s);
+    m.cyl('stone', 0, 0.28 * s, 0, 0.24 * s, 0.42 * s, 0x8f8a78, 8, 0.52 * s);
+    m.cyl('stone', 0, 0.7 * s, 0, 0.54 * s, 0.22 * s, 0x6b685c, 8, 0.58 * s);
+    m.ball('glow', 0, 0.94 * s, 0, 0.34 * s, 0xff7824, 0.72, 6);
+    m.cyl('glow', 0, 0.98 * s, 0, 0.22 * s, 0.48 * s, 0xffd24a, 5, 0.02);
+  },
+
+  /** Flaming jungle temple/cave wall torch sconce (front faces -Z). */
+  lm_torch(m) {
+    m.box('metal', 0, -0.1, -0.05, 0.14, 0.32, 0.1, IRON);
+    m.tube('wood', [0, -0.05, -0.08], [0, 0.42, -0.34], 0.045, 0.07, 5, 0x5c3c24);
+    m.ball('glow', 0, 0.5, -0.37, 0.12, 0xff8224, 1.35, 5);
+    m.cyl('glow', 0, 0.56, -0.37, 0.07, 0.22, 0xffe066, 4, 0.01);
+  },
+
+  /** Ancient carved Mesoamerican glyph stone relief wall panel (front faces -Z). */
+  lm_glyph_wall(m, p) {
+    const w = p.w ?? 4.2, h = p.h ?? 2.4, c = p.c ?? 0x8f8872;
+    m.box('stone', 0, 0, -0.06, w, h, 0.12, shade(c, 0.82));
+    m.box('stone', 0, 0.12, -0.11, w - 0.26, h - 0.24, 0.06, c);
+    // Stepped glyph blocks & golden duck-sun relief emblem
+    const cols = Math.max(3, Math.round(w / 0.85));
+    for (let i = 0; i < cols; i++) {
+      const x = -w * 0.36 + (i * w * 0.72) / (cols - 1);
+      m.box('stone', x, 0.28, -0.15, 0.42, 0.42, 0.06, shade(c, 1.12));
+      m.box('stone', x, h - 0.72, -0.15, 0.42, 0.42, 0.06, shade(c, 1.12));
+    }
+    m.cyl('plain', 0, h * 0.5, -0.13, 0.38, 0.06, GOLD, 8);
+    m.box('moss', -w * 0.32, h - 0.32, -0.14, 0.85, 0.24, 0.08, 0x4a7534);
+  },
+
+  /** Ceremonial Mesoamerican stepped stone altar with golden duck-god idol & jade bowls. */
+  lm_temple_altar(m) {
+    m.box('stone', 0, 0, 0, 2.8, 0.42, 1.8, 0x7d7868);
+    m.box('stone', 0, 0.42, 0, 2.2, 0.68, 1.35, 0x948d78);
+    m.box('stone', 0, 1.1, 0, 2.35, 0.1, 1.48, 0xaba48e);
+    // Golden duck-god idol statuette & twin glowing jade crystals
+    m.cyl('plain', 0, 1.2, 0, 0.24, 0.55, GOLD, 8, 0.18);
+    m.ball('plain', 0, 1.82, 0, 0.22, GOLD, 1, 7);
+    m.box('plain', 0, 1.78, -0.22, 0.14, 0.08, 0.18, 0xd88224); // golden beak!
+    for (const sx of [-0.78, 0.78]) {
+      m.cyl('glow', sx, 1.2, -0.1, 0.14, 0.42, 0x4ef0a8, 5, 0.02);
+      m.cyl('stone', sx, 1.2, 0.25, 0.16, 0.18, 0x6b685c, 6);
+    }
+  },
+
+  /** Carved Mesoamerican temple ruins & relics (kind: 'statue' | 'broken_col' | 'rubble' | 'offering'). */
+  lm_temple_ruin(m, p) {
+    const kind = p.kind ?? 'statue', st = 0x8a836e, dk = 0x6b6654, moss = 0x4c7834;
+    if (kind === 'broken_col') {
+      // Stump of fluted stone column + fallen broken drum lying beside it with moss
+      m.box('stone', -0.45, 0, 0, 1.1, 0.28, 1.1, dk);
+      m.cyl('stone', -0.45, 0.28, 0, 0.44, 1.15, st, 8, 0.42);
+      m.tube('stone', [0.15, 0.42, 0.2], [1.45, 0.42, -0.35], 0.42, 0.4, 8, shade(st, 0.94));
+      m.ball('moss', -0.45, 1.44, 0, 0.34, moss, 0.45, 5);
+      m.ball('stone', 0.4, 0.18, 0.55, 0.26, dk, 0.65, 5);
+      return;
+    }
+    if (kind === 'rubble') {
+      // Mossy fallen stone blocks & carved lintel rubble providing waist-high cover
+      m.box('stone', -0.35, 0, 0.1, 1.15, 0.72, 0.95, st, { top: ['moss', moss] });
+      m.box('stone', 0.55, 0, -0.15, 0.88, 0.52, 0.82, dk);
+      m.box('stone', -0.05, 0.68, -0.05, 0.76, 0.44, 0.68, shade(st, 1.06), { top: ['moss', moss] });
+      m.ball('stone', 0.85, 0.2, 0.42, 0.28, st, 0.65, 5);
+      return;
+    }
+    if (kind === 'offering') {
+      // Low carved offering plinth with golden goblets, jade bowls & ritual urn
+      m.box('stone', 0, 0, 0, 1.35, 0.82, 0.85, st);
+      m.box('stone', 0, 0.82, 0, 1.48, 0.1, 0.96, shade(st, 1.1));
+      m.cyl('plain', -0.38, 0.92, 0, 0.14, 0.36, GOLD, 7, 0.18);
+      m.cyl('glow', 0.02, 0.92, -0.08, 0.12, 0.28, 0x4ef0a8, 6, 0.04);
+      m.ball('stone', 0.42, 1.1, 0.04, 0.2, 0x9c623c, 1.15, 6); // terracotta urn
+      return;
+    }
+    // Seated carved stone duck-warrior guardian statue (front faces -Z)
+    m.box('stone', 0, 0, 0, 1.25, 0.45, 1.25, dk);
+    m.box('stone', 0, 0.45, 0.08, 0.92, 1.15, 0.86, st);
+    m.ball('stone', 0, 1.88, 0.02, 0.42, shade(st, 1.05), 1.05, 7);
+    m.box('stone', 0, 1.82, -0.44, 0.24, 0.14, 0.3, 0xb89c5c); // carved stone beak
+    for (const s of [-1, 1]) {
+      m.ball('glow', s * 0.18, 1.98, -0.34, 0.06, 0x6bffa8, 1, 5);
+      m.box('stone', s * 0.56, 0.72, -0.1, 0.22, 0.72, 0.42, shade(st, 0.92));
+    }
+    m.box('plain', 0, 2.28, 0.02, 0.95, 0.24, 0.26, GOLD); // feathered warrior crest
+  },
+
+  /**
+   * Authentic canvas jungle expedition tent: sagging double-sided canvas roof (ny < 0 inside!),
+   * protruding wooden ridge & corner poles, guy ropes with wooden pegs, rolled-up canvas door flaps,
+   * and stitched olive canvas patches! Local origin at centre of floor; openings via p.doors.
+   */
+  lm_expedition_tent(m, p) {
+    const w = p.w ?? 9.2, d = p.d ?? 7.0, eave = p.eave ?? 2.55, peak = p.peak ?? 4.45;
+    const hw = w / 2, hd = d / 2, canvas = p.canvas ?? 0xc9bc98, roofC = p.roofC ?? 0x5c6e4b, inC = 0xb0a37e;
+    const patchC = shade(canvas, 0.84), poleC = 0x6e4a2b, ropeC = 0xd4be8e;
+    const doors = p.doors ?? []; // [{ side: 'n'|'s'|'e'|'w', pos, w }]
+
+    // 1. Sagging double-sided pitched canvas roof along X (4 bays, 0.22 m natural sag between ridge poles!)
+    const segs = 4, ov = 0.45, sagAt = (t) => Math.sin(t * PI * 2) ** 2 * 0.2;
+    for (let i = 0; i < segs; i++) {
+      const t0 = i / segs, t1 = (i + 1) / segs;
+      const x0 = -hw - ov + t0 * (w + ov * 2), x1 = -hw - ov + t1 * (w + ov * 2);
+      const yR0 = peak - sagAt(t0), yR1 = peak - sagAt(t1);
+      const yE0 = eave - sagAt(t0) * 0.35, yE1 = eave - sagAt(t1) * 0.35;
+      const cOut = shade(roofC, 0.94 + (i % 2) * 0.08);
+      // North slope (-Z): outer UP (ny > 0) & inner DOWN (ny < 0)
+      quad(m, 'cloth', [x0, yE0, -hd - ov], [x0, yR0, 0], [x1, yR1, 0], [x1, yE1, -hd - ov], cOut);
+      quad(m, 'cloth', [x1, yE1 - 0.05, -hd - ov], [x1, yR1 - 0.05, 0], [x0, yR0 - 0.05, 0], [x0, yE0 - 0.05, -hd - ov], inC);
+      // South slope (+Z): outer UP (ny > 0) & inner DOWN (ny < 0)
+      quad(m, 'cloth', [x0, yR0, 0], [x0, yE0, hd + ov], [x1, yE1, hd + ov], [x1, yR1, 0], shade(cOut, 0.96));
+      quad(m, 'cloth', [x1, yR1 - 0.05, 0], [x1, yE1 - 0.05, hd + ov], [x0, yE0 - 0.05, hd + ov], [x0, yR0 - 0.05, 0], shade(inC, 0.94));
+    }
+    // Double-sided canvas gable triangles on West (-hw) and East (+hw)
+    for (const s of [-1, 1]) {
+      const gx = s * hw;
+      const out = s < 0 ? [[gx, eave, hd], [gx, eave, -hd], [gx, peak, 0]] : [[gx, eave, -hd], [gx, eave, hd], [gx, peak, 0]];
+      m.poly('cloth', out, null, lin(canvas));
+      m.poly('cloth', out.slice().reverse(), null, lin(inC));
+    }
+    // Protruding wooden ridge pole, 3 upright interior/gable poles & corner eave poles
+    m.tube('wood', [-hw - 0.8, peak - 0.08, 0], [hw + 0.8, peak - 0.08, 0], 0.075, 0.075, 6, poleC);
+    for (const sx of [-hw, hw]) {
+      m.cyl('wood', sx, 0, 0, 0.08, peak + 0.32, poleC, 6);
+      for (const sz of [-hd, hd]) m.cyl('wood', sx, 0, sz, 0.065, eave + 0.25, poleC, 6);
+    }
+    // Stitched canvas fabric walls with door openings, rolled-up door flaps & sewn repair patches!
+    const drawWall = (side, len, fixed, isX) => {
+      const door = doors.find((o) => o.side === side);
+      const a0 = -len / 2, a1 = len / 2;
+      const spans = door ? [[a0, door.pos - door.w / 2], [door.pos + door.w / 2, a1]] : [[a0, a1]];
+      for (const [s0, s1] of spans) {
+        if (s1 - s0 < 0.08) continue;
+        const mid = (s0 + s1) / 2, sw = s1 - s0;
+        if (isX) {
+          m.box('cloth', mid, 0, fixed, sw, eave, 0.08, canvas);
+          m.box('cloth', mid, 0.9, fixed + (side === 's' ? 0.045 : -0.045), Math.min(1.1, sw * 0.45), 0.72, 0.02, patchC);
+        } else {
+          m.box('cloth', fixed, 0, mid, 0.08, eave, sw, canvas);
+          m.box('cloth', fixed + (side === 'e' ? 0.045 : -0.045), 0.9, mid, 0.02, 0.72, Math.min(1.1, sw * 0.45), patchC);
+        }
+      }
+      if (door) {
+        // Rolled-up canvas door flap tied above & two vertical tied-back side rolls!
+        const dw = door.w, dp = door.pos;
+        if (isX) {
+          m.tube('cloth', [dp - dw / 2, eave - 0.16, fixed], [dp + dw / 2, eave - 0.16, fixed], 0.16, 0.16, 7, shade(canvas, 0.9));
+          for (const sx of [-1, 1]) {
+            m.tube('cloth', [dp + sx * (dw / 2 + 0.06), 0.08, fixed], [dp + sx * (dw / 2 + 0.06), eave - 0.12, fixed], 0.15, 0.14, 7, shade(canvas, 0.88));
+            m.cyl('plain', dp + sx * (dw / 2 + 0.06), 1.15, fixed, 0.165, 0.06, ropeC, 6);
+          }
+        } else {
+          m.tube('cloth', [fixed, eave - 0.16, dp - dw / 2], [fixed, eave - 0.16, dp + dw / 2], 0.16, 0.16, 7, shade(canvas, 0.9));
+          for (const sz of [-1, 1]) {
+            m.tube('cloth', [fixed, 0.08, dp + sz * (dw / 2 + 0.06)], [fixed, eave - 0.12, dp + sz * (dw / 2 + 0.06)], 0.15, 0.14, 7, shade(canvas, 0.88));
+            m.cyl('plain', fixed, 1.15, dp + sz * (dw / 2 + 0.06), 0.165, 0.06, ropeC, 6);
+          }
+        }
+      }
+    };
+    drawWall('n', w, -hd, true);
+    drawWall('s', w, hd, true);
+    drawWall('w', d, -hw, false);
+    drawWall('e', d, hw, false);
+    // Taut canvas guy-ropes sloping from corner & mid-eave poles down to wooden ground pegs!
+    for (const sx of [-hw, 0, hw]) {
+      for (const sz of [-1, 1]) {
+        const zTop = sz * (hd + ov * 0.85), zPeg = sz * (hd + 1.45);
+        // Skip guy rope if it would cross a North/South doorway
+        const blocked = doors.some((o) => o.side === (sz < 0 ? 'n' : 's') && Math.abs(sx - o.pos) < o.w * 0.65);
+        if (blocked) continue;
+        m.tube('plain', [sx, eave - 0.05, zTop], [sx, 0.06, zPeg], 0.018, 0.018, 3, ropeC, { caps: false });
+        m.tube('wood', [sx, 0, zPeg], [sx, 0.28, zPeg + sz * 0.12], 0.04, 0.03, 4, poleC);
+      }
+    }
+  },
+  /** Double-sided stepped Mesoamerican temple corbel roof + carved roof comb (ny < 0 inside!). */
+  lm_corbel_roof(m, p) {
+    const w = p.w ?? 9.2, d = p.d ?? 6.4, h = p.h ?? 2.4, hw = w / 2, hd = d / 2, c = p.c ?? 0x8f8872;
+    // Downward-facing solid vaulted ceiling slab (ny < 0 -> front-facing from below!)
+    quad(m, 'stone', [-hw + 0.2, 0.02, -hd + 0.2], [hw - 0.2, 0.02, -hd + 0.2], [hw - 0.2, 0.02, hd - 0.2], [-hw + 0.2, 0.02, hd - 0.2], shade(c, 0.62));
+    // 3 stepped limestone corbel tiers + ornate mossy crest comb
+    for (let i = 0; i < 3; i++) {
+      const tw = w - i * 1.4, td = d - i * 1.1, y = i * (h * 0.26);
+      m.box('stone', 0, y, 0, tw, h * 0.28, td, shade(c, 0.92 + i * 0.06), { top: ['moss', 0x567d3a], bottom: i === 0 });
+    }
+    m.box('stone', 0, h * 0.78, 0, w * 0.56, h * 0.42, 0.52, shade(c, 1.05));
+    for (let i = -2; i <= 2; i++) m.box('stone', i * 0.9, h * 1.16, 0, 0.48, 0.35, 0.56, GOLD);
+  },
+
+  /**
+   * Organic curved 12-sided ribbed aluminum cargo-plane fuselage section along local X.
+   * Outer weathered skin faces outward/up (ny > 0), inner structural skin faces inward/down (ny < 0)!
+   * Supports nose cone + cockpit windshield (p.nose) or tapered tail cone + tall vertical tail fin (p.tail).
+   */
+  lm_plane_fuselage(m, p) {
+    const len = p.len ?? 10.0, r = p.r ?? 2.25, ri = r - 0.16, hl = len / 2;
+    const cOut = p.c ?? 0x6f7c62, cIn = 0x4c545c, seg = 10, aMin = -0.62, aMax = PI + 0.62;
+    const cy = 1.65;
+    const pt = (x, rad, a) => [x, cy + Math.sin(a) * rad, Math.cos(a) * rad];
+    const bays = Math.max(3, Math.round(len / 2.2));
+    for (let b = 0; b < bays; b++) {
+      const x0 = -hl + (b * len) / bays, x1 = -hl + ((b + 1) * len) / bays;
+      for (let i = 0; i < seg; i++) {
+        const a0 = aMin + ((aMax - aMin) * i) / seg, a1 = aMin + ((aMax - aMin) * (i + 1)) / seg;
+        const Ao = pt(x0, r, a0), Bo = pt(x1, r, a0), Co = pt(x1, r, a1), Do = pt(x0, r, a1);
+        const Ai = pt(x0, ri, a0), Bi = pt(x1, ri, a0), Ci = pt(x1, ri, a1), Di = pt(x0, ri, a1);
+        const band = i === 2 || i === seg - 3 ? 0xc8372d : (i >= 3 && i <= seg - 4 ? mix(cOut, 0xdcd6c2, 0.55) : cOut);
+        quad(m, 'metal', Ao, Bo, Co, Do, shade(band, 0.9 + (b % 2) * 0.08));
+        quad(m, 'metal', Di, Ci, Bi, Ai, shade(cIn, 0.85 + (i % 2) * 0.12));
+      }
+      // Interior curved structural aluminum rib ring at bay boundary
+      if (b > 0) {
+        for (let i = 0; i < seg; i++) {
+          const a0 = aMin + ((aMax - aMin) * i) / seg, a1 = aMin + ((aMax - aMin) * (i + 1)) / seg;
+          m.tube('metal', pt(x0, ri - 0.05, a0), pt(x0, ri - 0.05, a1), 0.07, 0.07, 4, 0x363d44, { caps: false });
+        }
+      }
+      // Round cabin porthole windows on BOTH outer & inner sides of each bay!
+      const xm = (x0 + x1) * 0.5;
+      for (const s of [-1, 1]) {
+        m.tube('plain', [xm, 1.9, s * (r - 0.02)], [xm, 1.9, s * (r + 0.05)], 0.34, 0.34, 8, IRON);
+        m.tube('glow', [xm, 1.9, s * (r + 0.02)], [xm, 1.9, s * (r + 0.06)], 0.25, 0.25, 8, 0x88b4cc);
+        m.tube('glow', [xm, 1.9, s * (ri - 0.04)], [xm, 1.9, s * (ri + 0.01)], 0.25, 0.25, 8, 0x88b4cc);
+      }
+    }
+    // Torn jagged aluminum break edge plates
+    if (p.tornSide) {
+      const tx = p.tornSide === 'right' ? hl : -hl;
+      const dir = p.tornSide === 'right' ? 1 : -1;
+      for (let i = 0; i < seg; i++) {
+        const a0 = aMin + ((aMax - aMin) * i) / seg, a1 = aMin + ((aMax - aMin) * (i + 1)) / seg;
+        const j0 = 0.2 + ((i * 5) % 4) * 0.22;
+        const p0 = pt(tx, r, a0), p1 = pt(tx, r, a1), p2 = pt(tx + dir * j0, r - 0.08, (a0 + a1) * 0.5);
+        m.poly('metal', [p0, p1, p2], null, shade(cOut, 0.72));
+        m.poly('metal', [p2, p1, p0], null, shade(cIn, 0.75));
+      }
+    }
+    // Tapered aerodynamic Nose Cone + slanted wrap-around cockpit windshield at -X end
+    if (p.nose) {
+      const xStart = -hl, xMid = -hl - 2.2, xTip = -hl - 3.8;
+      for (let i = 0; i < seg; i++) {
+        const a0 = aMin + ((aMax - aMin) * i) / seg, a1 = aMin + ((aMax - aMin) * (i + 1)) / seg;
+        const A = pt(xStart, r, a0), B = pt(xMid, r * 0.62, a0), C = pt(xMid, r * 0.62, a1), D = pt(xStart, r, a1);
+        const col = i >= 2 && i <= seg - 3 ? 0x263b4d : cOut; // wrap-around cockpit windshield glass!
+        quad(m, 'metal', D, C, B, A, col);
+        quad(m, 'metal', A, B, C, D, shade(col, 0.72));
+        const E = pt(xTip, 0.28, a0), F = pt(xTip, 0.28, a1);
+        quad(m, 'metal', C, F, E, B, 0x3b444e);
+      }
+      m.ball('metal', xTip, cy - 0.15, 0, 0.42, DARK, 0.9, 8);
+    }
+    // Tapered Tail Cone + dramatic 10 m tall swept Vertical Tail Fin + Horizontal Stabilizers at +X end
+    if (p.tail) {
+      const xStart = hl, xEnd = hl + 4.2;
+      for (let i = 0; i < seg; i++) {
+        const a0 = aMin + ((aMax - aMin) * i) / seg, a1 = aMin + ((aMax - aMin) * (i + 1)) / seg;
+        const A = pt(xStart, r, a0), B = pt(xEnd, r * 0.34, a0), C = pt(xEnd, r * 0.34, a1), D = pt(xStart, r, a1);
+        quad(m, 'metal', A, B, C, D, shade(cOut, 0.94));
+        quad(m, 'metal', D, C, B, A, shade(cIn, 0.8));
+      }
+      // Tall swept vertical tail fin rising to y = 9.8 m with red Kvak Air tail stripe!
+      for (const s of [-1, 1]) {
+        const z = s * 0.18;
+        const P = [[hl - 0.6, 3.6, z], [xEnd - 0.2, 2.3, z], [xEnd + 0.4, 9.8, z], [hl + 2.2, 9.8, z]];
+        quad(m, 'metal', ...(s > 0 ? P : P.slice().reverse()), 0xdcd6c2);
+        const S = [[hl + 0.8, 7.2, z + s * 0.02], [xEnd + 0.1, 7.2, z + s * 0.02], [xEnd + 0.3, 8.6, z + s * 0.02], [hl + 1.6, 8.6, z + s * 0.02]];
+        quad(m, 'plain', ...(s > 0 ? S : S.slice().reverse()), 0xc8372d);
+      }
+      m.tube('metal', [hl - 0.6, 3.6, 0], [hl + 2.2, 9.8, 0], 0.2, 0.16, 6, IRON);
+      m.tube('metal', [xEnd + 0.4, 9.8, 0], [hl + 2.2, 9.8, 0], 0.16, 0.16, 5, 0xc8372d);
+      // Twin horizontal tailplanes (double-sided)
+      for (const s of [-1, 1]) {
+        const P = [[hl + 1.0, 2.6, s * 0.5], [xEnd - 0.3, 2.5, s * 0.4], [xEnd + 0.2, 2.8, s * 4.4], [hl + 2.4, 2.8, s * 4.4]];
+        quad(m, 'metal', ...(s > 0 ? P : P.slice().reverse()), shade(cOut, 0.92));
+        quad(m, 'metal', ...(s > 0 ? P.slice().reverse() : P), shade(cOut, 0.7));
+      }
+    }
+  },
+
+  /** Tapered aerodynamic airplane wing (walkable downward ramp or broken tilted wing, double-sided). */
+  lm_plane_wing(m, p) {
+    const l = p.l ?? 9.6, y0 = p.y0 ?? 3.65, y1 = p.y1 ?? 0.05, c = p.c ?? 0x7c876e;
+    const w0 = p.w0 ?? 4.6, w1 = p.w1 ?? 2.3, t = 0.26;
+    // Upper surface (ny > 0!), lower surface (ny < 0!), leading & trailing edges
+    quad(m, 'metal', [-w1 / 2, y1, l], [w1 / 2, y1, l], [w0 / 2, y0, 0], [-w0 / 2, y0, 0], c);
+    quad(m, 'metal', [-w0 / 2, y0 - t, 0], [w0 / 2, y0 - t, 0], [w1 / 2, y1 - t, l], [-w1 / 2, y1 - t, l], shade(c, 0.72));
+    quad(m, 'metal', [-w0 / 2, y0 - t, 0], [-w0 / 2, y0, 0], [-w1 / 2, y1, l], [-w1 / 2, y1 - t, l], shade(c, 0.85));
+    quad(m, 'metal', [w1 / 2, y1 - t, l], [w1 / 2, y1, l], [w0 / 2, y0, 0], [w0 / 2, y0 - t, 0], shade(c, 0.85));
+    // Red aircraft wing stripe (ny > 0!) & navigation tip light
+    quad(m, 'plain', [-w1 * 0.26, y1 + 0.02, l * 0.8], [w1 * 0.26, y1 + 0.02, l * 0.8], [w0 * 0.22, y0 + 0.02, l * 0.25], [-w0 * 0.22, y0 + 0.02, l * 0.25], 0xc8372d);
+    m.ball('glow', 0, y1 + 0.08, l - 0.1, 0.14, p.tipC ?? 0x5eff78, 1, 5);
+  },
+
+  /** Draped orange-and-white cargo parachute canopy tangled over a jungle crash-site crate stack. */
+  lm_parachute(m, p) {
+    const r = p.r ?? 2.6, h = p.h ?? 2.2, seg = 10;
+    for (let i = 0; i < seg; i++) {
+      const a0 = (i / seg) * PI * 2, a1 = ((i + 1) / seg) * PI * 2;
+      const p0 = [Math.cos(a0) * r, 0.25 + (i % 2) * 0.2, Math.sin(a0) * r];
+      const p1 = [Math.cos(a1) * r, 0.25 + ((i + 1) % 2) * 0.2, Math.sin(a1) * r];
+      const top = [0, h, 0], col = i % 2 ? 0xe06b24 : 0xf2ece0;
+      m.poly('cloth', [p0, p1, top], null, lin(col));
+      m.poly('cloth', [p1, p0, top], null, shade(col, 0.72));
+      if (i % 2 === 0) m.tube('plain', p0, [Math.cos(a0) * 0.5, 0.05, Math.sin(a0) * 0.5], 0.015, 0.015, 3, 0xd8d0be, { caps: false });
+    }
+  },
+
+  /** Radial piston wing engine nacelle with nose spinner & 3 bent propeller blades (faces -X). */
+  lm_plane_engine(m) {
+    m.tube('metal', [1.4, 0, 0], [-1.3, 0, 0], 0.62, 0.72, 10, 0x4c545c);
+    m.tube('plain', [-1.3, 0, 0], [-1.75, 0, 0], 0.34, 0.06, 8, 0xc8372d); // red spinner
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * PI * 2 + 0.4;
+      const dy = Math.sin(a) * 1.45, dz = Math.cos(a) * 1.45;
+      m.tube('metal', [-1.52, 0, 0], [-1.58, dy * 0.7, dz * 0.7], 0.11, 0.09, 4, DARK);
+      m.tube('plain', [-1.58, dy * 0.7, dz * 0.7], [-1.32, dy, dz], 0.09, 0.04, 4, 0xe8b228); // bent yellow tip
+    }
+  },
+
+  /** Aircraft cockpit instrument console, dual yokes & twin pilot seats (faces -X forward). */
+  lm_cockpit_dash(m) {
+    m.box('metal', -0.4, 0, 0, 0.75, 1.05, 2.35, 0x2f363d);
+    m.box('glow', -0.02, 0.68, -0.58, 0.05, 0.3, 0.65, 0x7eff9a); // green radar display
+    m.box('glow', -0.02, 0.68, 0.58, 0.05, 0.3, 0.65, 0xffb84d);  // amber altimeter dials
+    for (const z of [-0.62, 0.62]) {
+      m.tube('metal', [-0.04, 0.68, z], [0.28, 0.78, z], 0.035, 0.035, 4, DARK);
+      m.box('plain', 0.3, 0.72, z, 0.06, 0.24, 0.42, DARK); // control yoke
+      // Pilot seat
+      m.box('cloth', 0.85, 0.36, z, 0.58, 0.12, 0.56, 0x5c4a38, { bottom: true });
+      m.box('cloth', 1.12, 0.46, z, 0.12, 0.78, 0.54, 0x4a3b2c, { bottom: true });
+      m.cyl('metal', 0.85, 0, z, 0.08, 0.36, IRON, 6);
+    }
+  },
+
+  /**
+   * Colossal organic jungle kapok/banyan tree trunk with vertical wood-grain bark (no hose stripes!),
+   * fluted twisting bark ridges, knots, moss patches, 6 sweeping buttress roots, and a broken-up
+   * two-tone tropical foliage canopy made of 16 smaller leaf clumps!
+   */
+  lm_giant_trunk(m, p) {
+    const r = p.r ?? 1.55, h = p.h ?? 15.5, bark = 0x5c4028, bark2 = 0x4b3320, bark3 = 0x694a2e;
+    // 3 stacked organic tapering wood-grain trunk segments (vertical grain, no horizontal log rings!)
+    m.tube('wood', [0, 0, 0], [0.22, h * 0.38, -0.12], r * 1.14, r * 0.9, 10, bark, { caps: false });
+    m.tube('wood', [0.22, h * 0.38, -0.12], [-0.18, h * 0.74, 0.18], r * 0.9, r * 0.72, 10, bark2, { caps: false });
+    m.tube('wood', [-0.18, h * 0.74, 0.18], [0, h, 0], r * 0.72, r * 0.45, 9, bark3);
+    // 6 irregular vertical bark ridges & sweeping fluted buttress roots + mossy bark knots
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * PI * 2 + 0.25, dx = Math.cos(a), dz = Math.sin(a);
+      const rIn = r * 0.78, rOut = r * 2.05, ridgeH = h * (0.35 + (i % 3) * 0.18);
+      // Vertical plank-like bark ridge twisting gently up the trunk
+      m.tube('wood', [dx * r * 0.98, 0.2, dz * r * 0.98], [Math.cos(a + 0.18) * r * 0.76, ridgeH, Math.sin(a + 0.18) * r * 0.76], 0.28, 0.1, 5, i % 2 ? bark2 : bark3);
+      // Sweeping ground buttress root
+      m.tube('wood', [dx * rIn, 2.3, dz * rIn], [dx * (rOut * 0.72), 0.72, dz * (rOut * 0.72)], 0.34, 0.26, 5, bark2);
+      m.tube('wood', [dx * (rOut * 0.72), 0.72, dz * (rOut * 0.72)], [dx * rOut, 0.0, dz * rOut], 0.26, 0.11, 5, bark);
+      // Bark knot or climbing moss cushion
+      const ky = 2.6 + i * 1.85;
+      if (ky < h * 0.78) {
+        m.ball(i % 2 ? 'moss' : 'wood', dx * r * 0.86, ky, dz * r * 0.86, 0.32 + (i % 2) * 0.14, i % 2 ? 0x457530 : bark2, 1.35, 5);
+      }
+    }
+    // 6 spreading boughs + broken-up canopy of 16 smaller foliage clumps in 2 rich jungle green tones!
+    const darkG = [0x265c22, 0x2f6e29], lightG = [0x4f9434, 0x62a83e];
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * PI * 2 + 0.4, br = r * (2.6 + (i % 2) * 0.9), by = h - 1.5 + (i % 3) * 0.95;
+      const ex = Math.cos(a) * br, ez = Math.sin(a) * br;
+      m.tube('wood', [0, h * 0.76, 0], [ex * 0.82, by, ez * 0.82], 0.3, 0.14, 5, bark2);
+      // Outer dark shade clump + sunlit upper-side clump for broken silhouette
+      m.ball('moss', ex, by + 0.45, ez, r * (1.25 + (i % 2) * 0.2), darkG[i % 2], 0.62, 6);
+      m.ball('moss', ex * 0.72 + Math.sin(a) * 0.9, by + 1.25, ez * 0.72 - Math.cos(a) * 0.9, r * 1.0, lightG[i % 2], 0.58, 6);
+    }
+    // 4 irregular upper crown tufts breaking up the treetop
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * PI * 2 + 0.8;
+      m.ball('moss', Math.cos(a) * r * 1.35, h + 0.85 + (i % 2) * 0.55, Math.sin(a) * r * 1.35, r * 1.25, i % 2 ? lightG[0] : darkG[1], 0.6, 6);
+    }
+  },
+
+  /** Sloped wooden plank jungle rope bridge rising toward local -Z (origin at centre of lower end). */
+  lm_rope_bridge(m, p) {
+    const l = p.l ?? 8.0, h = p.h ?? 1.8, w = p.w ?? 2.0, hw = w / 2;
+    const n = Math.max(8, Math.round(l / 0.55));
+    // Weathered plank deck (bottom: true so visible from below!)
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n, z = -t * l, y = t * h - 0.08;
+      m.box('wood', 0, y, z, w - (i % 3) * 0.06, 0.11, (l / n) * 0.82, shade(0x9a6d3e, 0.84 + (i % 3) * 0.08), { bottom: true });
+    }
+    // Timber end posts + twin sagging rope handrails + vertical rope lashings
+    const ropeSegs = 8;
+    for (const s of [-1, 1]) {
+      const x = s * (hw + 0.08);
+      m.cyl('wood', x, 0, -0.08, 0.1, 1.38, 0x5c3c24, 6);
+      m.cyl('wood', x, h, -l + 0.08, 0.1, 1.38, 0x5c3c24, 6);
+      const at = (t, yOff, sag) => [x, t * h + yOff - 4 * sag * t * (1 - t), -t * l];
+      for (let i = 0; i < ropeSegs; i++) {
+        m.tube('plain', at(i / ropeSegs, 1.18, 0.28), at((i + 1) / ropeSegs, 1.18, 0.28), 0.04, 0.04, 4, 0xcab082, { caps: false });
+        m.tube('plain', at(i / ropeSegs, 0.62, 0.18), at((i + 1) / ropeSegs, 0.62, 0.18), 0.025, 0.025, 4, 0xb89c6e, { caps: false });
+      }
+      for (let i = 1; i < ropeSegs; i++) {
+        const t = i / ropeSegs;
+        m.tube('plain', at(t, 1.18, 0.28), [x, t * h - 0.04, -t * l], 0.018, 0.018, 3, 0xcab082, { caps: false });
+      }
+      // Warm hanging rope-bridge lantern on mid-post
+      m.ball('glow', x, h * 0.5 + 1.0, -l * 0.5, 0.12, WARM, 1.2, 5);
+    }
+  },
+
+  /** Carved wooden jungle village chief's totem throne with glowing spirit eyes (front faces -Z). */
+  lm_totem_throne(m) {
+    m.box('wood', 0, 0, 0, 1.35, 0.52, 0.9, 0x6e4a2b);
+    m.box('cloth', 0, 0.52, -0.04, 1.1, 0.08, 0.72, 0xb52b27);
+    m.box('wood', 0, 0.52, 0.36, 1.25, 1.65, 0.16, 0x5c3c24);
+    for (const s of [-1, 1]) {
+      m.box('wood', s * 0.62, 0.52, 0, 0.14, 0.42, 0.85, 0x7a5230);
+      m.ball('glow', s * 0.22, 1.68, 0.27, 0.08, 0x5effa8, 1, 5); // glowing spirit eyes
+    }
+    m.box('plain', 0, 2.15, 0.36, 1.55, 0.28, 0.14, GOLD); // feathered crown crest
+  },
+
+  /** Jungle village stone-ringed campfire with hanging iron stew cauldron. */
+  lm_campfire(m) {
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * PI * 2;
+      m.ball('stone', Math.cos(a) * 0.68, 0.12, Math.sin(a) * 0.68, 0.18, 0x7d7a72, 0.7, 5);
+    }
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * PI * 2;
+      m.tube('wood', [Math.cos(a) * 0.75, 0, Math.sin(a) * 0.75], [0, 1.42, 0], 0.045, 0.035, 4, 0x5c3c24);
+    }
+    m.ball('glow', 0, 0.22, 0, 0.32, 0xff7b24, 0.8, 6);
+    m.cyl('glow', 0, 0.24, 0, 0.2, 0.45, 0xffd24a, 5, 0.02);
+    m.ball('metal', 0, 0.82, 0, 0.28, DARK, 0.85, 7); // stew pot
+  },
+
+  /** Jungle research laboratory specimen table with glowing bio-jars & brass microscope. */
+  lm_specimen_table(m, p) {
+    const w = p.w ?? 2.3;
+    m.box('metal', 0, 0.82, 0, w, 0.07, 0.82, 0x9aa4ae, { bottom: true });
+    for (const x of [-w * 0.44, w * 0.44]) for (const z of [-0.34, 0.34]) m.box('metal', x, 0, z, 0.07, 0.82, 0.07, IRON);
+    // 3 glowing glass specimen jars (green jungle moss, amber frog, cyan spores!)
+    const jars = [[-w * 0.32, 0x5eff9a], [-w * 0.08, 0x62e8ff], [w * 0.14, 0xffcc4d]];
+    for (const [jx, col] of jars) {
+      m.cyl('glow', jx, 0.89, -0.05, 0.13, 0.36, col, 7);
+      m.cyl('metal', jx, 1.25, -0.05, 0.14, 0.06, DARK, 7);
+    }
+    // Brass field microscope on right end
+    m.box('metal', w * 0.34, 0.89, 0.02, 0.24, 0.06, 0.26, DARK);
+    m.tube('plain', [w * 0.34, 0.95, 0.06], [w * 0.34, 1.38, -0.08], 0.045, 0.04, 6, GOLD);
+  },
+
+  /** Large expedition jungle map easel board with pinned route markers (front faces -Z). */
+  lm_map_board(m, p) {
+    const w = p.w ?? 2.4, h = p.h ?? 1.45;
+    for (const x of [-w * 0.42, w * 0.42]) m.box('wood', x, 0, 0, 0.09, h + 0.85, 0.09, 0x5c3c24);
+    m.box('wood', 0, 0.72, -0.04, w + 0.16, h + 0.16, 0.1, 0x6e4a2b);
+    face(m, 'plain', 0, 0.8, -0.095, w, h, 0xeadab5);
+    face(m, 'plain', -w * 0.22, 1.0, -0.1, w * 0.38, h * 0.55, 0x6d9954);
+    face(m, 'plain', w * 0.22, 1.12, -0.1, w * 0.36, h * 0.46, 0x7ab0c4);
+    m.tube('plain', [-w * 0.36, 1.05, -0.105], [w * 0.34, 1.9, -0.105], 0.025, 0.025, 4, 0xc8372d, { caps: false });
+    for (const [px, py, col] of [[-0.55, 1.35, 0xff453a], [0.1, 1.65, 0xffd24a], [0.65, 1.85, 0x5eff9a]]) {
+      m.ball('glow', px, py, -0.11, 0.07, col, 1, 5);
+    }
+  },
+
+  /** Yellow-and-black industrial diesel field generator with exhaust stack & gauge. */
+  lm_generator(m) {
+    m.box('concrete', 0, 0, 0, 2.5, 0.14, 1.45, 0x8a8e94);
+    m.box('metal', 0, 0.14, 0, 2.25, 1.28, 1.18, 0xd9a126);
+    m.box('plain', 0, 0.14, -0.6, 1.9, 0.22, 0.04, DARK);
+    m.box('metal', -0.78, 0.32, -0.61, 0.58, 0.82, 0.06, 0x262a30); // radiator grille
+    m.box('glow', 0.65, 0.92, -0.61, 0.42, 0.26, 0.04, 0x8cff9a);   // volt gauge
+    m.cyl('metal', 0.85, 1.42, 0.2, 0.1, 1.25, DARK, 7);           // exhaust stack
+    m.cyl('metal', 0.85, 2.1, 0.2, 0.18, 0.42, 0x454c56, 7);       // muffler drum
+  },
+
+  /** 15 m tapered 4-leg steel lattice communications radio mast with dish & glowing red beacon. */
+  lm_radio_mast(m, p) {
+    const h = p.h ?? 15.0;
+    m.box('concrete', 0, 0, 0, 1.9, 0.45, 1.9, 0x8a8e94);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      m.tube('metal', [sx * 0.72, 0.45, sz * 0.72], [sx * 0.22, h - 1.2, sz * 0.22], 0.07, 0.045, 4, 0xc8372d);
+    }
+    const tiers = 7;
+    for (let i = 1; i < tiers; i++) {
+      const t = i / tiers, y = 0.45 + t * (h - 1.65), r = 0.72 * (1 - t) + 0.22 * t;
+      m.box('metal', 0, y, -r, r * 2, 0.06, 0.06, i % 2 ? 0xebe6dc : 0xc8372d);
+      m.box('metal', 0, y, r, r * 2, 0.06, 0.06, i % 2 ? 0xebe6dc : 0xc8372d);
+      m.box('metal', -r, y, 0, 0.06, 0.06, r * 2, i % 2 ? 0xebe6dc : 0xc8372d);
+      m.box('metal', r, y, 0, 0.06, 0.06, r * 2, i % 2 ? 0xebe6dc : 0xc8372d);
+    }
+    // Parabolic microwave dish + antenna spike + glowing red beacon
+    m.cyl('metal', 0, h - 1.2, 0, 0.08, 1.2, IRON, 6, 0.03);
+    m.tube('plain', [0, h * 0.68, -0.35], [0, h * 0.68, -0.82], 0.16, 0.92, 10, 0xe8e4d8);
+    m.ball('glow', 0, h + 0.05, 0, 0.22, 0xff3b30, 1, 6);
+  },
+
+  /**
+   * 360-degree sculpted organic giant Mesoamerican Stone Idol Head (faces +Z south, readable from 60 m!).
+   * All outer sculpting sits strictly outside the inner cave shell ([-7.2, 7.2] x [-7.8, 7.5]) so nothing
+   * ever pokes into cave rooms, while rounding all 4 sides with jaw line, carved bands, big ear ornaments,
+   * rear carved feather/hair relief, glowing jade eyes, flared nose, fanged mouth & feathered crown!
+   */
+  lm_idol_head(m, p) {
+    const stone = p.c ?? 0x8b8676, dark = shade(stone, 0.72), hi = shade(stone, 1.08), moss = 0x4b7834;
+    // 1. Front sculpted cheeks, jaw & temples (y = 0..11.2, framing open mouth x in [-2.2, 2.2], y = 0..3.4)
+    for (const s of [-1, 1]) {
+      // Rounded corner jaw & temple stone pilasters wrapping seamlessly around +-X/+Z corners (zero slits!)
+      m.tube('stone', [s * 7.25, 0, 7.25], [s * 7.1, 4.6, 7.35], 1.45, 1.55, 6, stone);
+      m.tube('stone', [s * 7.1, 4.6, 7.35], [s * 6.85, 11.2, 7.05], 1.55, 1.25, 6, shade(stone, 0.96));
+      // Sculpted jaw line & rounded cheek bulges framing mouth & face
+      m.tube('stone', [s * 2.9, 0.5, 7.85], [s * 6.8, 1.35, 7.55], 0.82, 0.95, 6, shade(stone, 0.92));
+      m.ball('stone', s * 4.7, 5.9, 8.05, 1.95, hi, 0.72, 7);
+      // Curved side temple & rounded cheek-to-ear stone relief (strictly |x| >= 7.25 -> never inside cave!)
+      m.tube('stone', [s * 7.45, 0.3, 4.2], [s * 7.35, 10.9, 3.8], 1.15, 0.95, 6, shade(stone, 0.94));
+      m.tube('stone', [s * 7.45, 0.3, -0.4], [s * 7.35, 10.9, -0.4], 1.25, 1.0, 6, stone);
+      m.tube('stone', [s * 7.35, 0.3, -7.45], [s * 7.05, 10.9, -7.25], 1.35, 1.05, 6, shade(stone, 0.9));
+      // Stacked carved horizontal temple & jaw bands along +-X sides (skipping West fissure z in [-5.2, -3.0] below y = 3.2!)
+      for (const [by, bw, out] of [[0.6, 0.85, 0.55], [3.6, 0.78, 0.62], [7.2, 0.72, 0.52], [10.4, 0.68, 0.45]]) {
+        if (s < 0 && by < 3.2) {
+          m.box('stone', s * (7.25 + out * 0.5), by, 1.9, out, bw, 9.8, hi);
+          m.box('stone', s * (7.25 + out * 0.5), by, -6.5, out, bw, 2.2, hi);
+        } else {
+          m.box('stone', s * (7.25 + out * 0.5), by, -0.2, out, bw, 14.0, hi);
+        }
+      }
+      // Big Mesoamerican Ear Ornaments on +-X sides: giant ear-spool disc + jade plug + dangling carved pendant!
+      m.tube('stone', [s * 7.4, 5.9, 1.6], [s * 9.0, 5.9, 1.6], 1.75, 1.5, 10, shade(stone, 0.92));
+      m.tube('plain', [s * 8.85, 5.9, 1.6], [s * 9.15, 5.9, 1.6], 0.82, 0.82, 8, GOLD);
+      m.tube('glow', [s * 9.08, 5.9, 1.6], [s * 9.22, 5.9, 1.6], 0.38, 0.38, 8, 0x4ef0a8);
+      m.box('stone', s * 8.2, 3.6, 1.6, 0.95, 1.1, 1.25, hi); // dangling ear-lobe ornament
+      m.box('plain', s * 8.68, 3.85, 1.6, 0.14, 0.62, 0.65, GOLD);
+      // Deeply recessed eye socket + softly glowing jade-amber eye!
+      m.box('stone', s * 3.2, 8.1, 7.85, 2.4, 1.5, 0.9, dark);
+      m.ball('glow', s * 3.2, 8.85, 8.1, 0.78, 0x6bffa8, 0.65, 8);
+      m.ball('glow', s * 3.2, 8.85, 8.46, 0.34, 0xdcff9a, 0.7, 6);
+      // Heavy slanted stone brow ridge over each eye
+      m.tube('stone', [s * 1.0, 9.75, 8.4], [s * 5.9, 10.35, 7.9], 0.72, 0.58, 6, hi);
+      // Curved stone mouth fangs flanking the open mouth doorway!
+      m.tube('stone', [s * 1.85, 3.55, 7.85], [s * 1.72, 2.45, 7.95], 0.36, 0.08, 5, 0xd8d0ba);
+      m.tube('stone', [s * 0.95, 3.55, 7.95], [s * 0.9, 2.85, 8.02], 0.28, 0.07, 5, 0xd8d0ba);
+      // Moss cushions on temples & crown shoulders
+      m.ball('moss', s * 5.0, 10.8, 6.6, 1.4, moss, 0.5, 6);
+      m.ball('moss', s * 7.6, 7.6, -2.6, 1.25, moss, 0.55, 6);
+    }
+    // 2. Bold tapered stone nose bridge, flared nostrils & upper lip
+    m.tube('stone', [0, 9.5, 8.15], [0, 5.4, 9.2], 0.85, 1.28, 6, hi);
+    for (const s of [-1, 1]) m.ball('stone', s * 0.95, 5.55, 8.88, 0.7, stone, 0.75, 6);
+    m.tube('stone', [-3.6, 4.0, 8.15], [3.6, 4.0, 8.15], 0.65, 0.65, 6, shade(stone, 0.96));
+    // 3. Sculpted Back-of-Head (-Z): rounded cranial bulge, stacked carved bands & cascading braided hair/feather relief!
+    for (const [by, bw, out] of [[3.6, 0.8, 0.65], [7.2, 0.78, 0.72], [10.3, 0.72, 0.55]]) {
+      m.box('stone', 0, by, -7.85 - out * 0.45, 13.6, bw, out, shade(stone, 0.94));
+    }
+    for (let i = -3; i <= 3; i++) {
+      const bx = i * 1.9, yBot = Math.abs(i) <= 1 ? 3.55 : 0.35; // leaves North back exit x in [-1.6, 1.6], y = 0..3.0 open!
+      m.tube('stone', [bx, yBot, -8.35], [bx * 0.92, 11.2, -8.05], 0.72, 0.52, 6, i % 2 ? hi : shade(stone, 0.9));
+      m.box('plain', bx, 5.6 + (i % 2) * 0.6, -8.72, 0.68, 0.32, 0.14, GOLD); // carved hair-clasp relief
+    }
+    // Back-of-head mossy crown boulder ridge
+    m.ball('moss', 0, 10.9, -7.9, 1.65, moss, 0.48, 6);
+    m.ball('moss', 0, 10.9, 7.6, 1.55, moss, 0.45, 6);
+    // 4. Ornate feathered Mesoamerican stone headdress crown crest (y = 11.4..17.2) wrapping front & sides!
+    m.tube('stone', [-6.8, 11.4, 6.4], [6.8, 11.4, 6.4], 0.74, 0.74, 6, hi);
+    for (let i = -3; i <= 3; i++) {
+      const hPlume = 4.8 - Math.abs(i) * 0.65;
+      m.tube('stone', [i * 1.7, 11.6, 6.3], [i * 2.0, 11.6 + hPlume, 6.7], 0.58, 0.24, 5, i % 2 ? hi : moss);
+      if (Math.abs(i) <= 1) m.ball('glow', i * 1.7, 11.9, 6.95, 0.28, GOLD, 1, 6);
+    }
+  },
+
+  /** Glowing jungle cave jade-cyan crystal cluster growing out of mossy rock. */
+  lm_cave_crystals(m, p) {
+    const s = p.s ?? 1.0, c = p.c ?? 0x4ef0a8;
+    m.ball('stone', 0, 0.15 * s, 0, 0.55 * s, 0x62665c, 0.55, 6);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * PI * 2 + 0.3, lean = i ? 0.35 : 0.05, ch = (i ? 0.75 + (i % 3) * 0.25 : 1.35) * s;
+      m.tube('glow', [0, 0.15 * s, 0], [Math.cos(a) * lean * ch, ch, Math.sin(a) * lean * ch], 0.15 * s, 0.02, 5, c);
+    }
   },
 };
