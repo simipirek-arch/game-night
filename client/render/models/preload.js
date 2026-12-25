@@ -5,6 +5,7 @@ import { ARMS, armGeometry, armModel } from './arsenal.js';
 import { animalModel } from './animals.js';
 import { createHunter } from './hunter.js';
 import { bodyMaterial, flashMaterial, toughViewFurMaterial, toughViewMaterial, viewMaterial } from './materials.js';
+import { lodsReady } from './lod.js';
 import { createProjectile } from './projectiles.js';
 import { createTruck } from './truck.js';
 import { animalViewModel } from './view/animalHands.js';
@@ -27,6 +28,7 @@ export async function preload(renderer, scene, camera, onProgress) {
   const target = scene ?? new THREE.Scene(), eye = camera ?? new THREE.PerspectiveCamera(), done = [], fresh = new THREE.Group();
   const jobs = jobList((object) => fresh.add(object), done);
 
+  await lodsReady;
   if (renderer) await compile(renderer, target, eye, target);
   let since = performance.now();
   for (let i = 0; i < jobs.length; i++) {

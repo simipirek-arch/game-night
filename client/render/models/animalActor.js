@@ -6,6 +6,7 @@ import { ARMS, BODY_POSES, Trail, animateArm, armModel, sampleSwing } from './ar
 import { bodyMaterial, furMaterial, furToughMaterial, toughMaterial, trailMaterial } from './materials.js';
 import { clamp, damp, lerp, plateau, pulse, setShown, smoothstep, solveSoftLimb } from './anim.js';
 import { memo } from './rig.js';
+import { BODY_LODS, useLods } from './lod.js';
 
 // stride: metres per full step cycle; lift: how high the paws go; hop: hind legs together.
 const GAIT = {
@@ -19,7 +20,7 @@ const LEGS = [['FR', 1, 1, 0.5], ['FL', 1, -1, 0], ['BR', -1, 1, 0], ['BL', -1, 
 // Half-width of the lying body, so that it rests on the ground.
 const LYING_Y = { duck: 0.155, rabbit: 0.14, wolf: 0.18, boar: 0.3, bear: 0.42 };
 const ARM_SCALE = { duck: 0.72, rabbit: 0.7, wolf: 0.95, boar: 1.05, bear: 1.5 };
-const FUR_LAYERS = 4, FUR_DISTANCE = 13;
+const FUR_LAYERS = 4, FUR_DISTANCE = 9;
 const TUMBLE = 0.5; // seconds until the carcass takes over
 
 const _v = new THREE.Vector3(), _pole = new THREE.Vector3(), _target = new THREE.Vector3(), _hand = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _q3 = new THREE.Quaternion();
@@ -344,5 +345,5 @@ const carcassGeometry = memo((key) => {
 export function createCarcass(species, { gold = false } = {}) {
   const mesh = new THREE.Mesh(carcassGeometry(`${species}|${gold ? 1 : ''}`), bodyMaterial);
   mesh.castShadow = mesh.receiveShadow = true;
-  return mesh;
+  return useLods(mesh, animalModel(`${species}||${gold ? 1 : ''}`), BODY_LODS);
 }

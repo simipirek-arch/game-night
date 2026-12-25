@@ -7,6 +7,7 @@ import { M } from './materials.js';
 import { screws } from './weapons/parts.js';
 import { fist } from './view/hands.js';
 import { limb } from './organic.js';
+import { TRUCK_LODS, useLods } from './lod.js';
 
 const PAINT = 0x4fa39a, PAINT_DARK = 0x3a7f78, CREAM = 0xe9dfc3, RUST_DARK = 0x6f3518, CHROME = 0xb9c2c9, BLACK = 0x25272b, RUBBER = 0x2b2b2e, INSIDE = 0x6b5a48, LEATHER = 0x8a4b2c, WOOD = 0xa8763f;
 for (const [color, surface] of [[PAINT, M.paint], [PAINT_DARK, M.paint], [CREAM, M.paint], [CHROME, M.chrome], [RUBBER, M.rubber], [INSIDE, M.cloth], [LEATHER, M.leather], [WOOD, M.wood], [0x94652f, M.wood], [0x7a5228, M.wood], [0x6a7178, [1, 0.5, 0.7]], [0x555c63, M.metal], [0x4a5450, [6, 0.6, 0.3]], [0x3d4643, M.metal]]) registerSurface(color, surface);
@@ -290,6 +291,7 @@ class Truck {
     this.group.add(mesh);
     for (const [at, name] of [[0, 'FR'], [1, 'FL'], [2, 'RR'], [3, 'RL']]) this.#rest[at] = bones[at < 2 ? `steerwheel${name}` : `wheel${name}`];
     mesh.onBeforeRender = (renderer, scene, camera) => { if (camera.isPerspectiveCamera) this.#near = mesh.worldToLocal(_eye.setFromMatrixPosition(camera.matrixWorld)).distanceTo(HEAD) < 0.7; };
+    useLods(mesh, truckModel(), TRUCK_LODS);
     for (const name of ['engine1', 'engine2', 'armor1', 'armor2', 'rails', 'gun', 'nitro', 'spikes']) setShown(bones[name], false);
     bones.gunYaw.rotation.order = 'YXZ';
   }

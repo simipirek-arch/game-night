@@ -309,7 +309,8 @@ export class Model {
   /** Animated copy: `{ mesh, bones: {name: Bone} }`. */
   instance(material) {
     if (!this.skinned) {
-      this.skinned = this.geometry.clone();
+      this.skinned = new THREE.BufferGeometry().setIndex(this.geometry.index); // shares everything with the still one
+      for (const [name, attribute] of Object.entries(this.geometry.attributes)) this.skinned.setAttribute(name, attribute);
       this.skinned.setAttribute('skinIndex', new THREE.BufferAttribute(this.skin, 4));
       this.skinned.setAttribute('skinWeight', new THREE.BufferAttribute(this.weight, 4, true));
     }
