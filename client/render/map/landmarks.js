@@ -2028,13 +2028,17 @@ export const LANDMARK_PROPS = {
       m.tube('stone', [bx * 0.96, 7.9, -9.0], [bx * 0.80, 12.25, -7.96], 0.7, 0.46, 6, i % 2 ? shade(stone, 0.96) : hi);
       m.box('plain', bx, 5.6 + (i % 2) * 0.6, -8.98, 0.68, 0.32, 0.14, GOLD); // carved hair-clasp relief
     }
-    // Sloped faceted stone skull-cap bevel ring strictly outside the z=-7.80 / x=+-7.20 parapet (normals face outward & upward!)
-    quad(m, 'stone', [7.4, 7.8, -9.15], [-7.4, 7.8, -9.15], [-6.1, 12.3, -7.88], [6.1, 12.3, -7.88], shade(stone, 0.92));
-    quad(m, 'stone', [8.05, 7.8, 6.8], [8.05, 7.8, -7.4], [7.26, 12.3, -6.8], [7.26, 12.3, 6.4], shade(stone, 0.95));
-    quad(m, 'stone', [-8.05, 7.8, -7.4], [-8.05, 7.8, 6.8], [-7.26, 12.3, 6.4], [-7.26, 12.3, -6.8], shade(stone, 0.95));
-    // Rounded mossy cranial ridge & rear mossy cushions covering the upper back slope seamlessly
-    m.ball('moss', 0, 11.3, -8.25, 1.95, moss, 0.55, 6);
-    for (const s of [-1, 1]) m.ball('moss', s * 3.8, 10.6, -8.25, 1.45, moss, 0.55, 6);
+    // Upper-back & side textured stone cranial boulders + mossy ridge (strictly outside inner cave walls z=-7.30, x=+-6.70!)
+    for (let i = -2; i <= 2; i++) {
+      m.ball('stone', i * 2.5, 9.6, -8.95, 1.48, i % 2 ? hi : stone, 0.85, 6);
+      m.ball('stone', i * 2.1, 11.4, -8.65, 1.18, i % 2 ? stone : hi, 0.78, 6);
+    }
+    for (const s of [-1, 1]) {
+      m.ball('stone', s * 8.35, 9.8, 1.8, 1.42, stone, 0.85, 6);
+      m.ball('stone', s * 8.35, 9.8, -3.4, 1.42, hi, 0.85, 6);
+      m.ball('moss', s * 3.8, 10.6, -8.85, 1.55, moss, 0.58, 6);
+    }
+    m.ball('moss', 0, 11.3, -8.85, 2.0, moss, 0.55, 6);
     m.ball('moss', 0, 10.9, 7.6, 1.55, moss, 0.45, 6);
     // 4. Ornate feathered Mesoamerican stone headdress crown crest (y = 11.4..17.2) wrapping front & rear crown!
     m.tube('stone', [-6.6, 11.4, 6.4], [6.6, 11.4, 6.4], 0.74, 0.74, 6, hi);
@@ -2109,19 +2113,24 @@ export const LANDMARK_PROPS = {
     }
   },
 
-  /** Colourful dog paw-print emblem (wall plaque facing -Z, or flat floor medallion if flat: true). */
+  /** Colourful dog paw-print emblem (one large round pad + four round toes; flat floor medallion if flat: true). */
   lm_paw_print(m, p) {
     const s = p.s ?? 1.0, c = p.c ?? 0xd84c3e;
     if (p.flat) {
-      m.cyl('plain', 0, 0, 0.12 * s, 0.34 * s, 0.025, c, 7);
-      for (const [tx, tz] of [[-0.36, -0.18], [-0.13, -0.38], [0.13, -0.38], [0.36, -0.18]]) {
-        m.cyl('plain', tx * s, 0, tz * s, 0.13 * s, 0.025, c, 6);
+      m.cyl('plain', 0, 0, 0.14 * s, 0.30 * s, 0.025, c, 8);
+      for (const sx of [-0.14, 0.14]) m.cyl('plain', sx * s, 0, 0.24 * s, 0.16 * s, 0.025, c, 7);
+      for (const [tx, tz] of [[-0.36, -0.14], [-0.13, -0.38], [0.13, -0.38], [0.36, -0.14]]) {
+        m.cyl('plain', tx * s, 0, tz * s, 0.13 * s, 0.025, c, 7);
       }
       return;
     }
-    m.box('plain', 0, -0.16 * s, -0.02, 0.52 * s, 0.44 * s, 0.04, c);
-    for (const [tx, ty] of [[-0.32, 0.18], [-0.11, 0.34], [0.11, 0.34], [0.32, 0.18]]) {
-      m.box('plain', tx * s, ty * s, -0.02, 0.17 * s, 0.2 * s, 0.04, c);
+    // Wall paw print facing -Z: one big round palm pad (with rounded lower lobes) + four distinct round circular toes!
+    m.tube('plain', [0, -0.14 * s, 0.01], [0, -0.14 * s, -0.045], 0.25 * s, 0.25 * s, 8, c);
+    for (const sx of [-0.14, 0.14]) {
+      m.tube('plain', [sx * s, -0.24 * s, 0.01], [sx * s, -0.24 * s, -0.045], 0.15 * s, 0.15 * s, 7, c);
+    }
+    for (const [tx, ty] of [[-0.35, 0.12], [-0.13, 0.33], [0.13, 0.33], [0.35, 0.12]]) {
+      m.tube('plain', [tx * s, ty * s, 0.01], [tx * s, ty * s, -0.045], 0.115 * s, 0.115 * s, 7, c);
     }
   },
 
@@ -2684,5 +2693,386 @@ export const LANDMARK_PROPS = {
     m.cyl('metal', 0, 0.1, 0, 0.065, 1.22, 0x2f6d5e, 6);
     m.tube('metal', [0, 1.38, 0.24], [0, 1.44, -0.42], 0.075, 0.11, 7, GOLD);
     m.cyl('metal', 0, 1.28, 0.06, 0.08, 0.12, IRON, 6); // swivel yoke
+  },
+
+  // =========================================================================
+  // BATCH 5 — THE BAY PROPS (weathered coastal wood, ropes, rust, sand, zero snow)
+  // =========================================================================
+
+  /**
+   * Tall genuinely round 12-sided tapered red-and-white striped Lighthouse Tower (y = 0..22.8 m)!
+   * Double-sided masonry drum (leaves S & W doorways open at y = 0..2.6), cantilevered iron gallery at y = 10.8,
+   * glazed glowing Lantern Room (y = 10.8..15.2) with open South gallery portal, and double-sided red cupola dome!
+   */
+  lm_lighthouse_tower(m) {
+    const seg = 12, bands = 5, hDrum = 10.8, rBot = 5.65, rTop = 4.55, wallT = 0.55;
+    const red = 0xc9382e, white = 0xf4efe3, stone = 0x8a877e, iron = 0x383e46, domeC = 0xa82e26;
+    const ringPt = (r, a) => [Math.cos(a) * r, Math.sin(a) * r];
+    // 1. Stone coastal plinth base ring (skipping South a~PI/2 & West a~PI doors!)
+    for (let i = 0; i < seg; i++) {
+      const a0 = (i / seg) * PI * 2, a1 = ((i + 1) / seg) * PI * 2, am = (a0 + a1) * 0.5;
+      if (Math.abs(am - PI * 0.5) < 0.36 || Math.abs(am - PI) < 0.36) continue;
+      const [x0, z0] = ringPt(rBot + 0.18, a0), [x1, z1] = ringPt(rBot + 0.18, a1);
+      m.tube('stone', [x0, 0.35, z0], [x1, 0.35, z1], 0.42, 0.42, 5, stone);
+    }
+    // 2. Five bold red-and-white tapered round bands (band 0 reaches y = 2.55 m for full-height S & W doorways!)
+    const ys = [0, 2.55, 4.65, 6.7, 8.75, hDrum];
+    for (let b = 0; b < bands; b++) {
+      const y0 = ys[b], y1 = ys[b + 1], t0 = y0 / hDrum, t1 = y1 / hDrum;
+      const ro0 = rBot + (rTop - rBot) * t0, ro1 = rBot + (rTop - rBot) * t1;
+      const ri0 = ro0 - wallT, ri1 = ro1 - wallT;
+      const col = b % 2 ? red : white, inCol = 0xece6d8;
+      for (let i = 0; i < seg; i++) {
+        const a0 = (i / seg) * PI * 2, a1 = ((i + 1) / seg) * PI * 2, am = (a0 + a1) * 0.5;
+        // Skip lower band segments covering South (+Z, a=PI/2) & West (-X, a=PI) doorways (y = 0..2.55)!
+        if (b === 0 && (Math.abs(am - PI * 0.5) < 0.36 || Math.abs(am - PI) < 0.36)) continue;
+        const [xo0, zo0] = ringPt(ro0, a0), [xo1, zo1] = ringPt(ro0, a1);
+        const [xo2, zo2] = ringPt(ro1, a0), [xo3, zo3] = ringPt(ro1, a1);
+        const [xi0, zi0] = ringPt(ri0, a0), [xi1, zi1] = ringPt(ri0, a1);
+        const [xi2, zi2] = ringPt(ri1, a0), [xi3, zi3] = ringPt(ri1, a1);
+        quad(m, 'plain', [xo0, y0, zo0], [xo2, y1, zo2], [xo3, y1, zo3], [xo1, y0, zo1], col);
+        quad(m, 'plain', [xi0, y0, zi0], [xi1, y0, zi1], [xi3, y1, zi3], [xi2, y1, zi2], inCol);
+      }
+    }
+    // 3. Cantilevered Circular Gallery Balcony Cornice & Iron Railing (y = 10.8, r = 5.45 m!)
+    const rGal = 5.45;
+    for (let i = 0; i < seg; i++) {
+      const a0 = (i / seg) * PI * 2, a1 = ((i + 1) / seg) * PI * 2;
+      const [x0, z0] = ringPt(rGal, a0), [x1, z1] = ringPt(rGal, a1);
+      const [xi0, zi0] = ringPt(rTop - 0.1, a0), [xi1, zi1] = ringPt(rTop - 0.1, a1);
+      // Gallery slab top (+Y), underside (-Y), outer rim, and iron handrail!
+      quad(m, 'stone', [xi0, hDrum, zi0], [xi1, hDrum, zi1], [x1, hDrum, z1], [x0, hDrum, z0], 0xd2cdc2);
+      quad(m, 'stone', [x0, hDrum - 0.28, z0], [x1, hDrum - 0.28, z1], [xi1, hDrum - 0.28, zi1], [xi0, hDrum - 0.28, zi0], 0x7c7a74);
+      quad(m, 'stone', [x0, hDrum - 0.28, z0], [x0, hDrum, z0], [x1, hDrum, z1], [x1, hDrum - 0.28, z1], 0x9c988f);
+      // Decorative corbel bracket + iron railing post & top/mid bars
+      m.tube('stone', [xi0 * 0.98, hDrum - 0.85, zi0 * 0.98], [x0 * 0.97, hDrum - 0.28, z0 * 0.97], 0.14, 0.14, 4, stone);
+      m.cyl('metal', x0 * 0.96, hDrum, z0 * 0.96, 0.055, 1.08, iron, 4);
+      m.tube('metal', [x0 * 0.96, hDrum + 1.05, z0 * 0.96], [x1 * 0.96, hDrum + 1.05, z1 * 0.96], 0.05, 0.05, 4, iron);
+      m.tube('metal', [x0 * 0.96, hDrum + 0.55, z0 * 0.96], [x1 * 0.96, hDrum + 0.55, z1 * 0.96], 0.035, 0.035, 4, iron);
+    }
+    // 4. Glazed Lantern Room Drum (y = 10.8..15.2, r = 3.65 m -> cupola inner ceiling covers all 4 spiral corners!)
+    const rLan = 3.65, hLan = 4.4, yRoof = hDrum + hLan;
+    const lPts = [], liPts = [];
+    for (let i = 0; i < 8; i++) {
+      const a = (i + 0.5) * (PI / 4);
+      lPts.push([Math.cos(a) * (rLan + 0.55), yRoof, Math.sin(a) * (rLan + 0.55)]);
+      liPts.push([Math.cos(a) * (rLan + 0.35), yRoof - 0.08, Math.sin(a) * (rLan + 0.35)]);
+      const mx = Math.cos(a) * rLan, mz = Math.sin(a) * rLan;
+      m.cyl('metal', mx, hDrum, mz, 0.09, hLan, iron, 5);
+    }
+    for (let i = 0; i < 8; i++) {
+      const j = (i + 1) % 8, a0 = (i + 0.5) * (PI / 4), a1 = (j + 0.5) * (PI / 4), am = (a0 + a1) * 0.5;
+      const x0 = Math.cos(a0) * rLan, z0 = Math.sin(a0) * rLan, x1 = Math.cos(a1) * rLan, z1 = Math.sin(a1) * rLan;
+      // Leave South sector (i === 1 -> am = PI/2) open as gallery doorway below y = hDrum + 2.6!
+      const isSouth = (i === 1);
+      if (!isSouth) {
+        // Solid red iron knee-wall (y = 10.8..11.9) + glowing amber lantern glass (y = 11.9..15.1), both sides!
+        quad(m, 'metal', [x0, hDrum, z0], [x0, hDrum + 1.05, z0], [x1, hDrum + 1.05, z1], [x1, hDrum, z1], red);
+        quad(m, 'metal', [x0, hDrum, z0], [x1, hDrum, z1], [x1, hDrum + 1.05, z1], [x0, hDrum + 1.05, z0], 0xece6d8);
+        quad(m, 'glow', [x0, hDrum + 1.05, z0], [x0, yRoof - 0.1, z0], [x1, yRoof - 0.1, z1], [x1, hDrum + 1.05, z1], 0xffe8a6);
+        quad(m, 'glow', [x0, hDrum + 1.05, z0], [x1, hDrum + 1.05, z1], [x1, yRoof - 0.1, z1], [x0, yRoof - 0.1, z0], 0xffdf88);
+      } else {
+        // Transom glass above South gallery doorway (y = 13.4..15.1)
+        quad(m, 'glow', [x0, hDrum + 2.6, z0], [x0, yRoof - 0.1, z0], [x1, yRoof - 0.1, z1], [x1, hDrum + 2.6, z1], 0xffe8a6);
+        quad(m, 'glow', [x0, hDrum + 2.6, z0], [x1, hDrum + 2.6, z1], [x1, yRoof - 0.1, z1], [x0, yRoof - 0.1, z0], 0xffdf88);
+      }
+      // 5. Double-Sided Red Conical Cupola Dome (y = 15.2..19.6 -> outer +Y, inner -Y!)
+      const peak = [0, yRoof + 4.4, 0], inPeak = [0, yRoof + 4.1, 0];
+      m.poly('metal', [lPts[i], peak, lPts[j]], null, lin(i % 2 ? domeC : shade(domeC, 0.9)));
+      m.poly('metal', [liPts[i], liPts[j], inPeak], null, lin(0x5a483a));
+    }
+    // Golden cupola ball & lightning spire (reaches y = 22.8 m!)
+    m.ball('plain', 0, yRoof + 4.55, 0, 0.42, GOLD, 1, 7);
+    m.cyl('metal', 0, yRoof + 4.9, 0, 0.06, 2.5, iron, 5, 0.02);
+  },
+
+  /** Rotating brass-and-glass glowing Fresnel Lighthouse Lamp Lens on iron pedestal. */
+  lm_fresnel_lens(m) {
+    m.cyl('metal', 0, 0, 0, 0.68, 1.05, 0x3c444c, 8, 0.56);
+    m.cyl('plain', 0, 1.05, 0, 0.62, 0.16, GOLD, 8);
+    // Multi-ring glowing Fresnel crystal beacon drum
+    m.cyl('glow', 0, 1.21, 0, 0.56, 1.28, 0xfff4c2, 10);
+    for (const ry of [1.42, 1.85, 2.28]) m.cyl('plain', 0, ry, 0, 0.61, 0.07, GOLD, 10);
+    m.cyl('plain', 0, 2.49, 0, 0.56, 0.35, GOLD, 8, 0.12);
+  },
+
+  /** Tall weathered coastal Harbour Cargo Crane with braced gantry, operator cab & hanging hook (faces +Z). */
+  lm_harbour_crane(m, p) {
+    const c = p.c ?? 0xb84232, rust = 0x7c3824, cabC = p.cabC ?? 0x2f7d84;
+    // Four sturdy braced steel gantry legs straddling a 3.0 x 3.0 m base (height 3.8 m)
+    for (const sx of [-1.45, 1.45]) for (const sz of [-1.45, 1.45]) {
+      m.tube('metal', [sx, 0, sz], [sx * 0.58, 3.8, sz * 0.58], 0.16, 0.13, 5, c);
+    }
+    for (const y of [1.6, 3.6]) {
+      m.box('metal', 0, y, -1.0, 2.2, 0.14, 0.14, rust);
+      m.box('metal', 0, y, 1.0, 2.2, 0.14, 0.14, rust);
+    }
+    // Turntable deck + weathered teal crane operator cabin + glowing front window
+    m.cyl('metal', 0, 3.7, 0, 1.15, 0.38, IRON, 8);
+    m.box('metal', 0, 4.08, -0.35, 1.85, 2.1, 2.2, cabC, { bottom: true });
+    m.box('glow', 0, 4.75, 0.78, 1.45, 0.95, 0.08, WARM); // warm cab glass facing +Z
+    m.box('metal', 0, 4.2, -1.65, 1.65, 1.1, 0.8, rust, { bottom: true }); // counterweight block
+    // Long lattice steel crane boom reaching 7.4 m forward (+Z) and up to y = 10.4 m!
+    for (const sx of [-0.36, 0.36]) {
+      m.tube('metal', [sx, 4.6, 0.55], [sx * 0.5, 10.2, 7.2], 0.1, 0.075, 5, c);
+      m.tube('metal', [sx, 6.1, -0.8], [sx * 0.5, 10.2, 7.2], 0.045, 0.045, 4, IRON); // hoist stay cable
+    }
+    for (let i = 1; i <= 4; i++) {
+      const t = i / 5, by = 4.6 + t * 5.6, bz = 0.55 + t * 6.65;
+      m.box('metal', 0, by, bz, 0.64, 0.08, 0.08, rust);
+    }
+    // Hanging hoist cable + yellow-and-black crane hook block!
+    m.cyl('metal', 0, 5.2, 7.1, 0.03, 5.0, DARK, 4);
+    m.box('metal', 0, 4.65, 7.1, 0.42, 0.55, 0.24, 0xf2c144, { bottom: true });
+    m.tube('metal', [0, 4.65, 7.1], [0.22, 4.25, 7.1], 0.05, 0.04, 4, IRON);
+  },
+
+  /** Fish-market wooden ice stall packed with silver fish, orange crabs & double-sided striped canopy. */
+  lm_fish_stall(m, p) {
+    const w = p.w ?? 3.2;
+    m.box('wood', 0, 0, 0, w, 0.96, 1.05, 0x7c5c3e);
+    m.box('plain', 0, 0.96, 0, w - 0.16, 0.12, 0.92, 0xd8eef8); // crushed ice bed
+    for (let i = 0; i < 6; i++) {
+      const fx = -w * 0.38 + i * (w * 0.15);
+      m.box('plain', fx, 1.08, (i % 2 ? 0.16 : -0.14), 0.36, 0.08, 0.15, i % 3 === 0 ? 0xe06838 : 0x8eaac0);
+    }
+    for (const sx of [-w / 2 + 0.1, w / 2 - 0.1]) m.box('wood', sx, 0.96, 0.44, 0.1, 1.45, 0.1, 0x5c3c24);
+    m.box('cloth', 0, 2.38, 0, w + 0.2, 0.12, 1.25, 0x2f7d84, { bottom: true });
+  },
+
+  /** Slatted wooden coastal lobster/crab trap pot with coiled rope & coloured float buoy. */
+  lm_lobster_pot(m, p) {
+    const c = p.c ?? 0x8f6b44, buoy = p.buoy ?? 0xd84c3e;
+    m.box('wood', 0, 0, 0, 1.05, 0.58, 0.72, c);
+    for (const sx of [-0.42, 0, 0.42]) m.box('wood', sx, 0.02, 0, 0.07, 0.62, 0.76, shade(c, 0.78));
+    m.box('cloth', 0, 0.06, 0, 0.94, 0.46, 0.62, 0x3b4844); // inner net funnel
+    m.ball('plain', 0.35, 0.68, -0.15, 0.14, buoy, 1.2, 5); // coloured lobster buoy
+  },
+
+  /** Draped weathered harbour fishing net on timber drying posts with cork floats (front faces -Z). */
+  lm_fish_net(m, p) {
+    const w = p.w ?? 3.6, h = p.h ?? 1.85;
+    for (const s of [-1, 1]) m.cyl('wood', s * (w / 2), 0, 0, 0.08, h + 0.25, 0x6e4e32, 5);
+    m.tube('cloth', [-w / 2, h, 0], [w / 2, h, 0], 0.04, 0.04, 4, 0xd4b67c);
+    for (let i = 0; i < 6; i++) {
+      const t0 = i / 6, t1 = (i + 1) / 6;
+      const x0 = -w / 2 + t0 * w, x1 = -w / 2 + t1 * w;
+      const sag0 = Math.sin(t0 * PI) * 0.45, sag1 = Math.sin(t1 * PI) * 0.45;
+      quad(m, 'cloth', [x0, 0.25, 0.04], [x1, 0.25, 0.04], [x1, h - sag1, -0.02], [x0, h - sag0, -0.02], 0x4c6862);
+      quad(m, 'cloth', [x1, 0.25, -0.04], [x0, 0.25, -0.04], [x0, h - sag0, 0.02], [x1, h - sag1, 0.02], 0x3d5450);
+      m.ball('wood', (x0 + x1) * 0.5, h - (sag0 + sag1) * 0.5, 0, 0.07, 0xc98a4b, 1, 5); // cork float
+    }
+  },
+
+  /**
+   * 30 m organic stranded coastal cargo/trawler ship hull on beach sand (bow points +X, stern -X)!
+   * Tapered curved steel hull with sharp pointed bow prow, rusted-red bottom & weathered navy topsides,
+   * torn jagged steel hull breaches at x in [0.4, 3.6] (N & S), interior curved ribs, rusted anchor & towering mast!
+   */
+  lm_ship_hull(m) {
+    const navy = 0x2f4b66, rust = 0x8f3f2a, red = 0xa8362a, stripe = 0xebe6d8, dark = 0x343c44;
+    // 7 longitudinal hull stations from transom stern (x = -12.6) to sharp pointed bow (x = +15.8)!
+    // Each station: [x, halfBeamBot, halfBeamTop, yGunwale] (port -Z slightly higher than starboard +Z -> authentic stranded list!)
+    const st = [
+      [-12.6, 3.4, 4.0, 4.45],
+      [-7.2, 4.2, 4.75, 4.35],
+      [-0.2, 4.3, 4.85, 4.3],
+      [4.2, 4.2, 4.75, 4.35],
+      [9.0, 3.1, 3.8, 4.65],
+      [12.8, 1.4, 2.2, 5.1],
+      [15.8, 0.14, 0.2, 5.65],
+    ];
+    for (let k = 0; k < st.length - 1; k++) {
+      const [x0, b0, t0, g0] = st[k], [x1, b1, t1, g1] = st[k + 1];
+      const isBreach = (k === 2); // x in [-0.2, 4.2] has torn open hull breach on BOTH sides below y = 3.2!
+      const yMid0 = 1.65, yMid1 = 1.65;
+      for (const sz of [-1, 1]) {
+        const list = sz > 0 ? -0.28 : 0.28; // subtle visual stranded tilt on outer hull sides!
+        const yT0 = g0 + list, yT1 = g1 + list;
+        if (!isBreach) {
+          // Lower rusted-red hull plating (y = 0 -> 1.65) + upper navy topside (y = 1.65 -> gunwale), both outer & inner!
+          const p00 = [x0, 0, sz * b0], p10 = [x1, 0, sz * b1];
+          const p01 = [x0, yMid0, sz * (b0 + t0) * 0.5], p11 = [x1, yMid1, sz * (b1 + t1) * 0.5];
+          const p02 = [x0, yT0, sz * t0], p12 = [x1, yT1, sz * t1];
+          if (sz > 0) {
+            quad(m, 'metal', p00, p10, p11, p01, k % 2 ? red : rust);
+            quad(m, 'metal', p01, p11, p12, p02, navy);
+            quad(m, 'metal', p10, p00, p01, p11, dark); // inner hold plating
+            quad(m, 'metal', p11, p01, p02, p12, 0x454e58);
+          } else {
+            quad(m, 'metal', p10, p00, p01, p11, k % 2 ? red : rust);
+            quad(m, 'metal', p11, p01, p02, p12, navy);
+            quad(m, 'metal', p00, p10, p11, p01, dark);
+            quad(m, 'metal', p01, p11, p12, p02, 0x454e58);
+          }
+          // Crisp white sheer waterline stripe along outer hull
+          m.tube('plain', [x0, yMid0 + 0.15, sz * ((b0 + t0) * 0.5 + 0.06)], [x1, yMid1 + 0.15, sz * ((b1 + t1) * 0.5 + 0.06)], 0.1, 0.1, 4, stripe);
+        } else {
+          // Upper deck bulwark ribbon ABOVE the torn walk-through breach (y = 3.15 -> gunwale) + jagged torn steel plates!
+          const p01 = [x0, 3.15, sz * t0], p11 = [x1, 3.15, sz * t1], p02 = [x0, yT0, sz * t0], p12 = [x1, yT1, sz * t1];
+          if (sz > 0) {
+            quad(m, 'metal', p01, p11, p12, p02, navy);
+            quad(m, 'metal', p11, p01, p02, p12, 0x454e58);
+          } else {
+            quad(m, 'metal', p11, p01, p02, p12, navy);
+            quad(m, 'metal', p01, p11, p12, p02, 0x454e58);
+          }
+          // Jagged torn rust teeth framing the breach edges (strictly at x = 0.0 and x = 4.0 -> leaves x in [0.4, 3.6] wide open!)
+          m.tube('metal', [0.0, 0.1, sz * 4.5], [0.55, 2.9, sz * 4.8], 0.28, 0.12, 4, rust);
+          m.tube('metal', [4.0, 0.1, sz * 4.5], [3.55, 2.9, sz * 4.8], 0.28, 0.12, 4, rust);
+        }
+      }
+    }
+    // Rounded pointed bow stempost, bow deck cap & rusted iron anchor hanging onto the beach sand!
+    m.tube('metal', [15.5, 0, 0], [15.85, 5.75, 0], 0.28, 0.2, 6, rust);
+    quad(m, 'wood', [11.2, 3.62, 3.0], [15.6, 5.1, 0.18], [15.6, 5.1, -0.18], [11.2, 3.62, -3.0], 0x8f6b46); // raised forecastle prow deck
+    m.tube('metal', [13.2, 3.4, 2.1], [13.8, 0.2, 3.2], 0.08, 0.08, 5, 0x5c3626); // anchor chain
+    m.box('metal', 13.8, 0.1, 3.2, 0.22, 1.35, 0.22, rust);
+    m.tube('metal', [13.8, 0.3, 2.6], [13.8, 0.3, 3.8], 0.14, 0.14, 5, rust); // anchor flukes
+    // Interior steel hull ribs inside the Cargo Hold (strictly at |z| >= 4.05 -> never blocks hold walkways!)
+    for (const rx of [-9.4, -5.6, -2.0, 5.6, 8.2]) {
+      for (const sz of [-1, 1]) m.box('metal', rx, 0, sz * 4.25, 0.22, 3.4, 0.28, rust);
+    }
+    // Towering Rusted Steel Mast (x = 5.4, y = 3.6..12.4 m), Yardarm, Crow's Nest & Red Smokestack!
+    m.cyl('metal', 5.4, 3.6, 0, 0.24, 8.8, 0xd8d2c4, 7, 0.12);
+    m.tube('metal', [5.4, 9.6, -3.2], [5.4, 9.6, 3.2], 0.09, 0.09, 5, rust);
+    m.cyl('metal', 5.4, 8.2, 0, 0.72, 0.85, rust, 8); // crow's nest basket
+    m.ball('glow', 5.4, 12.45, 0, 0.18, WARM, 1, 5);
+    m.cyl('metal', -7.2, 9.2, -1.6, 0.65, 2.6, red, 8, 0.58); // ship funnel smokestack
+    m.cyl('metal', -7.2, 11.4, -1.6, 0.62, 0.45, DARK, 8);
+  },
+
+  /** Captain's mahogany-and-brass spoked ship's steering wheel & compass binnacle (faces -Z). */
+  lm_ship_helm(m) {
+    m.box('wood', 0, 0, 0.12, 0.52, 1.05, 0.42, 0x6b4324);
+    m.cyl('plain', 0, 1.05, 0.12, 0.22, 0.28, GOLD, 7);
+    m.ball('glow', 0, 1.32, 0.12, 0.14, WARM, 0.8, 6); // glowing brass compass binnacle
+    // 8-spoke wooden steering wheel on front shaft
+    const r = 0.48, cy = 1.02, z = -0.18;
+    for (let i = 0; i < 8; i++) {
+      const a0 = (i / 8) * PI * 2, a1 = ((i + 1) / 8) * PI * 2;
+      m.tube('wood', [Math.cos(a0) * r, cy + Math.sin(a0) * r, z], [Math.cos(a1) * r, cy + Math.sin(a1) * r, z], 0.045, 0.045, 4, 0x7c4a26);
+      m.tube('wood', [0, cy, z], [Math.cos(a0) * (r + 0.14), cy + Math.sin(a0) * (r + 0.14), z], 0.025, 0.02, 4, 0xa86e3b);
+    }
+    m.cyl('plain', 0, cy, z + 0.12, 0.09, 0.06, GOLD, 6);
+  },
+
+  /** Giant 6.2 m-diameter wooden River Mill Water Wheel with 12 paddles & foaming water spray (turns in YZ plane). */
+  lm_water_wheel(m, p) {
+    const r = p.r ?? 3.1, cy = r + 0.15, w = 1.15, wood = 0x7a4e2b, dark = 0x4b2f1c;
+    // Heavy horizontal oak axle shaft connecting straight into the mill stone wall (-X)
+    m.tube('wood', [-1.8, cy, 0], [w * 0.65, cy, 0], 0.28, 0.26, 7, dark);
+    for (const sx of [-w / 2, w / 2]) {
+      for (let i = 0; i < 12; i++) {
+        const a0 = (i / 12) * PI * 2, a1 = ((i + 1) / 12) * PI * 2;
+        m.tube('wood', [sx, cy + Math.cos(a0) * r, Math.sin(a0) * r], [sx, cy + Math.cos(a1) * r, Math.sin(a1) * r], 0.12, 0.12, 4, wood);
+        if (i % 2 === 0) m.tube('wood', [sx, cy, 0], [sx, cy + Math.cos(a0) * r, Math.sin(a0) * r], 0.09, 0.09, 4, dark);
+      }
+    }
+    // 12 wide water-catching wooden paddles around the rim
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * PI * 2, py = cy + Math.cos(a) * (r - 0.1), pz = Math.sin(a) * (r - 0.1);
+      m.box('wood', 0, py - 0.08, pz, w + 0.12, 0.16, 0.42, i % 2 ? wood : 0x8f5f36);
+    }
+    // Foaming white millrace water spray at base of wheel
+    for (const fz of [-1.2, 0, 1.2]) m.ball('plain', 0, 0.16, fz, 0.42, 0xe8f6fa, 0.4, 5);
+  },
+
+  /** Working Millstone Grinding Assembly (stone runner, timber vat, overhead grain hopper & flour chute). */
+  lm_millstone(m) {
+    m.cyl('stone', 0, 0, 0, 1.25, 0.92, 0x8a867e, 10);
+    m.cyl('wood', 0, 0.92, 0, 1.3, 0.56, 0x8c5b32, 10);
+    m.cyl('stone', 0, 1.02, 0, 1.05, 0.52, 0xa8a49a, 10);
+    // Overhead inverted wooden grain hopper funnel & iron spindle shaft
+    m.cyl('wood', 0, 1.75, 0, 0.24, 0.78, 0xb8844c, 4, 0.68);
+    m.cyl('metal', 0, 1.5, 0, 0.09, 1.85, IRON, 6);
+    m.box('wood', 0, 0.55, -1.28, 0.42, 0.22, 0.58, 0xa87442); // flour discharge chute
+    m.box('plain', 0, 0, -1.55, 0.65, 0.45, 0.55, 0xf2eee2);   // flour catch bin
+  },
+
+  /** Plump stacked burlap flour sacks tied with twine. */
+  lm_flour_sacks(m) {
+    const sack = 0xdfd3ba, sh = 0xc9bc9f;
+    m.ball('cloth', -0.35, 0.24, 0, 0.44, sack, 0.62, 6);
+    m.ball('cloth', 0.35, 0.24, 0.08, 0.44, sh, 0.62, 6);
+    m.ball('cloth', 0, 0.62, 0.02, 0.42, sack, 0.62, 6);
+    m.cyl('cloth', 0.52, 0, -0.45, 0.26, 0.74, sack, 6, 0.18); // upright tied sack
+    m.cyl('cloth', 0.52, 0.72, -0.45, 0.12, 0.14, 0xb8382c, 5);
+  },
+
+  /** Curved turquoise-and-coral Beach Water Slide descending toward +X (double-sided underside!). */
+  lm_water_slide(m, p) {
+    const len = p.l ?? 7.6, w = p.w ?? 2.0, h = p.h ?? 3.6, hw = w / 2, seg = 6;
+    const chute = 0x3ec4d6, rail = 0xe85a4a, post = 0xf2c144;
+    const yAt = (t) => h * Math.pow(1 - t, 1.15);
+    for (let i = 0; i < seg; i++) {
+      const t0 = i / seg, t1 = (i + 1) / seg;
+      const x0 = -len / 2 + t0 * len, x1 = -len / 2 + t1 * len;
+      const y0 = yAt(t0), y1 = yAt(t1);
+      // Wet glossy cyan chute top (+Y) and coral underside (-Y -> passes upward raycasts!)
+      quad(m, 'plain', [x0, y0, hw], [x1, y1, hw], [x1, y1, -hw], [x0, y0, -hw], chute);
+      quad(m, 'metal', [x0, y0 - 0.18, -hw], [x1, y1 - 0.18, -hw], [x1, y1 - 0.18, hw], [x0, y0 - 0.18, hw], shade(rail, 0.85));
+      for (const s of [-1, 1]) {
+        const z = s * (hw + 0.07);
+        m.tube('metal', [x0, y0 + 0.34, z], [x1, y1 + 0.34, z], 0.13, 0.13, 5, rail);
+        m.tube('metal', [x0, y0 + 0.06, z], [x1, y1 + 0.06, z], 0.11, 0.11, 5, 0x2ea0b5);
+      }
+    }
+    // Support posts + tropical overhead water-spray arch at slide start!
+    for (const frac of [0.24, 0.58]) {
+      const sx = -len / 2 + frac * len, sy = yAt(frac) - 0.14;
+      for (const sz of [-hw * 0.8, hw * 0.8]) m.cyl('metal', sx, 0, sz, 0.09, sy, post, 6);
+    }
+    for (const sz of [-hw, hw]) m.cyl('wood', -len / 2, h, sz, 0.07, 1.35, 0x8f6038, 5);
+    m.tube('metal', [-len / 2, h + 1.3, -hw], [-len / 2, h + 1.3, hw], 0.065, 0.065, 5, chute);
+  },
+
+  /** Colourful striped beach surfboard planted upright in golden sand. */
+  lm_surfboard(m, p) {
+    const c1 = p.c ?? 0xe85a4a, c2 = p.c2 ?? 0xf2c144;
+    m.box('plain', 0, 0, 0, 0.56, 1.55, 0.09, c1);
+    m.box('plain', 0, 0.12, -0.052, 0.18, 1.45, 0.02, c2);
+    m.box('plain', 0, 0.12, 0.052, 0.18, 1.45, 0.02, c2);
+    m.tube('plain', [0, 1.52, 0], [0, 2.08, 0], 0.27, 0.05, 6, c1); // tapered surfboard nose
+    m.box('plain', 0, 0.35, 0.14, 0.04, 0.24, 0.18, 0xf7f2e4);       // tail fin
+  },
+
+  /** Cheerful striped double-sided 8-sided beach sun parasol on timber pole. */
+  lm_parasol(m, p) {
+    const r = p.r ?? 1.55, h = p.h ?? 2.35, c1 = p.c ?? 0xe85a4a, c2 = p.c2 ?? 0xf7f2e4;
+    m.cyl('wood', 0, 0, 0, 0.055, h, 0x9b6b3c, 6);
+    const peak = [0, h + 0.45, 0], inPeak = [0, h + 0.39, 0], out = [], inn = [];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * PI * 2;
+      out.push([Math.cos(a) * r, h - 0.1, Math.sin(a) * r]);
+      inn.push([Math.cos(a) * (r - 0.04), h - 0.14, Math.sin(a) * (r - 0.04)]);
+    }
+    for (let i = 0; i < 8; i++) {
+      const j = (i + 1) % 8, col = i % 2 ? c2 : c1;
+      m.poly('cloth', [out[i], peak, out[j]], null, lin(col));
+      m.poly('cloth', [inn[i], inn[j], inPeak], null, lin(shade(col, 0.85)));
+    }
+  },
+
+  /** Wooden beach sun lounger / striped canvas deck chair (faces -Z). */
+  lm_deck_chair(m, p) {
+    const c = p.c ?? 0x3b8cc4;
+    for (const sx of [-0.36, 0.36]) {
+      m.tube('wood', [sx, 0.08, 0.55], [sx, 0.82, -0.52], 0.04, 0.04, 4, 0xa87442);
+      m.tube('wood', [sx, 0.08, -0.45], [sx, 0.45, 0.35], 0.04, 0.04, 4, 0x8c5e34);
+    }
+    quad(m, 'cloth', [-0.32, 0.24, 0.48], [0.32, 0.24, 0.48], [0.32, 0.78, -0.46], [-0.32, 0.78, -0.46], c);
+    quad(m, 'cloth', [-0.32, 0.76, -0.46], [0.32, 0.76, -0.46], [0.32, 0.22, 0.48], [-0.32, 0.22, 0.48], shade(c, 0.82));
+  },
+
+  /** Beach volleyball net strung between two weathered timber posts with volleyball on sand (along local X). */
+  lm_volleyball_net(m, p) {
+    const w = p.w ?? 7.4, hw = w / 2;
+    for (const s of [-1, 1]) m.cyl('wood', s * hw, 0, 0, 0.085, 2.35, 0x8c623a, 6);
+    m.box('cloth', 0, 2.15, 0, w, 0.1, 0.06, 0xf7f2e4);
+    m.box('cloth', 0, 1.35, 0, w, 0.06, 0.05, 0xf7f2e4);
+    for (let i = -5; i <= 5; i++) m.box('cloth', i * (w / 11), 1.38, 0, 0.04, 0.8, 0.03, 0xe8e2d2);
+    for (const ny of [1.62, 1.9]) m.box('cloth', 0, ny, 0, w, 0.035, 0.03, 0xe8e2d2);
+    m.ball('plain', 0.8, 0.14, 0.65, 0.14, 0xf2c144, 1, 6); // bright beach volleyball!
   },
 };
