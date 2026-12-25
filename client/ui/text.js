@@ -67,6 +67,48 @@ export const GOALS = {
   animal: ['N: vyber si zvíře, B: Černý trh', '1–3: přepínej drápy a nakoupené zbraně', 'LMB: útok, RMB: schopnost, E: speciální', 'Zabíjej lovce, máš víc životů', 'Vlk, divočák a medvěd: F krade z korby'],
 };
 
+/** Compact lobby how-to-play cards for both roles. */
+export const HOW_TO_PLAY = {
+  hunter: {
+    title: 'Lovec',
+    icon: '🎯',
+    lead: '1 život na kolo · peníze a zbraně vydrží celý poločas.',
+    steps: [
+      'V přípravě nakup u obchodu (B) zbraně, výbušniny i tuning auta.',
+      'Nasedni do Kachnomobilu (F), lov zvěř a házej úlovky na korbu (G).',
+      'Dovez úlovky do kruhu VÝKUP — přinesou body týmu i peníze všem.',
+      'Když parťák padne, doběhni k němu a drž F, než vykrvácí.',
+    ],
+  },
+  animal: {
+    title: 'Zvěř',
+    icon: '🐾',
+    lead: 'Více životů na kolo · zbraně z Černého trhu přežijí smrt.',
+    steps: [
+      'Vyber si druh (N) a nakup na Černém trhu (B) pánev, sekeru či motorovku.',
+      'Přepínej 1–3 mezi vlastními silami a zbraní. RMB a E zůstávají tvému druhu.',
+      'S pánví drž R pro kryt zepředu, baseballka odrazí i letící dynamit.',
+      'Vlk, divočák a medvěd mohou krást úlovky z korby (F) a sežrat je pro život navíc.',
+    ],
+  },
+};
+
+/** Playful Czech tips rotated on the loading screen. */
+export const LOADING_TIPS = [
+  'Babiččina pánev při držení R blokuje 75 % poškození zepředu — a nádherně cinká.',
+  'Baseballka umí odpálit nejen lovce, ale i letící dynamit zpátky na odesílatele.',
+  'Motorovka má omezenou nádrž, ale benzín se dolévá sám, když zrovna neřežeš.',
+  'Vlk při vytí (E) ukáže všem zvířatům lovce i přes zdi a blízké zrychlí.',
+  'Králík pod zemí (E) je v bezpečí před kulkami — ale miny na něj pořád reagují.',
+  'Když se Kachnomobil zasekne, řidič může po 3 sekundách podržet R a vyprostit ho.',
+  'Vlk, divočák a medvěd mohou krást úlovky z korby (F) a za 5 s je sežrat pro život navíc.',
+  'Lovci mají jen jeden život za kolo — vždycky se vyplatí zvednout ležícího parťáka (F).',
+  'Zbraně nakoupené na Černém trhu zvěři vydrží celý poločas, i když tě uloví.',
+  'Divočák při beranění (RMB) a medvěd při zemětřasu (E) dokážou převrátit i Kachnomobil.',
+  'Prodej nepotřebnou zbraň v obchodě za 50 % ceny, nebo klávesou Q vyber, kterou nahradit.',
+  'Tlačítko T spustí kvákání nebo klakson. Taktický přínos nula, morálka +100 %.',
+];
+
 const KILL_CAUSES = {
   kick: 'kopanec', runover: 'kola od auta', poop: 'bombička', truck: 'Kachnomobil',
   fall: 'gravitace', dive: ANIMALS.duck.special.name, quake: ANIMALS.bear.special.name,

@@ -1,6 +1,6 @@
-// Title screen: player name, create a lobby or join one by code / invite link.
+// Title screen: player name with live name-hash avatar preview, create a lobby or join by code / invite link.
 import { el, button, setShown, setText } from './dom.js';
-import { backdrop, duckArt } from './art.js';
+import { avatarArt, backdrop, duckArt } from './art.js';
 import { loadName, saveName } from './settings.js';
 
 const NICKNAMES = ['Kačer', 'Lesník', 'Šiška', 'Brok', 'Pytlák', 'Bažant', 'Jezevec'];
@@ -13,11 +13,20 @@ export function createHome(emit) {
   nameInput.autocomplete = 'off';
   nameInput.spellcheck = false;
 
+  const avatarWrap = el('div', 'home-avatar');
+  const updateAvatar = () => {
+    const sample = nameInput.value.trim() || 'Franta';
+    avatarWrap.replaceChildren(avatarArt(sample, 'home-avatar-svg'));
+  };
+  updateAvatar();
+  nameInput.addEventListener('input', updateAvatar);
+
   const playerName = () => {
     let name = nameInput.value.trim().slice(0, 16);
     if (!name) {
       name = `${NICKNAMES[Math.floor(Math.random() * NICKNAMES.length)]} ${Math.floor(Math.random() * 90) + 10}`;
       nameInput.value = name;
+      updateAvatar();
     }
     saveName(name);
     return name;
@@ -55,10 +64,14 @@ export function createHome(emit) {
   const node = el('section', 'screen home',
     backdrop(),
     el('div', 'home-card',
+      el('div', 'home-badge', 'LOVECKÁ SEZÓNA · 2–8 HRÁČŮ'),
       duckArt('logo-duck'),
       el('h1', 'logo', el('span', null, 'Boyzzz'), el('span', null, 'Game Night')),
       el('p', 'tagline', 'Lovci, pickup a hodně naštvaná zvěř.'),
-      el('label', 'name-row', el('span', 'label', 'Tvoje přezdívka'), nameInput),
+      el('label', 'name-row',
+        el('span', 'label', 'Tvoje přezdívka'),
+        el('div', 'name-input-wrap', avatarWrap, nameInput),
+      ),
       inviteBox,
       createButton,
       joinBox,

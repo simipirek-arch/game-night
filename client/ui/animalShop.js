@@ -151,6 +151,10 @@ export function createAnimalShop(emit, close) {
     const art = el('div', 'ashop-card-art', weaponSvg(id, 'ashop-svg'));
 
     const node = button('item ashop-item', '', () => buyItem(idx));
+    const meta = el('div', 'ashop-meta',
+      perk ? el('span', 'ashop-perk', perk) : null,
+      swap,
+    );
     node.append(
       el('div', 'item-head',
         el('div', 'ashop-title', el('kbd', null, String(idx + 1)), el('strong', null, w.name)),
@@ -158,8 +162,7 @@ export function createAnimalShop(emit, close) {
       ),
       art,
       el('p', 'item-blurb', w.desc),
-      perk ? el('div', 'ashop-perk', perk) : null,
-      swap,
+      meta,
       el('div', 'stats', ...statRows.map((r) => r.node)),
       tag,
     );
