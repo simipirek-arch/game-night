@@ -1,6 +1,7 @@
 // Every map with districts (docs/V3.md): budget, ways on foot and by truck, places for everybody, closed edges.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { setup } from './fixtures.js';
 import { reachable } from './places.js';
 import { buildMap } from '../shared/maps/index.js';
 import { inZone, zoneView } from '../shared/maps/zone.js';
@@ -120,4 +121,28 @@ for (const id of Object.keys(MAPS)) {
     assert.equal(names(out), 'none');
   });
   test(`${id}: the core lies in the middle`, () => assert.ok(Math.hypot(core.x, core.z) < 10));
+
+  for (const mode of ['teams', 'ffa', 'coop']) test(`${id}: seven bots play a whole match, ${mode}`, () => {
+    const h = setup(1, { mode, map: id, roundTime: 60, roundsPerHalf: 2 }, () => world), still = new Map(), stuck = [], zones = new Set();
+    for (let i = 0; i < 7; i++) h.msg(h.players[0], { t: 'bot', team: i % 2 ? 'A' : 'B', add: true });
+    h.start();
+    let kills = 0;
+    for (let s = 0; s < 1000 && h.g.match.phase !== 'matchEnd'; s++) {
+      h.step(1);
+      zones.add(h.g.zone.id);
+      const [me] = h.players;
+      kills += me.sock.events('kill').length;
+      me.sock.msgs.length = me.sock.raw.length = 0;
+      for (const p of h.g.players.values()) {
+        assert.ok(p.pos.every(Number.isFinite) && p.pos[1] > -5 && Math.max(Math.abs(p.pos[0]), Math.abs(p.pos[2])) < map.half, `${p.name} at ${p.pos}`);
+        const q = still.get(p.id);
+        if (!q || !p.bot || p.st !== 'alive' || h.g.match.phase !== 'live' || Math.hypot(q.x - p.pos[0], q.z - p.pos[2]) > 2) still.set(p.id, { x: p.pos[0], z: p.pos[2], n: 0 });
+        else if (++q.n === 40) stuck.push(`${p.name}, ${p.role}, ${p.brain.job} at ${p.pos.map((v) => v.toFixed(1))}`);
+      }
+    }
+    assert.equal(h.g.match.phase, 'matchEnd');
+    assert.ok(zones.size >= 2 && kills > 15, `${zones.size} zones, ${kills} kills`);
+    assert.equal(names(stuck), 'none');
+    assert.deepEqual(h.errors, []);
+  });
 }

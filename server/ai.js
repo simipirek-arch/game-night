@@ -72,7 +72,7 @@ export function addWild(g, species, [x, , z], more = {}) {
   const spec = more.boss ? BOSS : ANIMALS[species], hp = more.hp ?? spec.hp;
   const w = {
     id: g.nextWild++, wild: true, gold: false, boss: false, role: 'animal', online: true, st: 'alive', species, maxHp: hp,
-    pos: [x, g.world.groundAt(x, z), z], vel: [0, 0, 0], yaw: g.random() * TAU, flags: F.GROUND,
+    pos: [x, g.world.groundAt(x, z, g.map.heightAt(x, z) + 1.8), z], vel: [0, 0, 0], yaw: g.random() * TAU, flags: F.GROUND,
     mood: 'idle', heading: 0, speed: 0, thinkAt: g.now + g.random() * 500, moodUntil: 0, target: null, way: null, wayTo: null,
     biteAt: 0, stunUntil: 0, hurtAt: -1e9, stuck: 0, grounded: true, carry: null, seat: null, special: null,
     said: null, saidAt: 0, readyAt: 0, home: [x, 0, z], bombs: 0, hurtOnce: false, loot: null, floor: 0,

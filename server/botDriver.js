@@ -53,7 +53,7 @@ export function fetchTruck(g, p, b) {
 
 /** Three times a second: goal and way of the driver. */
 export function thinkDriver(g, p, b) {
-  const t = g.truck, w = b.wheel ??= { since: g.now, sim: createTruckState(), still: 0, back: 0, tries: 0 };
+  const t = g.truck, w = b.wheel ??= { since: g.now, sim: createTruckState(), still: 0, held: 0, back: 0, tries: 0 };
   b.job = 'drive';
   const goal = t.flipped ? null : errand(g, p);
   if (!goal || w.tries > 3) {
@@ -83,7 +83,10 @@ export function actDriver(g, p, b) {
     if (g.now < w.back) { input.throttle = -1; input.steer = -Math.sign(turn) * 0.8; } else {
       const top = Math.abs(turn) > 0.5 ? CORNER : Math.min(g.zone ? CRUISE_FAR : CRUISE, CORNER + way * 0.5);
       input.steer = clamp(turn * 1.8, -1, 1);
-      input.throttle = mateAhead(g, p) ? (forward > 1 ? -1 : 0) : forward < top ? 1 : forward > top + 2 ? -0.6 : 0;
+      const held = mateAhead(g, p);
+      w.held = held && Math.abs(forward) < 1 ? w.held + g.dt : 0;
+      if (w.held > 2.5) { w.held = 0; w.tries++; w.back = g.now + 1500; stopWay(t); } // he does not get out of the way
+      input.throttle = held ? (forward > 1 ? -1 : 0) : forward < top ? 1 : forward > top + 2 ? -0.6 : 0;
       w.still = Math.abs(forward) < 0.8 && input.throttle > 0 ? w.still + g.dt : 0;
       if (w.still > 1.6) { w.still = 0; w.tries++; w.back = g.now + 1300; stopWay(t); }
     }

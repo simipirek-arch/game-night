@@ -308,7 +308,7 @@ function outskirts(k) {
   }
   // East: tree sale, kiosk, billboards
   k.house(71, -8, 77, -3, 2.8, 0, 'x', 0xd8c06a, { mat: 'plaster' }); k.sign(70.92, 2.2, -5.5, 1, 4, 0.7, 'STROMKY', '#25522f');
-  k.fence(69, -2, 69, 14); k.fence(69, 14, 79.5, 14);
+  k.fence(69, -2, 69, 2); k.fence(69, 10, 69, 14); k.fence(69, 14, 79.5, 14); k.keep.push({ x: 71, z: 5 }, { x: 72, z: 7 }, { x: 74, z: 6 });
   for (const [z, t, b] of [[-52, 'VESELÉ VÁNOCE', '#a32020'], [30, 'KACHNOMOBIL – VEZE VŠECHNO', '#23456b']]) {
     k.sign(72, 4.3, z, 1, 9, 3, t, b, '#fff4d8', { thick: 0.3, border: true }); k.solid(71.85, 2.8, z - 4.5, 72.15, 5.8, z + 4.5, 'wood');
     for (const d of [-3, 3]) { k.prop('pole', 72.25, 0, z + d, 0, { h: 5.6, r: 0.14, c: 0x59616b }); k.cylinder(72.25, z + d, 0, 5.6, 0.14, 'metal'); }

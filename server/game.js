@@ -81,7 +81,8 @@ export class Game {
     p.placedUntil = this.now + SPAWN_GRACE;
     this.emit({ t: 'spawn', id: p.id, p: rv(pos), yaw: r2(yaw) });
   }
-  placeAt(p, { x, z, yaw }) { this.place(p, [x, this.world.groundAt(x, z), z], yaw); }
+  /** On the ground floor, not on the roof of the house that stands there. */
+  placeAt(p, { x, z, yaw }) { this.place(p, [x, this.world.groundAt(x, z, this.map.heightAt(x, z) + 1.8), z], yaw); }
 
   // --- membership ---
   join(p) {
