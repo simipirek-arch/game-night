@@ -145,7 +145,7 @@ const SURFACE = `
       float bare = edge * smoothstep(0.35, 0.6, stain); base = mix(base, base * 1.35 + 0.06, bare * 0.6); sRough -= bare * 0.1;
     } else if (code == 11.0) { // blued steel worn to the bright metal on edges and scratches
       base *= 1.0 + tone * 0.35 + (stain - 0.5) * 0.4; sRough += (d.g - 0.5) * 0.34; relief = 0.7;
-      float bare = max(edge * smoothstep(0.42, 0.62, stain + tone * 0.25), smoothstep(0.32, 0.5, tone) * 0.4);
+      float bare = max(edge * smoothstep(0.44, 0.68, stain + tone * 0.12), smoothstep(0.32, 0.5, tone) * 0.4);
       base = mix(base, vec3(0.46, 0.47, 0.48), bare * 0.72); sMetal = mix(sMetal, 1.0, bare); sRough = mix(sRough, 0.33, bare * 0.7);
     } else if (code == 12.0) { // moulded polymer and rubber
       base *= 1.0 + tone * 0.22 + (stain - 0.5) * 0.24; sRough += (d.g - 0.5) * 0.18 + (stain - 0.5) * 0.2; relief = 1.5 * smoothstep(0.3, 0.6, vSurf.y);

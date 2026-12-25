@@ -50,6 +50,7 @@ const _hand = new THREE.Vector3(), _mag = new THREE.Vector3(), _dir = new THREE.
 class ViewModel {
   #timers = new Timers();
   #guns = new Map();
+  #hot = []; // the same guns as a list, their barrels cool down every frame
   #animals = new Map();
   #sprint = 0; #slide = 0; #air = 0; #aim = 0;
   #swayX = 0; #swayY = 0;
@@ -101,6 +102,7 @@ class ViewModel {
         gun.mesh.receiveShadow = true;
         gun.magCentre = new THREE.Vector3().fromArray(gun.bones.mag ? gunModel(id).centre('mag') : [0, 0, 0]);
         gun.heat = 0;
+        this.#hot.push(gun);
         this.#guns.set(id, gun);
         this.pivot.add(gun.mesh);
       }
@@ -234,7 +236,7 @@ class ViewModel {
     this.#block = damp(this.#block, blocking ? 1 : 0, 18, dt);
     this.#flashTime -= dt;
     this.#updateBoot(this.#timers.get('kick'));
-    for (const gun of this.#guns.values()) gun.heat = damp(gun.heat, 0, gun === this.gun && busy ? 0.08 : 0.3, dt); // barrels also cool down on the back
+    for (let i = 0; i < this.#hot.length; i++) this.#hot[i].heat = damp(this.#hot[i].heat, 0, this.#hot[i] === this.gun && busy ? 0.08 : 0.3, dt); // barrels also cool down on the back
     viewHeat.value = this.gun ? smoothstep(this.gun.heat, 0.3, 1.1) : 0;
     if (this.gun) this.#updateGun(dt, spin);
     if (this.animal) { this.#updateAnimal(); this.#updateTool(fuel); }
