@@ -74,7 +74,10 @@ function meshTriangles(mesher, label) {
 function buildLandmarkMesh(lm, k, tag) {
   const m = new Mesher();
   const signCount = k.props.filter((p) => p.type === 'sign').length;
-  const ctx = { city: lm.maps.includes('city'), signs: Array.from({ length: signCount }, () => [0, 0, 1, 1]) };
+  const ctx = {
+    city: lm.maps.includes('city') || lm.maps.includes('mountains'),
+    signs: Array.from({ length: signCount }, () => [0, 0, 1, 1]),
+  };
   let prevTris = 0;
 
   for (const p of k.props) {

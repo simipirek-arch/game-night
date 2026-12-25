@@ -42,9 +42,25 @@ To render landmarks in the live client and place them in V3 maps:
 | `station` | Železniční nádraží Horní Lhota | `36 x 24 x 12 m` | 4 (S concourse, W/E wings, N platform gate) | Steel Pedestrian Overpass above standing train (`y = 4.6 m`) | 86 |
 | `stadium` | Fotbalová tribuna SK Kvak | `34 x 20 x 13.5 m` | 4 (3 S room doors + N pitch tunnel) | Top Promenade & Commentator/Press Box (`y = 6.2 m`) | 59 |
 
+## Batch 2 — Mountains Landmarks Summary (`maps: ['mountains']`)
+
+| ID | Czech Name | Footprint (`w x d x h`) | Entrances | Highest Playable Vantage | Colliders | Est. Triangles |
+|---|---|---|---|---|---|---|
+| `ski_lift` | Lanovka na Sněžný kvák | `24 x 36 x 15 m` | 3 (S main, W ski door, N boarding portal) | Covered Upper Observation Deck & Bar (`y = 4.6 m`) | 63 | ~7,500 |
+| `hut` | Horská chata U Zmrzlé kachny | `24 x 22 x 11.5 m` | 3 (S terrace, N back, E boot room) | Bunk Room & Covered Upper Gable Balcony (`y = 3.4 m`) | 56 | ~8,000 |
+| `observatory` | Hvězdárna Kvakova vyhlídka | `24 x 24 x 17.5 m` | 2 (S main, N rear) | Octagonal Telescope Gallery & 360° Outer Balcony (`y = 4.0 m`) | 61 | ~7,900 |
+| `sawmill` | Horská pila U Třísek | `32 x 24 x 13 m` | 3 (S main bay, E log-infeed, W service door) | Upper Timber Foreman's Loft (`y = 3.8 m`) | 43 | ~7,400 |
+| `bridge` | Kamenný most přes Vlčí strž | `36 x 20 x 14.6 m` | 4 (N/S gorge arch, S guardroom, S smuggler vault) | Covered Fortified Gatehouse Watchdeck (`y = 8.8 m`) | 78 | ~7,600 |
+
+### Batch 2 Mountains Design Notes
+- `test/landmarks.test.js` sets `ctx.city = lm.maps.includes('city') || lm.maps.includes('mountains')` so snow caps and icicles are counted in Node tests consistently with `mountains` (`env.snow: true`).
+- `observatory` uses an octagonal drum (`lm_oct_drum` + 12 diagonal `L.solid` corner colliders spanning both floors) capped by a 16-ribbed double-sided dome (`lm_dome`, outer `r = 7.55`, inner `r = 7.45`, open `-Z` observation slit) so the building reads as round from all sides with zero corner ceiling gaps.
+- `bridge` builds upward from flat ground (`y = 0`) with 8.2 m stone approach ramps (`y = 0..4.6`), rock cliff flanks (`lm_rock_pier`), and a central vaulted stone arch (`lm_bridge_arch` with downward-facing intrados) spanning an icy alpine stream passage, plus a fortified gatehouse with raised iron portcullises and a rear stone stair up to the covered watchdeck (`y = 8.8 m`).
+- All pitched roofs (`ski_lift`, `hut`, `sawmill`, `bridge`), stairs (`lm_ramp_underside`), the bridge arch intrados (`lm_bridge_arch`), and the observatory dome (`lm_dome`) emit downward-facing (`ny < 0`) underside faces so `rayUpMesh` passes everywhere under cover.
+
 ## Test Suite Notes (`test/landmarks.test.js`)
 - Runs natively in Node (`node --test test/landmarks.test.js`) including full `Mesher` triangle counting and vertical upward raycasts against the built geometry.
-- Verifies all 5 landmarks across all 4 quarter turns (`q = 0..3`) at non-zero world placement `(12, -8, 2)`:
+- Verifies all landmarks (Batch 1 + Batch 2 = 10 landmarks) across all 4 quarter turns (`q = 0..3`) at non-zero world placement `(12, -8, 2)`:
   - Collider count `<= 120`, valid bounds, inside rotated footprint, finite values.
   - Deterministic rebuilds (`deepEqual` colliders & props).
   - Every prop type emits `> 0` triangles via `LANDMARK_PROPS`, `PROPS`, or `MAP_PROPS`, uses only valid material buckets, emits finite vertices/normals, and stays `<= 12,000` triangles total.

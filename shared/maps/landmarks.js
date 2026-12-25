@@ -870,6 +870,651 @@ function buildStadium(k, x, z, q, y) {
   L.sign(7.8, 0.55, -6.12, 0, 6.2, 0.75, 'KACHNA BET – KURZ 1 : 99', '#1d3557', '#ffd166');
 }
 
+// ===========================================================================
+// BATCH 2 — MOUNTAINS (maps: ['mountains'])
+// ===========================================================================
+
+// ---------------------------------------------------------------------------
+// 6. MOUNTAINS — Ski-lift station with pylons (w: 24, d: 36, h: 15)
+// ---------------------------------------------------------------------------
+function buildSkiLift(k, x, z, q, y) {
+  const L = landmarkFrame(k, x, z, q, y);
+  const WOOD = 0x8f6038, RED = 0xc8372d, STONE = 0x7e838c, DECK = 0xb58a58, IRON = 0x454c56;
+
+  // Concrete station foundation & boarding platform (y = 0..0.32 <= 0.45 m) + smooth perimeter ramps
+  L.box(-9.0, 0, -2.5, 9.0, 0.32, 13.0, 'concrete', 0x9aa0a8, { top: ['wood', DECK] });
+  L.ramp(-2.2, 0, 13.0, 2.2, 0.32, 14.2, 'z-', 'concrete', 0x9aa0a8);
+  L.ramp(-10.2, 0, 6.2, -9.0, 0.32, 8.4, 'x+', 'concrete', 0x9aa0a8);
+  L.ramp(9.0, 0, 9.0, 11.0, 0.32, 10.2, 'z-', 'concrete', 0x9aa0a8);
+  L.ramp(-4.4, 0, -3.8, 4.4, 0.32, -2.5, 'z+', 'concrete', 0x9aa0a8);
+  // Boarding queue yellow floor line (visual)
+  L.box(-4.2, 0.32, -0.6, 4.2, 0.34, -0.35, 'plain', 0xf0b92e, { noCol: true });
+
+  // Machine Hall Walls (x in [-9.0, 9.0], z in [2.0, 13.0], y = 0.32..4.35, t = 0.4)
+  L.wallX(-9.0, 9.0, 12.8, 0.32, 4.35, 0.4, [[-1.8, 1.8, 0.32, 3.1]], 'wood', WOOD);   // South main door
+  L.wallZ(-8.8, 2.4, 12.6, 0.32, 4.35, 0.4, [[6.2, 8.4, 0.32, 3.0]], 'wood', WOOD);    // West ski-boot door
+  L.box(8.6, 0.32, 2.4, 9.0, 4.35, 12.6, 'wood', WOOD);                                // East hall wall
+  L.wallX(-9.0, 9.0, 2.2, 0.32, 4.35, 0.4, [[-4.4, 4.4, 0.32, 3.6]], 'wood', WOOD);    // North boarding portal
+  // Clean painted inner plaster wainscot on ALL machine hall walls (not bare outside facade!)
+  L.prop('lm_stairwell_wall', -5.4, 0.32, 12.58, 0, { w: 6.4, h: 4.0, bandH: 1.3, lowC: 0x5c6874, hiC: 0xe8e2d5, stripeC: RED });
+  L.prop('lm_stairwell_wall', 5.4, 0.32, 12.58, 0, { w: 6.4, h: 4.0, bandH: 1.3, lowC: 0x5c6874, hiC: 0xe8e2d5, stripeC: RED });
+  L.prop('lm_stairwell_wall', 8.58, 0.32, 7.5, 1, { w: 10.0, h: 4.0, bandH: 1.3, lowC: 0x5c6874, hiC: 0xe8e2d5, stripeC: RED });
+  L.prop('lm_stairwell_wall', -8.58, 0.32, 4.3, 3, { w: 3.8, h: 4.0, bandH: 1.3, lowC: 0x5c6874, hiC: 0xe8e2d5, stripeC: RED });
+  L.prop('lm_stairwell_wall', -8.58, 0.32, 10.5, 3, { w: 4.2, h: 4.0, bandH: 1.3, lowC: 0x5c6874, hiC: 0xe8e2d5, stripeC: RED });
+  L.prop('lm_stairwell_wall', -6.5, 0.32, 2.42, 2, { w: 4.2, h: 4.0, bandH: 1.3, lowC: 0x5c6874, hiC: 0xe8e2d5, stripeC: RED });
+  // Exterior stone plinth & upper deck cornice trim + glowing ticket window on South front
+  L.prop('lm_trim', 0, 0.32, 7.5, 0, { w: 18.24, h: 0.55, d: 11.2, c: STONE });
+  L.prop('lm_trim', 0, 4.25, 5.25, 0, { w: 18.3, h: 0.34, d: 15.8, c: 0x6e4a2b, snow: true });
+  L.prop('lm_ticket_window', -3.4, 0.32, 13.02, 2, { w: 1.8, h: 2.55 });
+  // Matching exterior & interior windows (checked numerically: zero overlap with doors, ticket window, or stairs!)
+  for (const wx of [-6.0, 5.6]) {
+    L.prop('lm_window', wx, 1.45, 13.02, 2, { w: 2.2, h: 1.85, d: 0.2, style: 'rect', lit: true });
+    L.prop('lm_window', wx, 1.45, 12.56, 0, { w: 2.2, h: 1.85, d: 0.16, style: 'rect', lit: true });
+  }
+  for (const wz of [4.1, 10.5]) {
+    L.prop('lm_window', -9.02, 1.45, wz, 1, { w: 1.8, h: 1.85, d: 0.2, style: 'rect', lit: true });
+    L.prop('lm_window', -8.56, 1.45, wz, 3, { w: 1.8, h: 1.85, d: 0.16, style: 'rect', lit: true });
+  }
+  L.prop('lm_window', 9.02, 1.45, 10.8, 3, { w: 2.0, h: 1.85, d: 0.2, style: 'rect', lit: true });
+  L.prop('lm_window', 8.56, 1.45, 10.8, 1, { w: 2.0, h: 1.85, d: 0.16, style: 'rect', lit: true });
+  L.prop('lm_window', 6.5, 1.45, 1.98, 0, { w: 2.6, h: 1.85, d: 0.2, style: 'shop', lit: true });
+  L.prop('lm_window', 6.5, 1.45, 2.42, 2, { w: 2.6, h: 1.85, d: 0.16, style: 'shop', lit: true });
+  // Warm exterior sconces flanking main portal & boarding arch
+  for (const sx of [-2.2, 2.2]) L.prop('lm_lantern', sx, 2.8, 13.02, 2, { style: 'sconce' });
+  for (const sx of [-4.8, 4.8]) L.prop('lm_lantern', sx, 3.0, 1.98, 0, { style: 'sconce' });
+
+  // Machine Hall Hero Machinery: Giant Yellow Bull Wheel & Gearbox Pedestal (central cover!)
+  L.thing('lm_bullwheel', 0, 0.32, 7.8, 0, [2.6, 1.9, 1.7], 'metal', { r: 2.4 });
+
+  // Operator Cabin (NE inside hall: x in [4.4, 8.6], z in [2.4, 6.2])
+  L.box(4.4, 0.32, 2.4, 4.65, 1.35, 6.2, 'metal', 0x3b4856); // Waist-high glazed partition sill
+  L.wallX(4.4, 8.6, 6.1, 0.32, 4.35, 0.24, [[5.5, 7.3, 0.32, 2.8]], 'plaster', 0xe5dfd0);
+  L.thing('lm_control_desk', 6.5, 0.32, 3.25, 0, [2.2, 1.05, 0.85], 'metal', { w: 2.2, c: 0x3b4856 });
+  L.prop('lm_lantern', 6.5, 4.35, 4.3, 0, { style: 'strip', len: 1.6 });
+
+  // Machine Hall Gear, Ski Racks, Hot-Drink Vending, Barrels, Posters & Ceiling Lights (clear of all entrances!)
+  L.thing('lm_ski_rack', -7.8, 0.32, 4.0, 3, [2.4, 1.7, 0.55], 'wood', { w: 2.4 });
+  L.thing('lm_ski_rack', -7.8, 0.32, 10.6, 3, [2.4, 1.7, 0.55], 'wood', { w: 2.4 });
+  L.thing('lm_furniture', 7.8, 0.32, 8.4, 1, [0.9, 2.0, 1.2], 'metal', { kind: 'vending', c: RED });
+  L.barrel(7.8, 0.32, 11.4, 0x3b6ea8);
+  L.barrel(7.0, 0.32, 11.6, RED);
+  L.crate(-5.6, 0.32, 11.2, 1.0);
+  L.prop('lm_poster', -5.6, 1.5, 2.44, 2, { w: 1.1, h: 1.45, c: RED, c2: 0xffd166, v: 0 });
+  L.prop('lm_poster', 3.4, 1.5, 12.54, 0, { w: 1.1, h: 1.45, c: 0x26547c, c2: 0xffe49e, v: 2 });
+  L.prop('lm_notice_board', -3.1, 1.45, 12.54, 0, { w: 1.4, h: 1.0, c: 0x5c3c24 });
+  for (const [lx, lz] of [[-4.5, 7.4], [0, 4.4], [0, 10.8], [4.5, 9.6]]) {
+    L.prop('lm_lantern', lx, 4.35, lz, 0, { style: 'strip', len: 1.8 });
+  }
+
+  // Boarding Platform Front Columns, Queue Gates, Ski Rack & Under-Canopy Lights
+  for (const sx of [-8.5, 8.5]) L.box(sx - 0.3, 0.32, -2.3, sx + 0.3, 4.35, -1.7, 'metal', RED);
+  L.box(-7.2, 0.32, -1.2, -4.4, 1.25, -1.02, 'wood', 0x7a5230);
+  L.box(4.4, 0.32, -1.2, 7.2, 1.25, -1.02, 'wood', 0x7a5230);
+  L.bench(-6.4, 0.32, 0.8, 2);
+  L.thing('lm_ski_rack', 6.4, 0.32, 0.8, 0, [2.4, 1.7, 0.55], 'wood', { w: 2.4 });
+  L.prop('lm_lantern', 0, 4.35, 0.0, 0, { style: 'strip', len: 2.4 });
+
+  // Upper Observation Deck Slab (y = 4.35..4.6, covers entire machine hall & boarding platform!)
+  L.box(-9.0, 4.35, -2.5, 9.0, 4.6, 13.0, 'wood', DECK, { top: ['wood', 0xc29864] });
+  // East Exterior Steel Staircase climbing from y = 0.32 -> 4.6 + underside soffit
+  L.ramp(9.0, 0.32, 1.0, 11.0, 4.6, 9.0, 'z-', 'metal', 0x7a838d, { steps: true });
+  L.prop('lm_ramp_underside', 10.0, 0.32, 5.0, 0, { w: 2.0, l: 8.0, h: 4.28, mat: 'metal', c: 0x4f5a66, elevated: false });
+  L.box(9.0, 4.35, -1.4, 11.0, 4.6, 1.0, 'metal', 0x7a838d);
+  // Upper Deck Perimeter Railings (leaving East stair entry z in [-1.4, 1.0] wide open!)
+  L.box(-9.0, 4.6, -2.5, 9.0, 5.65, -2.32, 'wood', 0x5c3c24, SNOW_TOP);
+  L.box(-9.0, 4.6, 12.82, 9.0, 5.65, 13.0, 'wood', 0x5c3c24, SNOW_TOP);
+  L.box(-9.0, 4.6, -2.32, -8.82, 5.65, 12.82, 'wood', 0x5c3c24, SNOW_TOP);
+  L.box(8.82, 4.6, 1.0, 9.0, 5.65, 12.82, 'wood', 0x5c3c24, SNOW_TOP);
+  L.box(8.82, 4.6, -2.32, 9.0, 5.65, -1.4, 'wood', 0x5c3c24, SNOW_TOP);
+  // Upper Deck Panorama Pavilion Columns, Snow Roof, Plank Underside & Icicles
+  for (const sx of [-8.6, 8.6]) for (const sz of [-2.1, 5.2, 12.6]) L.box(sx - 0.22, 4.6, sz - 0.22, sx + 0.22, 7.8, sz + 0.22, 'metal', RED);
+  L.ramp(-9.4, 7.8, -2.9, 0, 10.4, 13.4, 'x+', 'roof', 0x4b5563, { side: ['wood', WOOD] });
+  L.ramp(0, 7.8, -2.9, 9.4, 10.4, 13.4, 'x-', 'roof', 0x4b5563, { side: ['wood', WOOD] });
+  L.prop('lm_roof_underside', 0, 7.74, 5.25, 0, { w: 18.2, l: 15.8, h: 2.54, ridge: 'z', c: 0x543824, gableC: 0x8f6038, beamC: 0x3b2618, trusses: 5 });
+  L.prop('lm_icicle_row', -9.35, 7.78, 5.25, 1, { w: 15.6, n: 18 });
+  L.prop('lm_icicle_row', 9.35, 7.78, 5.25, 3, { w: 15.6, n: 18 });
+  for (const lz of [1.3, 5.25, 9.2]) L.prop('lm_lantern', 0, 7.74, lz, 0, { style: 'pendant', drop: 0.9 });
+  // Upper Deck Refreshment Bar Booth (solid back wall so sign & shelves never float!), Tables, Planters & Benches
+  L.box(-3.1, 4.6, 12.55, 3.1, 7.8, 12.82, 'wood', 0x6e4a2b);
+  L.prop('lm_shopfront_in', 0, 4.6, 12.53, 0, { w: 5.4, h: 2.45, c: 0x6e4a2b, theme: 'food' });
+  L.thing('lm_furniture', 0, 4.6, 11.2, 0, [4.2, 1.08, 0.95], 'wood', { kind: 'bar', c: 0x6e4a2b, w: 4.1 });
+  L.thing('lm_furniture', -5.6, 4.6, 8.2, 0, [1.5, 0.78, 1.5], 'wood', { kind: 'cafe_table', c: 0xb5834a });
+  L.thing('lm_furniture', 5.6, 4.6, 8.2, 0, [1.5, 0.78, 1.5], 'wood', { kind: 'cafe_table', c: 0xb5834a });
+  L.thing('lm_planter', -7.6, 4.6, -1.2, 0, [1.2, 0.8, 1.2], 'stone', { w: 1.2, d: 1.2 });
+  L.thing('lm_planter', 7.6, 4.6, 11.6, 0, [1.2, 0.8, 1.2], 'stone', { w: 1.2, d: 1.2 });
+  L.bench(-6.2, 4.6, 2.4, 0);
+  L.bench(6.2, 4.6, 2.4, 0);
+
+  // Two Tall Alpine Steel Lift Pylons, Continuous Haul Cables & 6 Hanging Chairs!
+  L.prop('lm_lift_pylon', 0, 0, -6.5, 0, { h: 8.4, w: 4.8 });
+  L.solid(-0.8, 0, -7.3, 0.8, 1.15, -5.7, 'stone');
+  L.cyl(0, -6.5, 1.15, 8.4, 0.42, 'metal');
+  L.prop('lm_lift_pylon', 0, 0, -15.5, 0, { h: 10.6, w: 4.8 });
+  L.solid(-0.8, 0, -16.3, 0.8, 1.15, -14.7, 'stone');
+  L.cyl(0, -15.5, 1.15, 10.6, 0.42, 'metal');
+  for (const cx of [-2.4, 2.4]) {
+    L.prop('lm_lift_cable', cx, 3.67, 7.8, 0, { dx: 0, dy: 0.18, dz: -10.0, sag: 0.04 });
+    L.prop('lm_lift_cable', cx, 3.85, -2.2, 0, { dx: 0, dy: 3.75, dz: -4.3, sag: 0.08 });
+    L.prop('lm_lift_cable', cx, 7.6, -6.5, 0, { dx: 0, dy: 2.2, dz: -9.0, sag: 0.25 });
+    const dir = cx < 0 ? 0 : 2;
+    L.prop('lm_chair', cx, 5.645, -4.35, dir, { c: cx < 0 ? RED : 0x26547c });
+    L.prop('lm_chair', cx, 8.45, -11.0, dir, { c: cx < 0 ? 0xe8b228 : RED });
+    L.prop('lm_chair', cx, 9.062, -13.25, dir, { c: cx < 0 ? 0x26547c : 0xe8b228 });
+  }
+  L.lamp(-7.2, 0, 15.2, 2);
+  L.lamp(7.2, 0, 15.2, 2);
+
+  // Original Czech alpine signs (all solidly mounted on walls/gable/beams, zero overlap!)
+  L.sign(0, 8.4, 13.46, 2, 7.4, 0.96, 'LANOVKA NA SNĚŽNÝ KVÁK', '#c8372d', '#ffffff');
+  L.sign(0, 4.0, -2.56, 0, 7.6, 0.72, 'NÁSTUP – LYŽE DOLŮ, ZOBÁK NAHORU', '#1d3557', '#ffd166');
+  L.sign(0, 3.8, 13.06, 2, 5.8, 0.65, 'POKLADNA – SKIPAS ZA PŮL KACHNY', '#24465c', '#ffe49e');
+  L.sign(0, 7.25, 12.5, 0, 5.0, 0.6, 'VRCHOLOVÝ ČAJ – 90 % RUMU', '#5a2a18', '#ffe49e');
+  L.sign(0, 3.95, 2.46, 2, 5.4, 0.58, 'POZOR KOLO – NEKRMTE KLADKY', '#f0b92e', '#1c1d20');
+}
+
+// ---------------------------------------------------------------------------
+// 7. MOUNTAINS — Alpine Mountain Hut (w: 24, d: 22, h: 11.5)
+// ---------------------------------------------------------------------------
+function buildHut(k, x, z, q, y) {
+  const L = landmarkFrame(k, x, z, q, y);
+  const LOG = 0x8f5f36, DARK = 0x5c3c24, STONE = 0x88847c, ROOF = 0xdbe6f2;
+
+  // Ground wooden plank floor (visual) & sunny south terrace deck (y = 0..0.28 <= 0.45 m)
+  L.box(-7.8, 0.0, -6.6, 7.8, 0.03, 5.1, 'wood', 0x7a5230, { noCol: true });
+  L.box(-8.2, 0, 5.5, 8.2, 0.28, 9.6, 'wood', 0x9c6e42);
+  L.ramp(-2.2, 0, 9.6, 2.2, 0.28, 10.4, 'z-', 'wood', 0x8a5e38);
+  // Terrace railings leaving central 4.4 m approach open
+  L.box(-8.2, 0.28, 9.42, -2.2, 1.28, 9.6, 'wood', DARK, SNOW_TOP);
+  L.box(2.2, 0.28, 9.42, 8.2, 1.28, 9.6, 'wood', DARK, SNOW_TOP);
+  L.box(-8.2, 0.28, 5.5, -8.02, 1.28, 9.42, 'wood', DARK, SNOW_TOP);
+  L.box(8.02, 0.28, 5.5, 8.2, 1.28, 9.42, 'wood', DARK, SNOW_TOP);
+
+  // Ground-Floor Walls (x in [-8.2, 8.2], z in [-7.0, 5.5], y = 0..3.4, t = 0.4)
+  L.wallX(-8.2, 8.2, 5.3, 0, 3.4, 0.4, [[-1.2, 1.2, 0, 2.45]], 'logs', LOG);    // South terrace entrance
+  L.wallX(-8.2, 8.2, -6.8, 0, 3.4, 0.4, [[-1.2, 1.2, 0, 2.45]], 'logs', LOG);   // North back entrance
+  L.box(-8.2, 0, -6.6, -7.8, 3.4, 5.1, 'logs', LOG);                             // West wall (backed by woodpile)
+  L.wallZ(8.0, -6.6, 5.1, 0, 3.4, 0.4, [[2.2, 4.2, 0, 2.45]], 'logs', LOG);     // East boot-room entrance
+
+  // 2nd-Floor Walls (y = 3.4..6.4, t = 0.4): bunk room + south upper balcony doorway
+  L.wallX(-8.2, 8.2, 5.3, 3.4, 6.4, 0.4, [[-1.2, 1.2, 3.4, 5.85]], 'logs', 0x9c6b3f);
+  L.box(-8.2, 3.4, -7.0, 8.2, 6.4, -6.6, 'logs', 0x9c6b3f);
+  L.box(-8.2, 3.4, -6.6, -7.8, 6.4, 5.1, 'logs', 0x9c6b3f);
+  L.box(7.8, 3.4, -6.6, 8.2, 6.4, 5.1, 'logs', 0x9c6b3f);
+
+  // Warm wood-panelled inner plaster lining on ALL tap room & bunk room walls (inner walls != raw exterior logs!)
+  L.prop('lm_stairwell_wall', -4.5, 0, 5.08, 0, { w: 6.4, h: 3.15, bandH: 1.2, lowC: 0x7a5230, hiC: 0xefe5d2, stripeC: DARK });
+  L.prop('lm_stairwell_wall', 4.5, 0, 5.08, 0, { w: 6.4, h: 3.15, bandH: 1.2, lowC: 0x7a5230, hiC: 0xefe5d2, stripeC: DARK });
+  L.prop('lm_stairwell_wall', -4.5, 0, -6.58, 2, { w: 6.4, h: 3.15, bandH: 1.2, lowC: 0x7a5230, hiC: 0xefe5d2, stripeC: DARK });
+  L.prop('lm_stairwell_wall', 4.5, 0, -6.58, 2, { w: 6.4, h: 3.15, bandH: 1.2, lowC: 0x7a5230, hiC: 0xefe5d2, stripeC: DARK });
+  L.prop('lm_stairwell_wall', -7.78, 0, -0.75, 3, { w: 11.4, h: 3.15, bandH: 1.2, lowC: 0x7a5230, hiC: 0xefe5d2, stripeC: DARK });
+  L.prop('lm_stairwell_wall', 7.78, 0, -2.2, 1, { w: 8.6, h: 3.15, bandH: 1.2, lowC: 0x7a5230, hiC: 0xefe5d2, stripeC: DARK });
+  L.prop('lm_stairwell_wall', 0, 3.4, -6.58, 2, { w: 15.4, h: 3.0, bandH: 1.1, lowC: 0x8a5e38, hiC: 0xf2eadb, stripeC: DARK });
+  L.prop('lm_stairwell_wall', -7.78, 3.4, -0.75, 3, { w: 11.4, h: 3.0, bandH: 1.1, lowC: 0x8a5e38, hiC: 0xf2eadb, stripeC: DARK });
+  L.prop('lm_stairwell_wall', 7.78, 3.4, -0.75, 1, { w: 11.4, h: 3.0, bandH: 1.1, lowC: 0x8a5e38, hiC: 0xf2eadb, stripeC: DARK });
+  // Stone foundation plinth trim & warm sconces flanking front & back doors
+  L.prop('lm_trim', 0, 0, -0.75, 0, { w: 16.65, h: 0.52, d: 12.75, c: STONE });
+  for (const sx of [-1.75, 1.75]) {
+    L.prop('lm_lantern', sx, 2.25, 5.52, 2, { style: 'sconce' });
+    L.prop('lm_lantern', sx, 2.25, -7.02, 0, { style: 'sconce' });
+  }
+
+  // Matching exterior & interior alpine windows (numerically verified: zero overlap with doors, bunks, or stairs!)
+  for (const wx of [-4.6, 4.6]) {
+    L.prop('lm_window', wx, 1.0, 5.52, 2, { w: 2.0, h: 1.5, d: 0.18, style: 'rect', lit: true });
+    L.prop('lm_window', wx, 1.0, 5.06, 0, { w: 2.0, h: 1.5, d: 0.14, style: 'rect', lit: true });
+    L.prop('lm_window', wx, 1.0, -7.02, 0, { w: 2.0, h: 1.5, d: 0.18, style: 'rect', lit: true });
+    L.prop('lm_window', wx, 1.0, -6.56, 2, { w: 2.0, h: 1.5, d: 0.14, style: 'rect', lit: true });
+    L.prop('lm_window', wx, 4.25, 5.52, 2, { w: 2.0, h: 1.45, d: 0.18, style: 'rect', lit: true });
+    L.prop('lm_window', wx, 4.25, 5.06, 0, { w: 2.0, h: 1.45, d: 0.14, style: 'rect', lit: true });
+  }
+  for (const wx of [-4.6, 0, 4.6]) {
+    L.prop('lm_window', wx, 4.25, -7.02, 0, { w: 1.8, h: 1.45, d: 0.18, style: 'rect', lit: wx !== 0 });
+    L.prop('lm_window', wx, 4.25, -6.56, 2, { w: 1.8, h: 1.45, d: 0.14, style: 'rect', lit: wx !== 0 });
+  }
+  // East ground window placed strictly north of the staircase (z = -5.6, stair ends at z = -4.6!)
+  L.prop('lm_window', 8.22, 1.0, -5.6, 3, { w: 1.4, h: 1.5, d: 0.18, style: 'rect', lit: true });
+  L.prop('lm_window', 7.76, 1.0, -5.6, 1, { w: 1.4, h: 1.5, d: 0.14, style: 'rect', lit: true });
+  // 2F side windows cleanly spaced between West bunks (z = -5.2, -1.1, 3.2)!
+  for (const wz of [-2.8, 0.6]) {
+    L.prop('lm_window', -8.22, 4.25, wz, 1, { w: 1.7, h: 1.45, d: 0.18, style: 'rect', lit: true });
+    L.prop('lm_window', -7.76, 4.25, wz, 3, { w: 1.7, h: 1.45, d: 0.14, style: 'rect', lit: true });
+    L.prop('lm_window', 8.22, 4.25, wz, 3, { w: 1.7, h: 1.45, d: 0.18, style: 'rect', lit: true });
+    L.prop('lm_window', 7.76, 4.25, wz, 1, { w: 1.7, h: 1.45, d: 0.14, style: 'rect', lit: true });
+  }
+
+  // Floor 2 Timber Slab with open stair well [5.4, -4.6, 7.8, 1.6] + Wooden Staircase + Upper Balcony
+  L.slab(-7.8, -6.6, 7.8, 5.1, 3.15, 3.4, [5.4, -4.6, 7.8, 1.6], 'wood', 0x7d5432);
+  L.ramp(5.6, 0, -4.6, 7.6, 3.4, 1.6, 'z-', 'wood', 0x8a5e38, { steps: true });
+  L.prop('lm_ramp_underside', 6.6, 0, -1.5, 0, { w: 2.0, l: 6.2, h: 3.4, mat: 'wood', c: 0x5c3c24, elevated: false });
+  L.box(5.32, 3.4, -4.6, 5.5, 4.4, 1.6, 'wood', DARK); // F2 stair-hole safety rail
+  // Upper South Gable Balcony (covered by the deep overhanging chalet roof!)
+  L.box(-6.4, 3.15, 5.5, 6.4, 3.4, 7.8, 'wood', 0x7d5432);
+  L.box(-6.4, 3.4, 7.62, 6.4, 4.42, 7.8, 'wood', DARK, SNOW_TOP);
+  L.box(-6.4, 3.4, 5.5, -6.22, 4.42, 7.62, 'wood', DARK, SNOW_TOP);
+  L.box(6.22, 3.4, 5.5, 6.4, 4.42, 7.62, 'wood', DARK, SNOW_TOP);
+
+  // Steep Snow-Laden Overhanging Chalet Roof (z = -7.6..8.2) + Full Plank Underside + Trusses + Icicles!
+  L.ramp(-9.0, 6.4, -7.6, 0, 10.2, 8.2, 'x+', 'roof', ROOF, { side: ['logs', LOG] });
+  L.ramp(0, 6.4, -7.6, 9.0, 10.2, 8.2, 'x-', 'roof', ROOF, { side: ['logs', LOG] });
+  L.prop('lm_roof_underside', 0, 6.34, 0.3, 0, { w: 17.4, l: 15.6, h: 3.74, ridge: 'z', c: 0x4a301e, gableC: 0x9c6b3f, beamC: 0x3b2618, trusses: 5 });
+  L.prop('lm_icicle_row', -8.95, 6.36, 0.3, 1, { w: 15.4, n: 18 });
+  L.prop('lm_icicle_row', 8.95, 6.36, 0.3, 3, { w: 15.4, n: 18 });
+  // Brick chimney stack rising from tiled stove through 2nd floor & snow roof to y = 11.4
+  L.box(-3.2, 3.4, -2.3, -2.4, 11.4, -1.5, 'brick', 0xa85842, SNOW_TOP);
+
+  // Ground Floor Tap Room (*Výčep*): Tiled Stove, Tap Bar, Back-Bar, Beer Barrels, Tables, Antlers & Chandelier!
+  L.thing('lm_tiled_stove', -2.8, 0, -1.9, 2, [1.55, 2.5, 1.45], 'stone', { c: 0x2f6b4b, flueH: 3.2 });
+  L.prop('lm_shopfront_in', -7.76, 0, -1.4, 3, { w: 4.8, h: 2.55, c: 0x6e4a2b, theme: 'food' });
+  L.thing('lm_furniture', -6.3, 0, -1.4, 3, [4.6, 1.08, 0.95], 'wood', { kind: 'bar', c: 0x6e4a2b, w: 4.5 });
+  L.barrel(-7.1, 0, 2.4, 0x7a4a2a);
+  L.barrel(-7.1, 0, 3.3, 0x6b3e24);
+  L.thing('lm_furniture', -3.6, 0, 2.2, 0, [1.5, 0.78, 1.5], 'wood', { kind: 'cafe_table', c: 0xa87747 });
+  L.thing('lm_furniture', 2.4, 0, 2.2, 0, [1.5, 0.78, 1.5], 'wood', { kind: 'cafe_table', c: 0xa87747 });
+  L.thing('lm_furniture', 2.4, 0, -3.0, 0, [1.5, 0.78, 1.5], 'wood', { kind: 'cafe_table', c: 0xa87747 });
+  L.thing('lm_ski_rack', 3.4, 0, -5.9, 2, [2.2, 1.7, 0.55], 'wood', { w: 2.2 });
+  L.prop('lm_antlers', -2.6, 1.9, 5.04, 0, {});
+  L.prop('lm_painting', 2.6, 1.45, 5.04, 0, { w: 1.3, h: 1.05, c: 0x3b5870, theme: 'landscape' });
+  L.prop('lm_chandelier', -0.4, 3.15, -0.4, 0, { r: 0.95, drop: 0.75 });
+  L.prop('lm_lantern', 3.4, 3.15, 2.2, 0, { style: 'pendant', drop: 0.5 });
+
+  // 2nd Floor Bunk Room (*Noclehárna*): 4 Bunk Beds (clear of all windows!), Reading Desk, Bookshelf & Truss Lamps!
+  L.thing('lm_bunk_bed', -6.2, 3.4, -5.2, 2, [2.0, 2.05, 1.0], 'wood', { c: 0x9c2c28 });
+  L.thing('lm_bunk_bed', -6.2, 3.4, -1.1, 2, [2.0, 2.05, 1.0], 'wood', { c: 0x2f6b4b });
+  L.thing('lm_bunk_bed', -6.2, 3.4, 3.2, 2, [2.0, 2.05, 1.0], 'wood', { c: 0x9c2c28 });
+  L.thing('lm_bunk_bed', 2.8, 3.4, -1.2, 1, [2.0, 2.05, 1.0], 'wood', { c: 0x2f5a8a });
+  L.thing('lm_furniture', 2.8, 3.4, 3.2, 0, [2.1, 0.95, 0.8], 'wood', { kind: 'desk', c: 0x7a5230 });
+  L.thing('lm_bookshelf', -3.0, 3.4, 4.65, 0, [2.0, 2.1, 0.48], 'wood', { w: 2.0, h: 2.1 });
+  L.prop('lm_poster', -2.2, 4.4, -6.54, 2, { w: 1.15, h: 1.45, c: 0x26547c, c2: 0xffd166, v: 0 });
+  L.prop('lm_notice_board', 2.2, 4.5, -6.54, 2, { w: 1.4, h: 1.0, c: 0x5c3c24 });
+  L.prop('lm_lantern', -1.2, 6.34, -2.8, 0, { style: 'pendant', drop: 1.0 });
+  L.prop('lm_lantern', -1.2, 6.34, 2.2, 0, { style: 'pendant', drop: 1.0 });
+  L.prop('lm_lantern', 0, 6.34, 6.6, 0, { style: 'pendant', drop: 0.9 });
+
+  // Exterior Terrace Tables, Planters, Covered Firewood Pile, Ski Rack & Lamps
+  L.thing('table', -5.0, 0.28, 7.6, 0, [1.9, 0.78, 1.6], 'wood', { c: 0xa87747 });
+  L.thing('table', 5.0, 0.28, 7.6, 0, [1.9, 0.78, 1.6], 'wood', { c: 0xa87747 });
+  L.thing('lm_planter', -7.2, 0.28, 8.6, 0, [1.2, 0.8, 1.2], 'stone', { w: 1.2, d: 1.2 });
+  L.thing('lm_planter', 7.2, 0.28, 8.6, 0, [1.2, 0.8, 1.2], 'stone', { w: 1.2, d: 1.2 });
+  L.thing('lm_woodpile', -9.6, 0, -0.8, 0, [2.1, 1.85, 6.8], 'wood', { w: 2.1, h: 1.75, d: 6.8 });
+  L.thing('lm_ski_rack', 8.75, 0, -0.4, 3, [2.2, 1.7, 0.55], 'wood', { w: 2.2 });
+  L.lamp(-9.4, 0, 9.2, 2);
+  L.lamp(9.4, 0, 9.2, 2);
+
+  // Original Czech mountain-hut signs (zero overlap!)
+  L.sign(0, 7.45, 8.26, 2, 7.4, 0.95, 'CHATA U ZMRZLÉ KACHNY', '#4a2818', '#ffe49e');
+  L.sign(0, 2.95, 5.56, 2, 5.2, 0.55, 'SVAŘÁK – ROZMRAZÍ I MEDVĚDA', '#7c1f1f', '#fff4d8');
+  L.sign(-7.7, 2.86, -1.4, 3, 4.0, 0.44, 'NA DLUH JEN SNĚHULÁKŮM', '#243d2c', '#ffe8a3');
+  L.sign(0, 6.12, 5.02, 0, 4.6, 0.46, 'NOCLEHÁRNA – CHRÁPÁNÍ POVOLENO', '#2b3a4a', '#fff4d8');
+}
+
+// ---------------------------------------------------------------------------
+// 8. MOUNTAINS — Alpine Observatory with Dome & Telescope (w: 24, d: 24, h: 17.5)
+// ---------------------------------------------------------------------------
+function buildObservatory(k, x, z, q, y) {
+  const L = landmarkFrame(k, x, z, q, y);
+  const STONE = 0x8d8982, CREAM = 0xebe3d2, NAVY = 0x24344a, IRON = 0x3b444e;
+
+  // Tiled octagonal ground floor (visual)
+  L.box(-5.9, 0.0, -5.9, 5.9, 0.03, 5.9, 'stone', 0xaca69c, { noCol: true });
+
+  // Round-Looking Octagonal Rotunda Cardinal Walls (|x|, |z| = 6.4, width 6.8 m, t = 0.45)
+  // Ground Floor (y = 0..4.0)
+  L.wallX(-3.4, 3.4, 6.175, 0, 4.0, 0.45, [[-1.4, 1.4, 0, 2.8]], 'stone', STONE);   // South main door
+  L.wallX(-3.4, 3.4, -6.175, 0, 4.0, 0.45, [[-1.4, 1.4, 0, 2.8]], 'stone', STONE);  // North rear door
+  L.box(-6.4, 0, -3.4, -5.95, 4.0, 3.4, 'stone', STONE);
+  L.box(5.95, 0, -3.4, 6.4, 4.0, 3.4, 'stone', STONE);
+  // Upper Drum (y = 4.0..8.0) with South & West doors onto 360° Outer Balcony!
+  L.wallX(-3.4, 3.4, 6.175, 4.0, 8.0, 0.45, [[-1.2, 1.2, 4.0, 6.6]], 'plaster', CREAM);
+  L.wallZ(-6.175, -3.4, 3.4, 4.0, 8.0, 0.45, [[-1.2, 1.2, 4.0, 6.6]], 'plaster', CREAM);
+  L.box(-3.4, 4.0, -6.4, 3.4, 8.0, -5.95, 'plaster', CREAM);
+  L.box(5.95, 4.0, -3.4, 6.4, 8.0, 3.4, 'plaster', CREAM);
+
+  // 4 Diagonal Chamfer Walls (stone lower, cream upper, navy/cream interior + 8 matching arched windows + stone cornice ring!)
+  L.prop('lm_oct_drum', 0, 0, 0, 0, { stone: STONE, cream: CREAM, navy: NAVY });
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+    for (const [cx, cz] of [[5.65, 4.15], [4.9, 4.9], [4.15, 5.65]]) {
+      L.solid(sx * cx - 0.55, 0, sz * cz - 0.55, sx * cx + 0.55, 8.0, sz * cz + 0.55, 'stone');
+    }
+  }
+
+  // Clean dark-navy & cream interior wall linings on cardinal walls + matching cardinal arched windows!
+  L.prop('lm_stairwell_wall', -5.93, 0, 0, 3, { w: 6.7, h: 3.75, bandH: 1.25, lowC: NAVY, hiC: 0xebe4d4, stripeC: 0xd8a840 });
+  L.prop('lm_stairwell_wall', 5.93, 0, 0, 1, { w: 6.7, h: 3.75, bandH: 1.25, lowC: NAVY, hiC: 0xebe4d4, stripeC: 0xd8a840 });
+  L.prop('lm_stairwell_wall', 0, 4.0, -5.93, 2, { w: 6.7, h: 3.9, bandH: 1.2, lowC: NAVY, hiC: 0xe6decb, stripeC: 0xd8a840 });
+  L.prop('lm_stairwell_wall', 5.93, 4.0, 0, 1, { w: 6.7, h: 3.9, bandH: 1.2, lowC: NAVY, hiC: 0xe6decb, stripeC: 0xd8a840 });
+  for (const wz of [-1.8, 1.8]) {
+    L.prop('lm_window', -6.42, 1.1, wz, 1, { w: 1.5, h: 1.8, d: 0.18, style: 'arch', lit: true });
+    L.prop('lm_window', -5.91, 1.1, wz, 3, { w: 1.5, h: 1.8, d: 0.14, style: 'arch', lit: true });
+    L.prop('lm_window', 6.42, 4.9, wz, 3, { w: 1.5, h: 1.8, d: 0.18, style: 'arch', lit: true });
+    L.prop('lm_window', 5.91, 4.9, wz, 1, { w: 1.5, h: 1.8, d: 0.14, style: 'arch', lit: true });
+  }
+  for (const wx of [-1.8, 1.8]) {
+    L.prop('lm_window', wx, 4.9, -6.42, 0, { w: 1.5, h: 1.8, d: 0.18, style: 'arch', lit: true });
+    L.prop('lm_window', wx, 4.9, -5.91, 2, { w: 1.5, h: 1.8, d: 0.14, style: 'arch', lit: true });
+  }
+  // Warm sconces flanking Ground South & North portals
+  for (const sx of [-1.95, 1.95]) {
+    L.prop('lm_lantern', sx, 2.35, 6.42, 2, { style: 'sconce' });
+    L.prop('lm_lantern', sx, 2.35, -6.42, 0, { style: 'sconce' });
+  }
+
+  // Central Telescope Pier + Giant Refracting Telescope + 16-Ribbed Double-Sided Dome (r = 7.55 -> 100% covers octagon!)
+  L.prop('lm_trim', 0, 0, 0, 0, { w: 2.6, h: 6.2, d: 2.6, c: 0xa49f96, pillar: true });
+  L.cyl(0, 0, 0, 6.2, 1.32, 'stone');
+  L.prop('lm_telescope', 0, 6.2, 0, 0, {});
+  L.prop('lm_dome', 0, 8.0, 0, 0, { r: 7.55, h: 7.55, c: 0x8ea4b5 });
+
+  // Inner Staircase (East side: x in [3.65, 5.45], z in [-3.0, 3.2], y = 0 -> 4.0) + 2nd-Floor Gallery Slab
+  L.ramp(3.65, 0, -3.0, 5.45, 4.0, 3.2, 'z-', 'wood', 0x7a5230, { steps: true });
+  L.prop('lm_ramp_underside', 4.55, 0, 0.1, 0, { w: 1.8, l: 6.2, h: 4.0, mat: 'wood', c: 0x543620, elevated: false });
+  L.slab(-5.95, -5.95, 5.95, 5.95, 3.75, 4.0, [3.6, -3.0, 5.95, 3.2], 'wood', 0x7a5230);
+  L.box(3.46, 4.0, -3.0, 3.62, 5.02, 3.2, 'metal', IRON); // gallery stair-hole rail
+
+  // Accessible 360° Outer Viewing Balcony (y = 3.75..4.0, wraps outside octagon to +-9.2)
+  L.box(-9.2, 3.75, -9.2, 9.2, 4.0, -6.4, 'stone', 0xb2ada4, SNOW_TOP);
+  L.box(-9.2, 3.75, 6.4, 9.2, 4.0, 9.2, 'stone', 0xb2ada4, SNOW_TOP);
+  L.box(-9.2, 3.75, -6.4, -6.4, 4.0, 6.4, 'stone', 0xb2ada4, SNOW_TOP);
+  L.box(6.4, 3.75, -6.4, 9.2, 4.0, 6.4, 'stone', 0xb2ada4, SNOW_TOP);
+  for (const sx of [-8.8, 8.8]) for (const sz of [-8.8, 8.8]) L.cyl(sx, sz, 0, 3.75, 0.24, 'stone');
+  L.box(-9.2, 4.0, -9.2, 9.2, 5.02, -9.02, 'metal', IRON, SNOW_TOP);
+  L.box(-9.2, 4.0, 9.02, 9.2, 5.02, 9.2, 'metal', IRON, SNOW_TOP);
+  L.box(-9.2, 4.0, -9.02, -9.02, 5.02, 9.02, 'metal', IRON, SNOW_TOP);
+  L.box(9.02, 4.0, -9.02, 9.2, 5.02, 9.02, 'metal', IRON, SNOW_TOP);
+  L.prop('lm_icicle_row', 0, 3.75, 9.15, 2, { w: 17.6, n: 18 });
+  L.prop('lm_icicle_row', 0, 3.75, -9.15, 0, { w: 17.6, n: 18 });
+
+  // Ground Floor Astronomical Library & Exhibit Furniture (purposeful rooms, wide clear aisles!)
+  L.thing('lm_bookshelf', -5.5, 0, 0, 3, [1.6, 2.3, 0.48], 'wood', { w: 1.6, h: 2.3 });
+  L.thing('lm_furniture', -2.6, 0, -3.4, 2, [2.1, 0.95, 0.8], 'wood', { kind: 'desk', c: 0x6e4a2b });
+  L.thing('lm_orrery', -3.0, 0, 2.2, 0, [1.15, 1.8, 1.15], 'wood', {});
+  L.thing('lm_furniture', 2.2, 0, -4.6, 2, [1.5, 0.78, 1.5], 'wood', { kind: 'cafe_table', c: 0x8a5e38 });
+  L.prop('lm_radiator', -2.4, 0, 5.88, 0, { w: 1.4, h: 0.75 });
+  for (const [lx, lz] of [[-2.8, -2.2], [-2.8, 2.2], [2.0, -2.2], [2.0, 2.2]]) {
+    L.prop('lm_lantern', lx, 3.75, lz, 0, { style: 'pendant', drop: 0.55 });
+  }
+
+  // 2nd Floor Telescope Control Gallery Furniture + Outer Balcony Benches & Sconces
+  L.thing('lm_control_desk', 0, 4.0, 3.2, 0, [2.4, 1.05, 0.85], 'metal', { w: 2.4, c: NAVY });
+  L.thing('lm_bookshelf', 0, 4.0, -5.55, 2, [1.7, 2.3, 0.48], 'wood', { w: 1.7, h: 2.3 });
+  L.thing('lm_furniture', -3.0, 4.0, 3.0, 0, [1.5, 0.78, 1.5], 'wood', { kind: 'cafe_table', c: 0x8a5e38 });
+  L.prop('lm_poster', 5.88, 4.6, 0, 1, { w: 1.0, h: 1.25, c: NAVY, c2: 0xffd166, v: 0 });
+  L.prop('lm_lantern', -5.88, 6.2, -2.0, 3, { style: 'sconce' });
+  L.prop('lm_lantern', -5.88, 6.2, 2.0, 3, { style: 'sconce' });
+  L.prop('lm_lantern', 5.88, 6.45, 0, 1, { style: 'sconce' });
+  L.bench(0, 4.0, -8.1, 0);
+  L.bench(8.1, 4.0, 0, 3);
+  L.thing('lm_planter', -7.8, 4.0, 7.8, 0, [1.2, 0.8, 1.2], 'stone', { w: 1.2, d: 1.2 });
+  L.thing('lm_planter', 7.8, 4.0, 7.8, 0, [1.2, 0.8, 1.2], 'stone', { w: 1.2, d: 1.2 });
+  L.lamp(-10.2, 0, 9.6, 2);
+  L.lamp(10.2, 0, 9.6, 2);
+
+  // Original Czech observatory signs (all strictly inside [-3.4, 3.4] cardinal walls!)
+  L.sign(0, 3.35, 6.46, 2, 5.6, 0.65, 'HVĚZDÁRNA KVAKOVA VYHLÍDKA', '#1d2d44', '#ffd166');
+  L.sign(0, 7.25, 6.46, 2, 5.4, 0.58, 'POZOROVATELNA – NEKRMTE MARŤANY', '#24465c', '#fff4d8');
+  L.sign(0, 6.85, -5.9, 2, 4.8, 0.54, 'TELESKOP – LOVCE VIDÍ AŽ NA MĚSÍC', '#162238', '#8be0ff');
+}
+
+// ---------------------------------------------------------------------------
+// 9. MOUNTAINS — Alpine Sawmill with Loft & Waterwheel (w: 32, d: 24, h: 13)
+// ---------------------------------------------------------------------------
+function buildSawmill(k, x, z, q, y) {
+  const L = landmarkFrame(k, x, z, q, y);
+  const WOOD = 0x8c5e36, DARK = 0x5c3c24, ROOF = 0xdbe6f2, BRICK = 0xa85842;
+
+  // Heavy plank sawmill floor (visual)
+  L.box(-11.2, 0.0, -7.2, 11.2, 0.03, 6.2, 'wood', 0x734e2e, { noCol: true });
+
+  // Open-Sided Timber Sawmill Hall (x in [-11.5, 11.5], z in [-7.5, 6.5], y = 0..7.4)
+  L.box(-11.5, 0, -7.5, 11.5, 7.4, -7.1, 'wood', WOOD); // North back timber wall
+  L.wallZ(-11.3, -7.1, 6.1, 0, 7.4, 0.4, [[1.8, 4.0, 0, 2.7]], 'wood', WOOD); // West wall + service door
+  // South open hall front: 4 heavy timber columns + top lintel beam + low SW cover half-wall
+  for (const px of [-11.25, -3.6, 3.6, 11.25]) L.box(px - 0.25, 0, 6.05, px + 0.25, 7.4, 6.5, 'wood', DARK);
+  L.box(-11.5, 5.6, 6.05, 11.5, 7.4, 6.5, 'wood', WOOD);
+  L.box(-11.0, 0, 6.1, -3.85, 1.18, 6.45, 'wood', 0x7a5230, SNOW_TOP);
+  // East open log-infeed end: boiler/waterwheel back wall (z = -7.1..-3.2) + SE post + top beam
+  L.box(11.1, 0, -7.1, 11.5, 7.4, -3.2, 'wood', WOOD);
+  L.box(11.1, 0, 2.2, 11.5, 7.4, 2.65, 'wood', DARK);
+  L.box(11.1, 5.6, -3.2, 11.5, 7.4, 6.1, 'wood', WOOD);
+
+  // Clean interior timber panelling on ALL interior walls + matching exterior & interior windows (clear of stair!)
+  L.prop('lm_stairwell_wall', 0, 0, -7.08, 2, { w: 22.0, h: 3.5, bandH: 1.15, lowC: 0x6e4a2b, hiC: 0xd9c7a8, stripeC: 0x4b3220 });
+  L.prop('lm_stairwell_wall', -11.08, 0, -2.6, 3, { w: 8.6, h: 3.5, bandH: 1.15, lowC: 0x6e4a2b, hiC: 0xd9c7a8, stripeC: 0x4b3220 });
+  L.prop('lm_stairwell_wall', -11.08, 3.8, -0.5, 3, { w: 12.6, h: 3.5, bandH: 1.1, lowC: 0x6e4a2b, hiC: 0xe3d3b8, stripeC: 0x4b3220 });
+  L.prop('lm_stairwell_wall', 11.08, 0, -5.15, 1, { w: 3.8, h: 3.5, bandH: 1.15, lowC: 0x6e4a2b, hiC: 0xd9c7a8, stripeC: 0x4b3220 });
+  L.prop('lm_trim', 0, 0, -0.5, 0, { w: 23.25, h: 0.45, d: 14.25, c: 0x7e838c });
+  for (const wx of [-7.0, 7.0]) {
+    L.prop('lm_window', wx, 1.5, -7.52, 0, { w: 2.2, h: 1.65, d: 0.18, style: 'rect', lit: true });
+    L.prop('lm_window', wx, 1.5, -7.06, 2, { w: 2.2, h: 1.65, d: 0.14, style: 'rect', lit: true });
+  }
+  for (const wx of [-7.0, 0, 7.0]) {
+    L.prop('lm_window', wx, 4.7, -7.52, 0, { w: 2.2, h: 1.65, d: 0.18, style: 'rect', lit: true });
+    L.prop('lm_window', wx, 4.7, -7.06, 2, { w: 2.2, h: 1.65, d: 0.14, style: 'rect', lit: true });
+  }
+  L.prop('lm_window', -11.52, 1.5, -3.8, 1, { w: 2.0, h: 1.65, d: 0.18, style: 'rect', lit: true });
+  L.prop('lm_window', -11.06, 1.5, -3.8, 3, { w: 2.0, h: 1.65, d: 0.14, style: 'rect', lit: true });
+  L.prop('lm_window', -11.52, 4.7, -3.8, 1, { w: 2.0, h: 1.65, d: 0.18, style: 'rect', lit: true });
+  L.prop('lm_window', -11.06, 4.7, -3.8, 3, { w: 2.0, h: 1.65, d: 0.14, style: 'rect', lit: true });
+  L.prop('lm_window', -11.52, 4.7, 2.4, 1, { w: 2.0, h: 1.65, d: 0.18, style: 'rect', lit: true });
+  L.prop('lm_window', -11.06, 4.7, 2.4, 3, { w: 2.0, h: 1.65, d: 0.14, style: 'rect', lit: true });
+  // Exterior sconces on main open bay columns & West service door
+  for (const sx of [-3.6, 3.6]) L.prop('lm_lantern', sx, 3.6, 6.52, 2, { style: 'sconce' });
+  L.prop('lm_lantern', -11.52, 2.5, 4.4, 1, { style: 'sconce' });
+
+  // Snow-Laden Gabled Sawmill Roof (ridge along X at z = -0.5) + Full Plank Underside + Trusses + Icicles!
+  L.ramp(-12.2, 7.4, -8.2, 12.2, 11.2, -0.5, 'z+', 'roof', ROOF, { side: ['wood', WOOD] });
+  L.ramp(-12.2, 7.4, -0.5, 12.2, 11.2, 7.2, 'z-', 'roof', ROOF, { side: ['wood', WOOD] });
+  L.prop('lm_roof_underside', 0, 7.34, -0.5, 0, { w: 23.8, l: 14.8, h: 3.74, ridge: 'x', c: 0x4b3220, gableC: 0x8c5e36, beamC: 0x3b2618, trusses: 5 });
+  L.prop('lm_icicle_row', 0, 7.38, -8.15, 0, { w: 23.6, n: 22 });
+  L.prop('lm_icicle_row', 0, 7.38, 7.15, 2, { w: 23.6, n: 22 });
+  // Hanging industrial lamps attached directly to the 4 interior roof trusses (x = -7.14, -2.38, 2.38, 7.14)!
+  for (const lx of [-7.14, -2.38, 2.38, 7.14]) L.prop('lm_lantern', lx, 7.34, -0.5, 0, { style: 'pendant', drop: 1.2 });
+
+  // Upper Timber Loft (x in [-11.1, -2.5], z in [-7.1, 6.1], y = 3.55..3.8) + North Wall Staircase
+  L.box(-11.1, 3.55, -7.1, -2.5, 3.8, 6.1, 'wood', 0x7d5432);
+  L.ramp(-2.5, 0, -7.1, 4.5, 3.8, -5.1, 'x-', 'wood', 0x8a5e38, { steps: true });
+  L.prop('lm_ramp_underside', 1.0, 0, -6.1, 1, { w: 2.0, l: 7.0, h: 3.8, mat: 'wood', c: 0x5c3c24, elevated: false });
+  L.box(-2.68, 3.8, -5.1, -2.5, 4.85, 6.1, 'wood', DARK); // East loft overlook railing
+  L.box(-11.1, 3.8, 5.92, -2.5, 4.85, 6.1, 'wood', DARK); // South loft railing
+  // Upper Loft Foreman's Office & Timber Cover
+  L.thing('lm_furniture', -9.4, 3.8, -0.4, 3, [2.1, 0.95, 0.85], 'wood', { kind: 'desk', c: 0x6e4a2b });
+  L.thing('lm_bookshelf', -9.6, 3.8, -6.75, 2, [1.8, 2.2, 0.48], 'wood', { w: 1.8, h: 2.2 });
+  L.thing('lm_log_stack', -6.6, 3.8, 4.2, 0, [3.2, 1.1, 1.3], 'wood', { w: 3.2, h: 1.1, d: 1.3 });
+  L.crate(-9.8, 3.8, -4.4, 1.0);
+  L.prop('lm_notice_board', -11.04, 4.9, -0.4, 3, { w: 1.4, h: 1.0, c: 0x5c3c24 });
+  L.prop('lm_poster', -11.04, 4.8, 4.4, 3, { w: 1.1, h: 1.4, c: 0x243d2c, c2: 0xffd166, v: 2 });
+
+  // Ground Floor Hero Saw Machinery, Grounded Conveyor, Sawdust Mound & Log Stacks!
+  L.thing('lm_saw_carriage', 0.5, 0, -0.5, 0, [7.6, 1.4, 1.8], 'metal', {});
+  L.thing('lm_conveyor', -7.0, 0, -4.8, 1, [1.0, 2.6, 5.2], 'wood', { l: 5.2, h: 2.6 });
+  L.thing('lm_sawdust', -9.9, 0, -4.8, 0, [2.0, 0.9, 2.0], 'wood', { r: 1.4, h: 0.95 });
+  L.thing('lm_log_stack', 8.4, 0, 4.2, 0, [3.2, 1.35, 1.5], 'wood', { w: 3.2, h: 1.35, d: 1.5 });
+  L.thing('lm_furniture', 7.6, 0, -6.2, 2, [2.1, 0.95, 0.8], 'wood', { kind: 'desk', c: 0x6e4a2b });
+  L.barrel(-9.6, 0, -0.8, 0x3b6ea8);
+  L.barrel(-9.6, 0, -1.7, 0xc8372d);
+  L.bench(-5.8, 0, 5.2, 0);
+  L.prop('lm_lantern', -6.8, 3.55, 0.5, 0, { style: 'strip', len: 1.8 });
+  L.prop('lm_lantern', -6.8, 3.55, 4.0, 0, { style: 'strip', len: 1.8 });
+
+  // Exterior Hero Silhouette: Red-Brick Furnace Chimney (13 m!), Waterwheel in Icy Stone Millrace & Yard Log Stacks!
+  L.box(-14.6, 0, -5.6, -11.5, 3.4, -2.8, 'brick', BRICK, SNOW_TOP); // Brick boiler furnace
+  L.box(-14.1, 3.4, -4.9, -12.7, 13.0, -3.5, 'brick', BRICK, SNOW_TOP); // Tall smoking chimney
+  L.box(-14.3, 12.6, -5.1, -12.5, 13.05, -3.3, 'stone', 0x6e6a64, SNOW_TOP);
+  // East-North Wooden Undershot Waterwheel & Icy Stone Millrace
+  L.box(11.5, 0, -7.8, 13.5, 0.85, -2.6, 'stone', 0x7e838c, { top: ['plain', 0x8ac2dc] });
+  L.prop('lm_waterwheel', 12.1, 2.4, -5.2, 3, { r: 2.35, w: 0.95 });
+  L.solid(11.5, 0.85, -7.5, 12.8, 4.6, -2.9, 'wood');
+  // Exterior Yard Log Stacks & Covered Firewood Shed as Multi-Height Cover (strictly inside footprint & clear of doors!)
+  L.thing('lm_log_stack', -8.0, 0, 9.4, 0, [4.2, 1.55, 1.7], 'wood', { w: 4.2, h: 1.55, d: 1.7 });
+  L.thing('lm_log_stack', 7.8, 0, 9.4, 0, [4.2, 1.4, 1.7], 'wood', { w: 4.2, h: 1.4, d: 1.7 });
+  L.thing('lm_log_stack', 9.6, 0, -9.8, 0, [4.2, 1.45, 1.7], 'wood', { w: 4.2, h: 1.45, d: 1.7 });
+  L.thing('lm_woodpile', -6.8, 0, -9.8, 1, [2.0, 1.75, 5.4], 'wood', { w: 2.0, h: 1.75, d: 5.4 });
+  L.lamp(-4.2, 0, 10.6, 2);
+  L.lamp(4.2, 0, 10.6, 2);
+
+  // Original Czech sawmill signs (all solidly mounted, zero floating!)
+  L.sign(0, 6.5, 6.56, 2, 7.6, 0.95, 'HORSKÁ PILA U TŘÍSEK', '#5a341c', '#ffe49e');
+  L.sign(0, 6.5, 6.02, 0, 6.2, 0.65, 'POZOR PILA – PRSTY SE NEVRACÍ', '#c8372d', '#ffffff');
+  L.sign(-2.44, 4.45, 0.5, 3, 4.4, 0.52, 'MISTR PILAŘ – KDO NEŘEŽE, NEJÍ', '#243d2c', '#ffe8a3');
+  L.sign(-7.4, 0.68, 6.48, 2, 4.2, 0.5, 'PALIVOVÉ DŘEVO – NAŠTÍPEJ SI SÁM', '#4a3520', '#f5e2a8');
+}
+
+// ---------------------------------------------------------------------------
+// 10. MOUNTAINS — Fortified Stone Bridge over a Gorge (w: 36, d: 20, h: 14.6)
+// ---------------------------------------------------------------------------
+function buildBridge(k, x, z, q, y) {
+  const L = landmarkFrame(k, x, z, q, y);
+  const STONE = 0x928e85, DARK = 0x6f6c66, ROAD = 0x8a857c, ROOF = 0xdbe6f2;
+
+  // Frozen blue alpine stream running North-South through the gorge passage under the central arch (visual)
+  L.box(-3.2, 0.0, -9.6, 3.2, 0.035, 9.6, 'plain', 0x9ec6dc, { noCol: true });
+  // Cobblestone floors inside West Guardroom & East Smuggler Vault (visual)
+  L.box(-9.0, 0.0, -3.2, -3.6, 0.03, 3.2, 'stone', 0x7e7a72, { noCol: true });
+  L.box(3.6, 0.0, -3.2, 9.0, 0.03, 3.2, 'stone', 0x7e7a72, { noCol: true });
+
+  // Bridge Approaches (West & East stone ramps rising smoothly from y = 0 -> 4.6 over 8.2 m, slope 0.561)
+  L.ramp(-17.4, 0, -3.4, -9.2, 4.6, 3.4, 'x+', 'stone', ROAD, { side: ['stone', STONE] });
+  L.ramp(9.2, 0, -3.4, 17.4, 4.6, 3.4, 'x-', 'stone', ROAD, { side: ['stone', STONE] });
+  // Sloped stone side parapets flanking both approaches
+  for (const [z0, z1] of [[-3.4, -2.95], [2.95, 3.4]]) {
+    L.ramp(-17.4, 0, z0, -9.2, 5.65, z1, 'x+', 'stone', DARK);
+    L.ramp(9.2, 0, z0, 17.4, 5.65, z1, 'x-', 'stone', DARK);
+  }
+
+  // Elevated Flat Bridge Deck Slabs (y = 4.35..4.6, 4.35 m clear height above gorge & pier rooms!)
+  L.box(-9.2, 4.35, -3.4, -3.4, 4.6, 3.4, 'stone', ROAD);   // West Gatehouse deck
+  L.box(-3.4, 4.35, -3.4, 3.4, 4.6, 3.4, 'stone', ROAD);    // Central Gorge Arch span
+  L.box(3.4, 4.35, -3.4, 9.2, 4.6, 3.4, 'stone', ROAD);     // East Span deck
+  // Stone voussoir central bridge arch + downward-facing barrel-vault intrados + icicles!
+  L.prop('lm_bridge_arch', 0, 2.2, 0, 0, { span: 6.8, h: 2.1, d: 6.8, c: STONE });
+  L.prop('lm_icicle_row', 0, 4.34, -3.38, 0, { w: 6.0, n: 9 });
+  L.prop('lm_icicle_row', 0, 4.34, 3.38, 2, { w: 6.0, n: 9 });
+
+  // Flat Span Stone Parapets (leaving North Overlook entry x in [3.4, 5.4] at z = -3.4 open!) + Crenels & Lantern Piers
+  L.box(-3.4, 4.6, -3.4, 3.4, 5.65, -2.95, 'stone', DARK, SNOW_TOP);
+  L.box(5.4, 4.6, -3.4, 9.2, 5.65, -2.95, 'stone', DARK, SNOW_TOP);
+  L.box(-3.8, 4.6, 2.95, 9.2, 5.65, 3.4, 'stone', DARK, SNOW_TOP);
+  L.prop('lm_stone_crenels', 0, 5.65, -3.18, 0, { w: 6.4, n: 4, c: DARK });
+  L.prop('lm_stone_crenels', -2.0, 5.65, 3.18, 0, { w: 3.0, n: 2, c: DARK });
+  L.prop('lm_stone_crenels', 4.8, 5.65, 3.18, 0, { w: 8.2, n: 5, c: DARK });
+  // Solid mid-span stone lantern piers (y = 4.6..6.25) so parapet sconces never float!
+  L.box(-0.36, 4.6, -3.45, 0.36, 6.25, -2.9, 'stone', STONE, SNOW_TOP);
+  L.box(-0.36, 4.6, 2.9, 0.36, 6.25, 3.45, 'stone', STONE, SNOW_TOP);
+  L.prop('lm_lantern', 0, 5.85, -2.88, 2, { style: 'sconce' });
+  L.prop('lm_lantern', 0, 5.85, 2.88, 0, { style: 'sconce' });
+  // Stone masonry buttress pilasters along bridge piers & 4 roadside lamps at approach portals
+  for (const px of [-9.0, -3.6, 3.6, 9.0]) {
+    L.prop('lm_pilaster', px, 0, 3.42, 2, { w: 0.62, h: 4.6, d: 0.3, c: 0x7e7a72 });
+    L.prop('lm_pilaster', px, 0, -3.42, 0, { w: 0.62, h: 4.6, d: 0.3, c: 0x7e7a72 });
+  }
+  L.lamp(-16.6, 0, 4.0, 2);
+  L.lamp(-16.6, 0, -4.0, 0);
+  L.lamp(16.6, 0, 4.0, 2);
+  L.lamp(16.6, 0, -4.0, 0);
+
+  // Ground-Level West Pier Guardroom (x in [-9.2, -3.4], z in [-3.4, 3.4], y = 0..4.35)
+  L.wallZ(-3.6, -3.4, 3.4, 0, 4.35, 0.4, [[-1.4, 1.4, 0, 3.0]], 'stone', STONE); // East arch into gorge
+  L.wallX(-9.2, -3.8, 3.2, 0, 4.35, 0.4, [[-7.2, -5.2, 0, 2.8]], 'stone', STONE); // South gorge door
+  L.box(-9.2, 0, -3.4, -3.8, 4.35, -3.0, 'stone', STONE);                         // North pier wall
+  L.box(-9.2, 0, -3.0, -8.8, 4.35, 3.0, 'stone', STONE);                          // West abutment wall
+  // Guardroom warm interior plaster lining, matching exterior/interior arched windows & purposeful furniture!
+  L.prop('lm_stairwell_wall', -6.3, 0, -2.98, 2, { w: 4.8, h: 4.1, bandH: 1.25, lowC: 0x5c5349, hiC: 0xe2d8c5, stripeC: 0x3b3530 });
+  L.prop('lm_stairwell_wall', -8.78, 0, 0, 3, { w: 5.8, h: 4.1, bandH: 1.25, lowC: 0x5c5349, hiC: 0xe2d8c5, stripeC: 0x3b3530 });
+  L.prop('lm_window', -6.3, 1.3, -3.42, 0, { w: 1.6, h: 1.75, d: 0.18, style: 'arch', lit: true });
+  L.prop('lm_window', -6.3, 1.3, -2.96, 2, { w: 1.6, h: 1.75, d: 0.14, style: 'arch', lit: true });
+  L.thing('lm_furniture', -6.8, 0, -1.6, 2, [2.1, 0.95, 0.8], 'wood', { kind: 'desk', c: 0x6e4a2b });
+  L.thing('lm_brazier', -4.8, 0, -2.2, 0, [0.85, 1.3, 0.85], 'metal', {});
+  L.thing('lm_bookshelf', -8.35, 0, -1.2, 3, [2.0, 2.2, 0.48], 'wood', { w: 2.0, h: 2.2 });
+  L.crate(-8.1, 0, 1.6, 1.0);
+  L.bench(-7.4, 0, 0.4, 3);
+  L.prop('lm_notice_board', -8.74, 1.45, 1.4, 3, { w: 1.3, h: 0.95, c: 0x5c3c24 });
+  L.prop('lm_lantern', -6.3, 4.35, 0, 0, { style: 'pendant', drop: 0.7 });
+
+  // Ground-Level East Pier Smuggler's Vault (x in [3.4, 9.2], z in [-3.4, 3.4], y = 0..4.35)
+  L.wallZ(3.6, -3.4, 3.4, 0, 4.35, 0.4, [[-1.4, 1.4, 0, 3.0]], 'stone', STONE);  // West arch into gorge
+  L.wallX(3.8, 9.2, 3.2, 0, 4.35, 0.4, [[5.4, 7.4, 0, 2.8]], 'stone', STONE);     // South door
+  L.box(3.8, 0, -3.4, 9.2, 4.35, -3.0, 'stone', STONE);
+  L.box(8.8, 0, -3.0, 9.2, 4.35, 3.0, 'stone', STONE);
+  // Smuggler's Vault interior plaster lining, arched window & contraband storytelling!
+  L.prop('lm_stairwell_wall', 6.3, 0, -2.98, 2, { w: 4.8, h: 4.1, bandH: 1.25, lowC: 0x5c5349, hiC: 0xe2d8c5, stripeC: 0x3b3530 });
+  L.prop('lm_stairwell_wall', 8.78, 0, 0, 1, { w: 5.8, h: 4.1, bandH: 1.25, lowC: 0x5c5349, hiC: 0xe2d8c5, stripeC: 0x3b3530 });
+  L.prop('lm_window', 6.3, 1.3, -3.42, 0, { w: 1.6, h: 1.75, d: 0.18, style: 'arch', lit: true });
+  L.prop('lm_window', 6.3, 1.3, -2.96, 2, { w: 1.6, h: 1.75, d: 0.14, style: 'arch', lit: true });
+  L.thing('lm_brazier', 4.9, 0, -2.1, 0, [0.85, 1.3, 0.85], 'metal', {});
+  L.thing('lm_furniture', 6.2, 0, -1.6, 2, [1.5, 0.78, 1.5], 'wood', { kind: 'cafe_table', c: 0x8a5e38 });
+  L.thing('lm_furniture', 8.15, 0, -0.3, 1, [2.1, 0.95, 0.95], 'metal', { kind: 'luggage' });
+  L.barrel(8.1, 0, 1.6, 0x7a4a2a);
+  L.barrel(8.1, 0, 2.4, 0x5c3c24);
+  L.crate(4.7, 0, 2.2, 0.9);
+  L.prop('lm_poster', 8.74, 1.5, -1.5, 1, { w: 1.0, h: 1.35, c: 0x7c1f1f, c2: 0xffd166, v: 0 });
+  L.prop('lm_lantern', 6.3, 4.35, 0, 0, { style: 'pendant', drop: 0.7 });
+
+  // Craggy Alpine Rock Gorge Cliff Flanks framing the gorge (keeps x in [-3.4, 3.4] & south doors 100% open!)
+  for (const [rx, rz, rw, rh, rd] of [
+    [-12.6, -6.2, 6.8, 4.4, 5.2], [-12.6, 6.2, 6.8, 4.2, 5.2],
+    [12.6, -6.2, 6.8, 4.4, 5.2], [12.6, 6.2, 6.8, 4.2, 5.2],
+    [-6.6, -6.6, 4.8, 4.2, 3.6], [6.6, -7.8, 4.8, 3.8, 2.8],
+  ]) {
+    L.thing('lm_rock_pier', rx, 0, rz, 0, [rw, rh, rd], 'stone', { w: rw, h: rh, d: rd });
+  }
+  // Gorge pathway warm lanterns attached solidly to arch pier walls
+  L.prop('lm_lantern', -3.38, 2.5, -2.2, 3, { style: 'sconce' });
+  L.prop('lm_lantern', 3.38, 2.5, 2.2, 1, { style: 'sconce' });
+
+  // North Overlook Landing & Stone Staircase up to the Fortified Gatehouse Watchdeck (y = 4.6 -> 8.8!)
+  L.box(3.4, 4.35, -5.8, 5.4, 4.6, -3.4, 'stone', ROAD);
+  L.cyl(5.2, -5.6, 0, 4.35, 0.25, 'stone');
+  L.box(5.22, 4.6, -5.8, 5.4, 5.65, -3.4, 'stone', DARK, SNOW_TOP);
+  L.box(3.4, 4.6, -5.98, 5.4, 5.65, -5.8, 'stone', DARK, SNOW_TOP);
+  L.ramp(-3.8, 4.6, -5.8, 3.4, 8.8, -3.8, 'x-', 'stone', 0x9b968d, { steps: true });
+  L.prop('lm_ramp_underside', -0.2, 4.6, -4.8, 1, { w: 2.0, l: 7.2, h: 4.2, mat: 'stone', c: DARK, elevated: true });
+  L.cyl(-3.6, -5.6, 0, 8.55, 0.3, 'stone');
+
+  // Fortified Stone Gatehouse Tower straddling the West roadway (x in [-8.8, -3.8], z in [-6.2, 4.2])
+  // Roadway passes cleanly through West & East archways (z in [-2.6, 2.6], y = 4.6..8.2!) + raised iron portcullises!
+  L.wallZ(-8.6, -3.6, 3.8, 4.6, 8.55, 0.4, [[-2.6, 2.6, 4.6, 8.2]], 'stone', STONE);
+  L.wallZ(-4.0, -3.6, 3.8, 4.6, 8.55, 0.4, [[-2.6, 2.6, 4.6, 8.2]], 'stone', STONE);
+  L.box(-8.8, 4.6, 3.4, -3.8, 8.55, 3.8, 'stone', STONE);
+  L.box(-8.8, 4.6, -3.8, -3.8, 8.55, -3.4, 'stone', STONE);
+  L.prop('lm_portcullis', -8.6, 8.2, 0, 1, { w: 5.0, drop: 0.78 });
+  L.prop('lm_portcullis', -4.0, 8.2, 0, 1, { w: 5.0, drop: 0.78 });
+  // Matching exterior & interior arched gatehouse windows on South & North walls + archway pendant lamp
+  L.prop('lm_window', -6.3, 5.6, 3.82, 2, { w: 1.6, h: 1.8, d: 0.18, style: 'arch', lit: true });
+  L.prop('lm_window', -6.3, 5.6, 3.38, 0, { w: 1.6, h: 1.8, d: 0.14, style: 'arch', lit: true });
+  L.prop('lm_window', -6.3, 5.6, -3.82, 0, { w: 1.6, h: 1.8, d: 0.18, style: 'arch', lit: true });
+  L.prop('lm_window', -6.3, 5.6, -3.38, 2, { w: 1.6, h: 1.8, d: 0.14, style: 'arch', lit: true });
+  L.prop('lm_lantern', -6.3, 8.55, 0, 0, { style: 'pendant', drop: 0.65 });
+
+  // Gatehouse Upper Watchdeck (y = 8.55..8.8, x in [-8.8, -3.8], z in [-6.2, 4.2]) + Battlements + Roof!
+  L.box(-8.8, 8.55, -6.2, -3.8, 8.8, 4.2, 'stone', ROAD);
+  // Battlement parapets (North wall at z in [-6.2, -5.8] leaves East stair arrival z in [-5.8, -3.8] 2.0 m wide open!)
+  L.box(-8.8, 8.8, -6.2, -8.4, 9.85, 4.2, 'stone', DARK, SNOW_TOP);
+  L.box(-4.2, 8.8, -3.8, -3.8, 9.85, 4.2, 'stone', DARK, SNOW_TOP);
+  L.box(-8.4, 8.8, -6.2, -3.8, 9.85, -5.8, 'stone', DARK, SNOW_TOP);
+  L.box(-8.4, 8.8, 3.8, -3.8, 9.85, 4.2, 'stone', DARK, SNOW_TOP);
+  // 4 Corner Stone Tower Piers (NE pier strictly in z = [-6.2, -5.8], zero encroachment on stair arrival!)
+  L.box(-8.8, 8.8, -6.2, -8.1, 12.2, -5.6, 'stone', STONE);
+  L.box(-4.5, 8.8, -6.2, -3.8, 12.2, -5.8, 'stone', STONE);
+  L.box(-8.8, 8.8, 3.5, -8.1, 12.2, 4.2, 'stone', STONE);
+  L.box(-4.5, 8.8, 3.5, -3.8, 12.2, 4.2, 'stone', STONE);
+  L.thing('lm_brazier', -7.4, 8.8, 2.4, 0, [0.85, 1.3, 0.85], 'metal', {});
+  L.thing('lm_furniture', -7.4, 8.8, -2.4, 3, [2.1, 0.95, 0.8], 'wood', { kind: 'desk', c: 0x6e4a2b });
+  L.crate(-5.0, 8.8, 2.6, 0.9);
+  L.prop('lm_lantern', -8.08, 10.6, -5.9, 3, { style: 'sconce' });
+  L.prop('lm_lantern', -4.52, 10.6, 3.85, 1, { style: 'sconce' });
+  // Steep Snow-Capped Watchtower Roof (y = 12.2..14.6, ridge along Z) + Full Plank Underside + Icicles!
+  L.ramp(-9.2, 12.2, -6.6, -6.3, 14.6, 4.6, 'x+', 'roof', ROOF, { side: ['stone', STONE] });
+  L.ramp(-6.3, 12.2, -6.6, -3.4, 14.6, 4.6, 'x-', 'roof', ROOF, { side: ['stone', STONE] });
+  L.prop('lm_roof_underside', -6.3, 12.14, -1.0, 0, { w: 5.4, l: 10.8, h: 2.34, ridge: 'z', c: 0x4b3220, gableC: STONE, beamC: 0x3b2618, trusses: 3 });
+  L.prop('lm_icicle_row', -9.15, 12.18, -1.0, 1, { w: 10.6, n: 12 });
+  L.prop('lm_icicle_row', -3.45, 12.18, -1.0, 3, { w: 10.6, n: 12 });
+
+  // Original Czech alpine bridge signs (all mounted above archways & doors, zero overlap!)
+  L.sign(-8.86, 8.6, 0, 1, 5.0, 0.62, 'VLČÍ MOST – MÝTNÉ 1 KACHNA', '#3b2a1e', '#f5dfa0');
+  L.sign(-3.74, 8.6, 0, 3, 4.6, 0.62, 'POZOR STRŽ – NEPADAT', '#7c1f1f', '#fff4d8');
+  L.sign(-6.2, 3.15, 3.46, 2, 3.6, 0.52, 'CELNICE – PAŠERÁCI VPRAVO', '#243d2c', '#ffe8a3');
+  L.sign(6.4, 3.15, 3.46, 2, 3.8, 0.52, 'MÝTO PRO MEDVĚDY: 2 RYBY', '#5a2a18', '#ffe49e');
+}
+
 // ---------------------------------------------------------------------------
 // Landmark Registry
 // ---------------------------------------------------------------------------
@@ -1040,5 +1685,146 @@ export const LANDMARKS = {
       { where: 'way', wi: 1, pi: 2, reason: 'Uncovered exterior east side stair mid-landing outside roof overhang (open sky)' },
     ],
     build: buildStadium,
+  },
+
+  // --- Batch 2: Mountains ---
+  ski_lift: {
+    name: 'Lanovka na Sněžný kvák',
+    w: 24, d: 36, h: 15,
+    maps: ['mountains'],
+    entrances: [
+      { x: 0, z: 12.8, y: 0, dx: 0, dz: -1 },
+      { x: -8.8, z: 7.3, y: 0, dx: 1, dz: 0 },
+      { x: 0, z: 2.2, y: 0.32, dx: 0, dz: 1 },
+    ],
+    ways: [
+      [
+        [10.0, 0, 11.6],
+        [10.0, 0.32, 9.0],
+        [10.0, 4.6, -0.2],
+        [5.5, 4.6, -0.2],
+        [0, 4.6, 4.5],
+      ],
+    ],
+    skyExceptions: [
+      { where: 'way', wi: 0, pi: 0, reason: 'Outside approach south of exterior ski-lift staircase (open sky)' },
+      { where: 'way', wi: 0, pi: 1, reason: 'Foot of uncovered exterior steel staircase (open sky)' },
+      { where: 'way', wi: 0, pi: 2, reason: 'Uncovered east exterior upper stair landing outside pavilion eaves (open sky)' },
+    ],
+    build: buildSkiLift,
+  },
+
+  hut: {
+    name: 'Horská chata U Zmrzlé kachny',
+    w: 24, d: 22, h: 11.5,
+    maps: ['mountains'],
+    entrances: [
+      { x: 0, z: 5.3, y: 0, dx: 0, dz: -1 },
+      { x: 0, z: -6.8, y: 0, dx: 0, dz: 1 },
+      { x: 8.0, z: 3.2, y: 0, dx: -1, dz: 0 },
+    ],
+    ways: [
+      [
+        [9.8, 0, 3.2],
+        [6.6, 0, 3.2],
+        [6.6, 3.4, -5.5],
+        [0, 3.4, -5.5],
+        [0, 3.4, 2.5],
+        [0, 3.4, 6.6],
+      ],
+    ],
+    skyExceptions: [
+      { where: 'way', wi: 0, pi: 0, reason: 'Outside approach east of chalet boot-room entrance (open sky)' },
+    ],
+    build: buildHut,
+  },
+
+  observatory: {
+    name: 'Hvězdárna Kvakova vyhlídka',
+    w: 24, d: 24, h: 17.5,
+    maps: ['mountains'],
+    entrances: [
+      { x: 0, z: 6.18, y: 0, dx: 0, dz: -1 },
+      { x: 0, z: -6.18, y: 0, dx: 0, dz: 1 },
+    ],
+    ways: [
+      [
+        [0, 0, 10.4],
+        [0, 0, 4.0],
+        [4.55, 0, 3.6],
+        [4.55, 4.0, -3.7],
+        [-3.6, 4.0, -2.8],
+        [-3.6, 4.0, 0],
+        [-8.0, 4.0, 0],
+      ],
+    ],
+    skyExceptions: [
+      { where: 'way', wi: 0, pi: 0, reason: 'Outside approach south of observatory balcony overhang (open sky)' },
+      { where: 'way', wi: 0, pi: 6, reason: 'Open-air 360-degree outer stargazing balcony (open sky)' },
+    ],
+    build: buildObservatory,
+  },
+
+  sawmill: {
+    name: 'Horská pila U Třísek',
+    w: 32, d: 24, h: 13,
+    maps: ['mountains'],
+    entrances: [
+      { x: 0, z: 6.3, y: 0, dx: 0, dz: -1 },
+      { x: 11.3, z: -0.5, y: 0, dx: -1, dz: 0 },
+      { x: -11.3, z: 2.9, y: 0, dx: 1, dz: 0 },
+    ],
+    ways: [
+      [
+        [0, 0, 8.8],
+        [0, 0, 3.6],
+        [5.4, 0, 3.6],
+        [5.4, 0, -6.1],
+        [-4.0, 3.8, -6.1],
+        [-6.0, 3.8, 0],
+      ],
+    ],
+    skyExceptions: [
+      { where: 'way', wi: 0, pi: 0, reason: 'Outside log-yard approach south of sawmill eaves (open sky)' },
+    ],
+    build: buildSawmill,
+  },
+
+  bridge: {
+    name: 'Kamenný most přes Vlčí strž',
+    w: 36, d: 20, h: 14.6,
+    maps: ['mountains'],
+    entrances: [
+      { x: 0, z: -3.4, y: 0, dx: 0, dz: 1 },
+      { x: 0, z: 3.4, y: 0, dx: 0, dz: -1 },
+      { x: -6.2, z: 3.2, y: 0, dx: 0, dz: -1 },
+      { x: 6.4, z: 3.2, y: 0, dx: 0, dz: -1 },
+    ],
+    ways: [
+      [
+        [-17.8, 0, 0],
+        [-6.3, 4.6, 0],
+        [4.4, 4.6, 0],
+        [4.4, 4.6, -4.8],
+        [-5.6, 8.8, -4.8],
+        [-6.3, 8.8, 0],
+      ],
+      [
+        [17.8, 0, 0],
+        [4.4, 4.6, 0],
+        [4.4, 4.6, -4.8],
+        [-5.6, 8.8, -4.8],
+        [-6.3, 8.8, 0],
+      ],
+    ],
+    skyExceptions: [
+      { where: 'way', wi: 0, pi: 0, reason: 'Outside west bridge approach road (open sky)' },
+      { where: 'way', wi: 0, pi: 2, reason: 'Open-air stone bridge roadway over east span (open sky)' },
+      { where: 'way', wi: 0, pi: 3, reason: 'Open-air north overlook stair landing (open sky)' },
+      { where: 'way', wi: 1, pi: 0, reason: 'Outside east bridge approach road (open sky)' },
+      { where: 'way', wi: 1, pi: 1, reason: 'Open-air stone bridge roadway over east span (open sky)' },
+      { where: 'way', wi: 1, pi: 2, reason: 'Open-air north overlook stair landing (open sky)' },
+    ],
+    build: buildBridge,
   },
 };

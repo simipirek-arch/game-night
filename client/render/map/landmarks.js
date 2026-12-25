@@ -888,4 +888,466 @@ export const LANDMARK_PROPS = {
       m.ball('plain', bx, by, -0.095, 0.06, col, 1, 5);
     }
   },
+
+  // -------------------------------------------------------------------------
+  // Batch 2 (Mountains) Landmark Props
+  // -------------------------------------------------------------------------
+
+  /** Row of crystalline icicles hanging down from y = 0 along local X. */
+  lm_icicle_row(m, p) {
+    const w = p.w ?? 6.0, n = p.n ?? Math.max(4, Math.round(w * 1.4));
+    for (let i = 0; i < n; i++) {
+      const x = -w / 2 + ((i + 0.5) * w) / n;
+      const h = 0.28 + ((i * 7) % 5) * 0.11;
+      m.tube('plain', [x, -h, 0], [x, 0.03, 0], 0.008, 0.042 + (i % 3) * 0.012, 4, 0xd4eefc, { caps: false });
+    }
+  },
+
+  /** Ski-lift machine-hall gearbox pedestal & giant spoked yellow bull wheel (overhead at y = 3.25). */
+  lm_bullwheel(m, p) {
+    const r = p.r ?? 2.3;
+    // Heavy steel gearbox & electric drive motor housing on the floor
+    m.box('metal', 0, 0, 0, 2.6, 1.55, 1.65, 0x3b4856);
+    m.cyl('metal', -0.95, 1.1, 0, 0.42, 0.9, 0x26547c, 10);
+    m.box('metal', 0.9, 1.55, 0, 0.65, 0.45, 0.75, 0xc8372d);
+    m.box('glow', 0.9, 1.72, -0.39, 0.35, 0.16, 0.03, 0x7eff9a); // run indicator panel
+    // Vertical steel drive shaft rising from gearbox up to overhead ceiling bearing
+    m.cyl('metal', 0, 1.55, 0, 0.24, 2.5, IRON, 10);
+    // Giant horizontal yellow spoked bull wheel at y = 3.35
+    const wy = 3.35, seg = 16;
+    for (let i = 0; i < seg; i++) {
+      const a0 = (i / seg) * PI * 2, a1 = ((i + 1) / seg) * PI * 2;
+      m.tube('metal', [Math.cos(a0) * r, wy, Math.sin(a0) * r], [Math.cos(a1) * r, wy, Math.sin(a1) * r], 0.14, 0.14, 5, 0xe8b228, { caps: false });
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * PI * 2;
+      m.tube('metal', [0, wy, 0], [Math.cos(a) * r, wy, Math.sin(a) * r], 0.075, 0.075, 5, 0xe8b228, { caps: false });
+    }
+    m.cyl('metal', 0, wy - 0.16, 0, 0.42, 0.34, 0xc8372d, 10);
+  },
+
+  /** Alpine tubular steel ski-lift pylon with concrete plinth, ladder, crossbar & roller sheaves. */
+  lm_lift_pylon(m, p, ctx) {
+    const h = p.h ?? 9.0, w = p.w ?? 5.4;
+    m.box('concrete', 0, 0, 0, 1.55, 1.15, 1.55, 0x8f949c, ctx.city ? { top: ['plain', SNOW] } : {});
+    m.cyl('metal', 0, 1.15, 0, 0.44, h - 1.15, 0xaab2bc, 10, 0.28);
+    // Climbing ladder along +Z side of shaft
+    for (let y = 1.4; y < h - 1.2; y += 0.65) m.box('plain', 0, y, 0.42, 0.42, 0.04, 0.04, DARK);
+    // Red steel crossbar & twin roller sheave batteries at x = +-w/2
+    const cy = h - 0.75;
+    m.box('metal', 0, cy, 0, w + 0.6, 0.32, 0.42, 0xc8372d, ctx.city ? { top: ['plain', SNOW], bottom: true } : { bottom: true });
+    for (const s of [-1, 1]) {
+      const sx = s * (w / 2);
+      m.box('metal', sx, cy - 0.15, 0, 0.26, 0.24, 1.65, DARK, { bottom: true });
+      for (const z of [-0.55, 0, 0.55]) m.tube('plain', [sx - 0.12, cy - 0.05, z], [sx + 0.12, cy - 0.05, z], 0.17, 0.17, 8, 0xd8dde4);
+    }
+  },
+
+  /** Taut steel haul cable from local [0, 0, 0] to local [dx, dy, dz]. */
+  lm_lift_cable(m, p) {
+    const dx = p.dx ?? 0, dy = p.dy ?? 0, dz = p.dz ?? -8, segs = 4;
+    const sag = p.sag ?? 0.2;
+    const at = (t) => [dx * t, dy * t - 4 * sag * t * (1 - t), dz * t];
+    for (let i = 0; i < segs; i++) {
+      m.tube('plain', at(i / segs), at((i + 1) / segs), 0.045, 0.045, 5, DARK, { caps: false });
+    }
+  },
+
+  /** Suspended 2-seater ski-lift chair clamped directly onto the cable at y = 0. */
+  lm_chair(m, p) {
+    const c = p.c ?? 0xc8372d;
+    m.box('metal', 0, -0.06, 0, 0.22, 0.18, 0.28, DARK, { bottom: true }); // cable clamp
+    m.tube('metal', [0, -0.05, 0], [0, -1.35, 0.28], 0.045, 0.045, 5, IRON);
+    m.tube('metal', [0, -1.35, 0.28], [0, -2.05, 0.28], 0.045, 0.045, 5, IRON);
+    // Double seat & padded backrest
+    m.box('wood', 0, -2.12, 0.05, 1.35, 0.1, 0.54, c, { bottom: true });
+    m.box('wood', 0, -2.02, 0.3, 1.35, 0.56, 0.09, shade(c, 0.88), { bottom: true });
+    for (const s of [-1, 1]) m.box('metal', s * 0.66, -2.04, 0.06, 0.05, 0.34, 0.52, IRON);
+    m.tube('metal', [-0.66, -1.78, -0.2], [0.66, -1.78, -0.2], 0.025, 0.025, 4, 0xe8b228); // safety bar
+    m.tube('metal', [-0.5, -2.52, -0.18], [0.5, -2.52, -0.18], 0.025, 0.025, 4, IRON);    // footrest
+    m.tube('metal', [0, -2.12, 0.02], [0, -2.52, -0.18], 0.03, 0.03, 4, IRON);
+  },
+
+  /** Operator or observatory control console desk with glowing screens & levers (front faces -Z). */
+  lm_control_desk(m, p) {
+    const w = p.w ?? 2.2, c = p.c ?? 0x3b4856;
+    m.box('metal', 0, 0, 0, w, 0.92, 0.78, c);
+    m.box('plain', 0, 0.92, -0.05, w + 0.08, 0.08, 0.86, DARK);
+    // Illuminated status display panels & emergency stop button
+    m.box('plain', -w * 0.22, 1.0, 0.14, 0.72, 0.48, 0.26, DARK);
+    face(m, 'glow', -w * 0.22, 1.06, 0.0, 0.62, 0.34, 0x7ae8ff);
+    m.box('plain', w * 0.24, 1.0, 0.14, 0.56, 0.38, 0.24, DARK);
+    face(m, 'glow', w * 0.24, 1.05, 0.01, 0.46, 0.26, 0x8cff9a);
+    for (const lx of [-0.15, 0.02]) m.tube('metal', [lx, 0.98, -0.18], [lx, 1.24, -0.28], 0.022, 0.022, 4, 0xd8dde4);
+    m.ball('glow', 0.45, 1.05, -0.26, 0.06, 0xff3b30, 0.7, 5); // red emergency stop
+  },
+
+  /** Alpine wooden ski rack loaded with colourful skis & poles. */
+  lm_ski_rack(m, p) {
+    const w = p.w ?? 2.4;
+    m.box('wood', 0, 0, 0, w, 0.1, 0.52, 0x6e4a2b);
+    for (const s of [-1, 1]) m.box('wood', s * (w / 2 - 0.08), 0.1, 0.12, 0.1, 1.18, 0.12, 0x6e4a2b);
+    m.box('wood', 0, 1.15, 0.12, w, 0.09, 0.1, 0x8a5e38);
+    const cols = [0xc8372d, 0x2f6db0, 0xe8b228, 0x2f7d4f, 0xd96b28, 0x6b4c9a];
+    for (let i = 0; i < 6; i++) {
+      const x = -w * 0.4 + i * ((w * 0.8) / 5);
+      m.box('plain', x, 0.1, -0.04, 0.1, 1.72, 0.035, cols[i % 6]);
+      m.box('plain', x + 0.12, 0.1, -0.02, 0.1, 1.68, 0.035, cols[i % 6]);
+    }
+  },
+
+  /** Traditional Czech green glazed tiled mountain stove (kachlová kamna) with flue to ceiling. */
+  lm_tiled_stove(m, p) {
+    const c = p.c ?? 0x2f6b4b, fh = p.flueH ?? 3.2;
+    m.box('stone', 0, 0, 0, 1.55, 0.18, 1.45, 0x6e6a64);
+    m.box('plaster', 0, 0.18, 0, 1.38, 1.12, 1.28, c);
+    m.box('plaster', 0, 1.3, 0, 1.46, 0.12, 1.36, mix(c, 0xffffff, 0.25)); // ceramic cornice
+    m.box('plaster', 0, 1.42, 0.04, 1.18, 0.92, 1.08, shade(c, 0.92));
+    m.box('plaster', 0, 2.34, 0.04, 1.26, 0.1, 1.16, mix(c, 0xffffff, 0.25));
+    // Glowing brass-framed firebox & warming oven niche
+    m.box('metal', 0, 0.36, -0.65, 0.56, 0.48, 0.06, DARK);
+    face(m, 'glow', 0, 0.44, -0.685, 0.4, 0.3, 0xff8224);
+    m.box('plain', 0, 1.62, -0.51, 0.5, 0.36, 0.06, 0x26292e);
+    // Brick chimney flue connecting cleanly straight up into ceiling
+    m.box('brick', 0, 2.44, 0.15, 0.58, Math.max(0.5, fh - 2.44), 0.58, 0xa85842);
+  },
+
+  /** Sturdy alpine wooden double bunk bed with pillows, blankets & climbing ladder. */
+  lm_bunk_bed(m, p) {
+    const c = p.c ?? 0x9c2c28;
+    for (const x of [-0.95, 0.95]) for (const z of [-0.46, 0.46]) m.box('wood', x, 0, z, 0.11, 2.05, 0.11, 0x6e4a2b);
+    for (const y of [0.42, 1.38]) {
+      m.box('wood', 0, y, 0, 1.98, 0.1, 0.98, 0x8a5e38, { bottom: true });
+      m.box('cloth', 0, y + 0.1, 0, 1.84, 0.16, 0.86, 0xebe4d4);           // mattress
+      m.box('cloth', 0.22, y + 0.26, 0, 1.32, 0.08, 0.84, y > 1 ? 0x2f5a8a : c); // checkered duvet
+      m.box('cloth', -0.68, y + 0.26, 0, 0.38, 0.12, 0.66, 0xf7f4ec);     // pillow
+    }
+    m.box('wood', 0, 1.62, -0.47, 1.86, 0.18, 0.05, 0x7a5230); // top safety rail
+    // Climbing ladder on front right
+    for (const x of [0.45, 0.82]) m.box('wood', x, 0, -0.5, 0.05, 1.95, 0.05, 0x7a5230);
+    for (let y = 0.35; y <= 1.65; y += 0.32) m.box('wood', 0.635, y, -0.5, 0.38, 0.04, 0.04, 0x9c6b3f);
+  },
+
+  /** Stacked alpine split firewood pile under a snow-capped lean-to roof + chopping block. */
+  lm_woodpile(m, p, ctx) {
+    const w = p.w ?? 2.0, h = p.h ?? 1.75, d = p.d ?? 6.8;
+    // Timber shelter posts & snow-capped shed roof
+    for (const x of [-w / 2 + 0.1, w / 2 - 0.1]) for (const z of [-d / 2 + 0.12, 0, d / 2 - 0.12]) {
+      m.box('wood', x, 0, z, 0.12, h, 0.12, 0x5c3c24);
+    }
+    m.box('wood', 0, h, 0, w + 0.28, 0.14, d + 0.24, 0x6e4a2b, ctx.city ? { top: ['plain', SNOW], bottom: true } : { bottom: true });
+    // Stacked firewood log bays with horizontal cut end-grain discs facing +-X
+    m.box('logs', 0, 0, 0, w - 0.28, h - 0.18, d - 0.34, 0x8a5e38);
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 6; i++) {
+        const z = -d * 0.4 + i * ((d * 0.8) / 5), y = 0.3 + (i % 3) * 0.42;
+        m.tube('plain', [s * (w / 2 - 0.16), y, z], [s * (w / 2 - 0.08), y, z], 0.13, 0.13, 6, 0xd8b47c);
+      }
+    }
+  },
+
+  /** Wrought-iron alpine wagon-wheel chandelier attached to ceiling at y = 0. */
+  lm_chandelier(m, p) {
+    const r = p.r ?? 0.9, drop = p.drop ?? 0.75, seg = 10;
+    m.cyl('metal', 0, -drop, 0, 0.035, drop, DARK, 5);
+    for (let i = 0; i < seg; i++) {
+      const a0 = (i / seg) * PI * 2, a1 = ((i + 1) / seg) * PI * 2;
+      m.tube('wood', [Math.cos(a0) * r, -drop, Math.sin(a0) * r], [Math.cos(a1) * r, -drop, Math.sin(a1) * r], 0.065, 0.065, 5, 0x5c3c24, { caps: false });
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * PI * 2, cx = Math.cos(a) * r, cz = Math.sin(a) * r;
+      m.tube('metal', [0, -drop, 0], [cx, -drop, cz], 0.022, 0.022, 4, IRON, { caps: false });
+      m.ball('glow', cx, -drop + 0.14, cz, 0.085, WARM, 1.3, 5);
+    }
+  },
+
+  /** Wall-mounted wooden alpine stag antler trophy plaque (front faces -Z). */
+  lm_antlers(m) {
+    m.box('wood', 0, 0, -0.04, 0.46, 0.56, 0.08, 0x5c3c24);
+    m.ball('plain', 0, 0.32, -0.1, 0.11, 0xebe4d4, 1.1, 5);
+    for (const s of [-1, 1]) {
+      m.tube('plain', [s * 0.06, 0.38, -0.1], [s * 0.52, 0.68, -0.26], 0.03, 0.018, 4, 0xd8ccb0);
+      m.tube('plain', [s * 0.28, 0.52, -0.18], [s * 0.36, 0.82, -0.16], 0.022, 0.01, 4, 0xd8ccb0);
+      m.tube('plain', [s * 0.52, 0.68, -0.26], [s * 0.72, 0.92, -0.2], 0.02, 0.01, 4, 0xd8ccb0);
+    }
+  },
+
+  /**
+   * Double-sided 16-ribbed astronomical observatory dome with an open north (-Z) observation slit.
+   * Outer shell faces outward/up (ny > 0), offset inner shell faces inward/down (ny < 0) so ceilings pass from below!
+   */
+  lm_dome(m, p, ctx) {
+    const r = p.r ?? 7.55, h = p.h ?? 7.55, ri = r - 0.1, hi = h - 0.1, seg = 16, rows = 4;
+    const outerC = p.c ?? 0x8ea4b5, innerC = 0x263448;
+    const pt = (rad, ht, phi, th) => [Math.cos(phi) * Math.sin(th) * rad, Math.sin(phi) * ht, -Math.cos(phi) * Math.cos(th) * rad];
+    for (let j = 0; j < rows; j++) {
+      const p0 = (j / rows) * (PI / 2), p1 = ((j + 1) / rows) * (PI / 2);
+      for (let i = 0; i < seg; i++) {
+        // Leave narrow front-upper observation slit open at i === 0 (centred on -Z) on rows 1..2
+        if (i === 0 && (j === 1 || j === 2)) continue;
+        const t0 = ((i - 0.5) / seg) * PI * 2, t1 = ((i + 0.5) / seg) * PI * 2;
+        const Ai = pt(ri, hi, p0, t0), Bi = pt(ri, hi, p0, t1), Ci = pt(ri, hi, p1, t1), Di = pt(ri, hi, p1, t0);
+        const Ao = pt(r, h, p0, t0), Bo = pt(r, h, p0, t1), Co = pt(r, h, p1, t1), Do = pt(r, h, p1, t0);
+        const oc = ctx.city && j >= 2 ? mix(outerC, SNOW, 0.55) : shade(outerC, 0.92 + (i % 2) * 0.08);
+        const ic = shade(innerC, 0.88 + (j % 2) * 0.14);
+        // Inner downward-facing shell (ny < 0) and outer upward-facing shell (ny > 0)
+        if (j === rows - 1) {
+          m.poly('metal', [Ai, Bi, Ci], null, lin(ic));
+          m.poly('metal', [Co, Bo, Ao], null, lin(oc));
+        } else {
+          quad(m, 'metal', Ai, Bi, Ci, Di, ic);
+          quad(m, 'metal', Do, Co, Bo, Ao, oc);
+        }
+      }
+    }
+    // Two bold steel shutter arch ribs framing the open -Z slit + bottom steel ring skirt
+    for (const s of [-1, 1]) {
+      const th = (s * 0.5 / seg) * PI * 2;
+      for (let j = 0; j < rows; j++) {
+        m.tube('metal', pt(r, h, (j / rows) * PI / 2, th), pt(r, h, ((j + 1) / rows) * PI / 2, th), 0.14, 0.14, 5, 0x454c56, { caps: false });
+      }
+    }
+  },
+
+  /**
+   * Octagonal observatory diagonal chamfer walls (stone lower, cream plaster upper, navy/cream interior),
+   * matching exterior & interior arched windows on all 4 diagonals, and 16-sided stone dome cornice ring.
+   */
+  lm_oct_drum(m, p, ctx) {
+    const stone = p.stone ?? 0x8d8982, cream = p.cream ?? 0xebe3d2, navy = p.navy ?? 0x24344a, trim = 0xb5b0a6;
+    const saved = [m.ox, m.oy, m.oz, m.c, m.s, m.k];
+    const [ox, oy, oz] = saved;
+    const baseRy = Math.atan2(m.s, m.c);
+    // 4 diagonal chamfer walls connecting (+-6.4, +-3.4) to (+-3.4, +-6.4): length 4.24 m, centre R = 6.93 m
+    const diagLen = 4.35, t = 0.45, rMid = 6.72;
+    for (let k = 0; k < 4; k++) {
+      const a = (k * PI) / 2 + PI / 4; // 45, 135, 225, 315 deg
+      const lx = Math.sin(a) * rMid, lz = -Math.cos(a) * rMid;
+      const [wx, wy, wz] = m.world([lx, 0, lz]);
+      m.at(wx, wy, wz, baseRy - a, 1);
+      // Lower stone wall & upper cream plaster wall
+      m.box('stone', 0, 0, 0, diagLen, 4.0, t, stone);
+      m.box('plaster', 0, 4.0, 0, diagLen, 4.0, t, cream);
+      // Interior navy/cream plaster wainscot facing +Z (inward)
+      m.box('plaster', 0, 0, t / 2 + 0.01, diagLen - 0.2, 1.25, 0.02, navy);
+      m.box('plaster', 0, 1.25, t / 2 + 0.01, diagLen - 0.2, 2.5, 0.02, 0xebe4d4);
+      m.box('plaster', 0, 4.0, t / 2 + 0.01, diagLen - 0.2, 1.2, 0.02, navy);
+      m.box('plaster', 0, 5.2, t / 2 + 0.01, diagLen - 0.2, 2.7, 0.02, 0xe6decb);
+      // Matching exterior (-Z) & interior (+Z) arched windows on both floors!
+      for (const wy0 of [1.1, 4.9]) {
+        // Exterior arched window frame + glowing pane
+        m.box('stone', 0, wy0 - 0.1, -t / 2 - 0.1, 1.75, 0.14, 0.22, shade(trim, 0.88), ctx.city ? { top: ['plain', SNOW], bottom: true } : { bottom: true });
+        m.box('stone', 0, wy0 + 1.7, -t / 2 - 0.09, 1.7, 0.14, 0.2, trim, { bottom: true });
+        for (const sx of [-0.78, 0.78]) m.box('stone', sx, wy0, -t / 2 - 0.08, 0.14, 1.7, 0.18, trim);
+        face(m, 'glow', 0, wy0 + 0.02, -t / 2 - 0.03, 1.42, 1.66, 0xffe09c);
+        m.box('plain', 0, wy0, -t / 2 - 0.06, 0.06, 1.7, 0.06, trim);
+        m.box('plain', 0, wy0 + 0.85, -t / 2 - 0.06, 1.44, 0.06, 0.06, trim);
+        // Interior arched window frame + glowing pane facing +Z (into room)
+        m.box('stone', 0, wy0 - 0.08, t / 2 + 0.07, 1.7, 0.12, 0.14, trim);
+        m.box('stone', 0, wy0 + 1.7, t / 2 + 0.07, 1.66, 0.12, 0.14, trim, { bottom: true });
+        for (const sx of [-0.78, 0.78]) m.box('stone', sx, wy0, t / 2 + 0.06, 0.12, 1.7, 0.12, trim);
+        m.poly('glow', [[-0.71, wy0 + 0.02, t / 2 + 0.04], [0.71, wy0 + 0.02, t / 2 + 0.04], [0.71, wy0 + 1.68, t / 2 + 0.04], [-0.71, wy0 + 1.68, t / 2 + 0.04]], null, lin(0xffe09c));
+        m.box('plain', 0, wy0, t / 2 + 0.06, 0.06, 1.7, 0.05, trim);
+      }
+      // Corner pilaster ribs at all 8 octagon vertices
+      for (const s of [-1, 1]) m.box('stone', s * (diagLen / 2), 0, -0.05, 0.42, 8.0, 0.52, trim);
+      [m.ox, m.oy, m.oz, m.c, m.s, m.k] = saved;
+    }
+    // 16-sided circular stone dome cornice ring (y = 7.75..8.05, r = 7.65) bridging drum cleanly to dome!
+    const seg = 16, rOut = 7.65;
+    for (let i = 0; i < seg; i++) {
+      const a0 = ((i - 0.5) / seg) * PI * 2, a1 = ((i + 0.5) / seg) * PI * 2;
+      const p0 = [Math.sin(a0) * rOut, 7.9, -Math.cos(a0) * rOut], p1 = [Math.sin(a1) * rOut, 7.9, -Math.cos(a1) * rOut];
+      m.tube('stone', p0, p1, 0.24, 0.24, 6, trim, { caps: false });
+    }
+  },
+
+  /** Giant brass-and-steel refractor telescope on equatorial fork mount angled up through the -Z dome slit. */
+  lm_telescope(m) {
+    // Equatorial fork mount sitting solidly on top of central pier at y = 0
+    m.cyl('metal', 0, 0, 0, 1.1, 0.45, IRON, 10);
+    m.box('metal', 0, 0.45, 0, 1.75, 0.28, 0.72, 0x3b4856);
+    for (const s of [-1, 1]) m.box('metal', s * 0.76, 0.73, 0, 0.22, 1.55, 0.46, IRON);
+    m.tube('metal', [-0.85, 2.0, 0], [0.85, 2.0, 0], 0.14, 0.14, 8, GOLD); // declination axle
+    // Main refractor optical tube angled 42° up toward -Z (from eyepiece at +Z to objective lens outside slit!)
+    const rear = [0, 0.65, 1.65], mid = [0, 3.1, -1.2], tip = [0, 7.6, -6.4];
+    m.tube('metal', rear, mid, 0.58, 0.54, 12, 0xebe4d4);
+    m.tube('metal', mid, tip, 0.54, 0.46, 12, 0xd4dde6);
+    m.tube('plain', [0, 7.45, -6.22], [0, 7.82, -6.65], 0.5, 0.52, 12, GOLD); // brass dew shield
+    // Brass eyepiece & counterweight shaft
+    m.tube('plain', [0, 0.15, 2.22], rear, 0.14, 0.22, 8, GOLD);
+    m.tube('metal', [0.7, 2.0, 0], [1.55, 1.35, 0.6], 0.06, 0.06, 5, DARK);
+    m.cyl('metal', 1.55, 1.15, 0.6, 0.28, 0.32, IRON, 8);
+    // Parallel brass finder scope
+    m.tube('plain', [0.46, 2.2, 0.4], [0.46, 4.9, -2.7], 0.1, 0.1, 6, GOLD);
+  },
+
+  /** Illuminated brass planetary orrery model on an oak display pedestal. */
+  lm_orrery(m) {
+    m.box('wood', 0, 0, 0, 1.1, 0.95, 1.1, 0x5c3c24);
+    m.cyl('metal', 0, 0.95, 0, 0.05, 0.62, GOLD, 6);
+    m.ball('glow', 0, 1.62, 0, 0.22, 0xffd258, 1, 7); // golden sun
+    for (const [a, rad, pr, col] of [[0.5, 0.45, 0.08, 0x4a82b8], [2.4, 0.68, 0.11, 0xc8643b], [4.4, 0.85, 0.09, 0x7ab87a]]) {
+      const px = Math.cos(a) * rad, pz = Math.sin(a) * rad;
+      m.tube('metal', [0, 1.38, 0], [px, 1.52, pz], 0.02, 0.02, 4, GOLD, { caps: false });
+      m.ball('plain', px, 1.58, pz, pr, col, 1, 5);
+    }
+  },
+
+  /** Tall wooden bookshelf filled with colourful books (front faces -Z). */
+  lm_bookshelf(m, p) {
+    const w = p.w ?? 2.2, h = p.h ?? 2.3, c = p.c ?? 0x6e4a2b;
+    m.box('wood', 0, 0, 0, w, h, 0.42, c);
+    const cols = [0x8f2424, 0x26547c, 0x2f6b4b, 0xd49a38, 0x5c3c75];
+    for (let r = 0; r < 4; r++) {
+      const y = 0.22 + r * 0.5;
+      m.box('wood', 0, y, -0.04, w - 0.14, 0.05, 0.36, shade(c, 0.8));
+      for (let i = 0; i < 6; i++) {
+        face(m, 'plain', -w * 0.39 + i * ((w * 0.78) / 5), y + 0.05, -0.22, w * 0.13, 0.28 + ((i + r) % 3) * 0.05, cols[(i + r) % 5]);
+      }
+    }
+  },
+
+  /** Giant sawmill circular saw hood, gleaming toothed blade, iron track & log carriage (length along X). */
+  lm_saw_carriage(m) {
+    // Steel track rails & timber sleepers along X
+    for (const z of [-0.62, 0.62]) m.box('metal', 0, 0.06, z, 7.6, 0.08, 0.1, IRON);
+    for (let x = -3.4; x <= 3.4; x += 0.85) m.box('wood', x, 0, 0, 0.22, 0.06, 1.65, 0x5c3c24);
+    // Heavy wheeled log carriage & massive pine log being sawn
+    m.box('metal', 0.4, 0.16, 0, 4.4, 0.36, 1.36, 0xc8372d);
+    m.tube('logs', [-2.2, 0.9, 0.06], [2.8, 0.9, 0.06], 0.42, 0.38, 10, 0x7d5836);
+    m.box('wood', 0.8, 0.56, -0.46, 3.6, 0.34, 0.24, 0xd8b074); // fresh sawn timber plank beside log
+    // Stationary upright saw frame, protective red hood & gleaming circular steel blade
+    m.box('metal', -1.8, 0.12, -0.56, 1.5, 1.25, 0.56, 0x3b4856);
+    m.tube('metal', [-1.8, 1.05, -0.26], [-1.8, 1.05, -0.2], 0.72, 0.72, 14, 0xd8dfe6); // circular saw disc!
+    m.box('metal', -1.8, 1.38, -0.23, 1.56, 0.42, 0.24, 0xc8372d, { bottom: true });     // upper blade guard
+    m.tube('metal', [-2.4, 0.9, -0.78], [-2.4, 1.65, -0.95], 0.035, 0.035, 4, 0xe8b228); // control lever
+  },
+
+  /** Sloped timber-and-steel sawdust conveyor chute rising toward -Z with trestle legs. */
+  lm_conveyor(m, p) {
+    const l = p.l ?? 6.2, h = p.h ?? 2.3, hl = l / 2;
+    for (const s of [-1, 1]) m.tube('wood', [s * 0.44, 0.22, hl], [s * 0.44, h + 0.22, -hl], 0.08, 0.08, 5, 0x6e4a2b);
+    quad(m, 'metal', [-0.42, h, -hl], [0.42, h, -hl], [0.42, 0, hl], [-0.42, 0, hl], 0x454c56);
+    quad(m, 'wood', [-0.42, 0, hl], [0.42, 0, hl], [0.42, h, -hl], [-0.42, h, -hl], 0xd9b36c); // sawdust bed
+    for (const t of [0.25, 0.65, 0.95]) {
+      const z = hl - t * l, y = t * h;
+      for (const s of [-0.36, 0.36]) m.box('wood', s, 0, z, 0.1, y, 0.1, 0x5c3c24);
+    }
+  },
+
+  /** Conical golden sawdust mound. */
+  lm_sawdust(m, p) {
+    const r = p.r ?? 1.5, h = p.h ?? 0.95;
+    m.cyl('plain', 0, 0, 0, r, h, 0xe2be74, 10, 0.16);
+    m.ball('plain', 0, h * 0.82, 0, 0.28, 0xebd08c, 0.6, 5);
+  },
+
+  /** Stacked alpine timber log pile with lighter cut end-grain and snow dusting. */
+  lm_log_stack(m, p, ctx) {
+    const w = p.w ?? 3.8, h = p.h ?? 1.45, d = p.d ?? 1.6;
+    const rows = Math.max(2, Math.round(h / 0.44)), r = 0.22;
+    const endC = lin(0xd8b47c);
+    for (let j = 0; j < rows; j++) {
+      const cols = Math.max(2, Math.round(d / 0.45) - (j % 2));
+      for (let i = 0; i < cols; i++) {
+        const z = -((cols - 1) * 0.44) / 2 + i * 0.44, y = r + j * 0.38;
+        m.tube('logs', [-w / 2, y, z], [w / 2, y, z], r, r * 0.96, 6, j % 2 ? 0x7d5836 : 0x6e4a2b, { caps: false });
+        // Flat octagonal cut end-grain caps on both -X and +X ends
+        const re = r * 0.92;
+        const ptsL = [], ptsR = [];
+        for (let k = 0; k < 6; k++) {
+          const a = (k / 6) * PI * 2, py = y + Math.sin(a) * re, pz = z + Math.cos(a) * re;
+          ptsL.push([-w / 2, py, pz]);
+          ptsR.unshift([w / 2, py, pz]);
+        }
+        m.poly('plain', ptsL, null, endC);
+        m.poly('plain', ptsR, null, endC);
+      }
+    }
+    if (ctx.city) m.box('plain', 0, rows * 0.38 + 0.02, 0, w - 0.15, 0.08, d * 0.72, SNOW);
+  },
+
+  /** Alpine wooden undershot sawmill waterwheel (axle along local Z, wheel turns in X-Y plane). */
+  lm_waterwheel(m, p) {
+    const r = p.r ?? 2.4, w = p.w ?? 0.95, seg = 12;
+    // Heavy horizontal oak axle protruding from mill wall
+    m.tube('wood', [0, 0, -w * 0.85], [0, 0, w * 0.85], 0.24, 0.24, 8, 0x4f3420);
+    for (const s of [-1, 1]) {
+      const z = s * (w / 2 - 0.08);
+      for (let i = 0; i < seg; i++) {
+        const a0 = (i / seg) * PI * 2, a1 = ((i + 1) / seg) * PI * 2;
+        m.tube('wood', [Math.cos(a0) * r, Math.sin(a0) * r, z], [Math.cos(a1) * r, Math.sin(a1) * r, z], 0.1, 0.1, 5, 0x5c3c24, { caps: false });
+      }
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * PI * 2;
+        m.tube('wood', [0, 0, z], [Math.cos(a) * r, Math.sin(a) * r, z], 0.07, 0.07, 4, 0x6e4a2b, { caps: false });
+      }
+    }
+    // 12 timber mill paddles around the circumference
+    for (let i = 0; i < seg; i++) {
+      const a = (i / seg) * PI * 2;
+      m.box('wood', Math.cos(a) * (r - 0.12), Math.sin(a) * (r - 0.12) - 0.08, 0, 0.32, 0.16, w, 0x7d5836, { bottom: true });
+    }
+  },
+
+  /** Stone bridge arch ring & downward-facing barrel-vault intrados spanning along X. */
+  lm_bridge_arch(m, p) {
+    const span = p.span ?? 6.8, h = p.h ?? 2.2, d = p.d ?? 6.8, c = p.c ?? 0x8f8a82;
+    const hr = span / 2, hd = d / 2, seg = 10;
+    const at = (i) => { const a = (i / seg) * PI; return [-Math.cos(a) * hr, Math.sin(a) * h]; };
+    for (let i = 0; i < seg; i++) {
+      const [x0, y0] = at(i), [x1, y1] = at(i + 1);
+      // Downward-facing vaulted ceiling intrados (ny < 0 -> front-facing from below!)
+      quad(m, 'stone', [x0, y0, -hd], [x1, y1, -hd], [x1, y1, hd], [x0, y0, hd], shade(c, 0.8));
+      // Stone voussoir spandrel faces on both North (-hd) and South (+hd) sides of the bridge
+      quad(m, 'stone', [x0, y0, hd], [x1, y1, hd], [x1, h + 0.22, hd], [x0, h + 0.22, hd], c);
+      quad(m, 'stone', [x1, y1, -hd], [x0, y0, -hd], [x0, h + 0.22, -hd], [x1, h + 0.22, -hd], c);
+      // Protruding keystone / arch-ring voussoir trim
+      for (const sz of [-hd - 0.06, hd + 0.06]) {
+        m.tube('stone', [x0, y0, sz], [x1, y1, sz], 0.18, 0.18, 5, shade(c, i === 4 || i === 5 ? 1.15 : 0.92), { caps: false });
+      }
+    }
+  },
+
+  /** Raised wrought-iron medieval portcullis teeth under a gatehouse archway (spans local X, hangs down from y = 0). */
+  lm_portcullis(m, p) {
+    const w = p.w ?? 5.0, drop = p.drop ?? 0.9;
+    m.box('metal', 0, -0.14, 0, w, 0.14, 0.14, DARK, { bottom: true });
+    m.box('metal', 0, -drop + 0.24, 0, w, 0.1, 0.1, DARK, { bottom: true });
+    const n = 9;
+    for (let i = 0; i < n; i++) {
+      const x = -w * 0.44 + (i * w * 0.88) / (n - 1);
+      m.box('metal', x, -drop + 0.16, 0, 0.07, drop - 0.16, 0.08, IRON);
+      m.tube('metal', [x, -drop + 0.18, 0], [x, -drop - 0.06, 0], 0.045, 0.008, 4, DARK, { caps: false }); // iron spike
+    }
+  },
+
+  /** Row of snow-capped stone battlements / merlons sitting on top of a bridge parapet along local X. */
+  lm_stone_crenels(m, p, ctx) {
+    const w = p.w ?? 8.0, n = p.n ?? 5, c = p.c ?? 0x7e7a72;
+    const top = ctx.city ? { top: ['plain', SNOW] } : {};
+    for (let i = 0; i < n; i++) {
+      const x = -w / 2 + ((i + 0.5) * w) / n;
+      m.box('stone', x, 0, 0, (w / n) * 0.52, 0.42, 0.46, c, top);
+    }
+  },
+
+  /** Craggy alpine gorge cliff abutment rock formation with snow cap. */
+  lm_rock_pier(m, p, ctx) {
+    const w = p.w ?? 6.0, h = p.h ?? 4.2, d = p.d ?? 3.0, c = p.c ?? 0x7c828c;
+    const snow = ctx.city ? { top: ['plain', SNOW] } : {};
+    m.box('stone', 0, 0, 0, w, h * 0.55, d, shade(c, 0.84), snow);
+    m.box('stone', -w * 0.12, h * 0.48, 0.1, w * 0.72, h * 0.42, d * 0.82, c, snow);
+    m.box('stone', w * 0.18, 0, -d * 0.12, w * 0.52, h * 0.78, d * 0.74, shade(c, 0.94), snow);
+  },
+
+  /** Wrought-iron glowing medieval fire brazier. */
+  lm_brazier(m) {
+    m.cyl('metal', 0, 0, 0, 0.32, 0.12, DARK, 7);
+    m.cyl('metal', 0, 0.12, 0, 0.1, 0.68, IRON, 6);
+    m.cyl('metal', 0, 0.78, 0, 0.24, 0.28, DARK, 8, 0.42);
+    m.ball('glow', 0, 1.08, 0, 0.26, 0xff7b24, 0.8, 6);
+    m.cyl('glow', 0, 1.12, 0, 0.16, 0.38, 0xffd252, 5, 0.02);
+  },
 };
