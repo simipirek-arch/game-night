@@ -15,7 +15,7 @@ const BUILDERS = {
   },
   net(b) { // spread out in flight, weights on the rim
     const R = 0.62, sag = (r) => 0.24 * (r / R) ** 2, put = (r, a) => [Math.cos(a) * r, Math.sin(a) * r, sag(r)], rope = 0xd8c594;
-    const line = (p, q, w) => { const d = q.map((v, i) => v - p[i]), l = Math.hypot(...d), g = new THREE.CylinderGeometry(w, w, l, 5); g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...d).normalize())); b.add(g, rope, p.map((v, i) => (v + q[i]) / 2), { m: G.cloth }); };
+    const line = (p, q, w) => b.path([p, q], w, rope, [0, 0, 0], { sharp: true, m: G.cloth });
     const n = 12;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2, e = ((i + 1) / n) * Math.PI * 2;
@@ -37,13 +37,13 @@ const BUILDERS = {
   },
   mound(b) { // earth pushed up by a burrowing rabbit
     const dark = 0x54391f, light = 0x80603c;
-    b.ball([0.58, 0.36, 0.66], 0x6b4a2c, [0, 0.0, 0], { m: G.hide });
+    b.ball([0.58, 0.36, 0.66], 0x6b4a2c, [0, 0.0, 0], { m: G.hide, n: 10 });
     for (let i = 0; i < 9; i++) {
       const a = i * 0.7 + 0.2, r = 0.42 + (i % 3) * 0.1, s = 0.13 + (i % 4) * 0.035;
-      b.ball([s, s * 0.8, s], i % 2 ? dark : light, [Math.cos(a) * r, 0.05 + (i % 3) * 0.05, Math.sin(a) * r], { m: G.hide, noise: 0.12 });
+      b.ball([s, s * 0.8, s], i % 2 ? dark : light, [Math.cos(a) * r, 0.05 + (i % 3) * 0.05, Math.sin(a) * r], { m: G.hide, noise: 0.12, n: 6 });
     }
-    b.ball([0.2, 0.17, 0.2], dark, [0.05, 0.33, -0.12], { m: G.hide, noise: 0.12 });
-    b.ball([0.13, 0.12, 0.14], light, [-0.16, 0.31, 0.1], { m: G.hide, noise: 0.12 });
+    b.ball([0.2, 0.17, 0.2], dark, [0.05, 0.33, -0.12], { m: G.hide, noise: 0.12, n: 6 });
+    b.ball([0.13, 0.12, 0.14], light, [-0.16, 0.31, 0.1], { m: G.hide, noise: 0.12, n: 6 });
   },
   bolt(b) {
     b.tube(0.008, 0.008, 0.46, C.woodLight, [0, 0, 0.1]);
@@ -55,7 +55,7 @@ const BUILDERS = {
 const geometry = memo((type) => {
   if (type === 'pitchfork') return armGeometry(type).clone().translate(0, -0.55, 0).rotateX(-Math.PI / 2); // flies tines first
   if (!BUILDERS[type]) return gunGeometry(type); // dynamite, egg, mine and c4 look as they do in the hand
-  const b = new GunRig();
+  const b = new GunRig(type === 'harpoon'); // the harpoon is thin and fast
   BUILDERS[type](b);
   return b.build().geometry;
 });

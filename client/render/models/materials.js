@@ -118,8 +118,13 @@ const SURFACE = `
 #ifndef FUR_SHELL
   if (sKind >= 20.0 && sKind < 23.0) {
     if (sKind > 21.5) { // coated glass: dark, with a sheen that changes with the angle
-      float facing = clamp(dot(normalize(vNormal), normalize(vViewPosition)), 0.0, 1.0);
-      totalEmissiveRadiance += mix(vec3(0.34, 0.09, 0.42), vec3(0.02, 0.16, 0.20), smoothstep(0.35, 0.98, facing)) * (0.35 + 0.65 * smoothstep(-0.6, 0.8, vNormal.y - 0.15)) * 0.55;
+      #ifdef FLAT_SHADED
+        vec3 gN = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+      #else
+        vec3 gN = normalize(vNormal);
+      #endif
+      float facing = clamp(dot(gN, normalize(vViewPosition)), 0.0, 1.0);
+      totalEmissiveRadiance += mix(vec3(0.34, 0.09, 0.42), vec3(0.02, 0.16, 0.20), smoothstep(0.35, 0.98, facing)) * (0.35 + 0.65 * smoothstep(-0.6, 0.8, gN.y - 0.15)) * 0.55;
       sRough = 0.04;
     } else {
       vec4 ink = texture2D(tDecal, vSurf.yz);

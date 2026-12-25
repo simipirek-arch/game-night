@@ -22,10 +22,11 @@ const within = (b, name, parent, pos, fn) => { const back = b.current; b.bone(na
 
 /** Hexagon socket or slotted screws on both sides of a gun: x = half width, points = [z, y]. */
 export function screws(b, x, points, r = 0.0042, color = C.light, slot = false) {
-  b.fine(() => b.both((s) => points.forEach(([z, y], i) => {
+  const both = () => b.both((s) => points.forEach(([z, y], i) => {
     b.axle(r, 0.003, color, [s * (x + 0.0004), y, z], { c: r * 0.3 });
     if (slot) b.box([0.0012, r * 0.36, r * 1.7], C.hole, [s * (x + 0.0016), y, z], { r: [i * 1.1 + 0.4, 0, 0], bevel: 0 }); else b.axle(r * 0.5, 0.0012, C.hole, [s * (x + 0.0015), y, z], { seg: 6, c: 0 });
-  })));
+  }));
+  if (b.fine) b.fine(both); else both(); // the truck uses this with the plain builder
 }
 /** Pins that hold the gun together. */
 export const pins = (b, x, points, r = 0.0028) => b.fine(() => b.both((s) => { for (const [z, y] of points) b.axle(r, 0.002, C.light, [s * x, y, z], { c: 0.0006 }); }));
