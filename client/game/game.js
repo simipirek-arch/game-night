@@ -325,7 +325,7 @@ export function createGame(ctx) {
 
   const shopDistance = () => Math.hypot(body.p[0] - map.shop.x, body.p[2] - map.shop.z);
   const canBuy = () => me.role === 'hunter' && me.st === 'alive' && (R.phase === 'prep' || R.phase === 'live' && (shopDistance() <= SHOP_RANGE || rules().solo && time - placedAt < FFA_MODE.shopTime - 0.5));
-  const shopState = () => ({ me, truck: R.truck, canBuy: canBuy(), inHand: weapons.id });
+  const shopState = () => ({ me, truck: R.truck, canBuy: canBuy(), inHand: weapons.id, event: R.event ?? null });
   const speciesState = () => ({ current: me.next ?? me.species, lives: me.lives, respawnAt: me.respawnAt });
   function relock() { if (!menuOpen()) input.lock(); }
 
@@ -674,6 +674,9 @@ export function createGame(ctx) {
     screenFx.underwater = map.waterLevel != null && camera.position.y < map.waterLevel ? 1 : 0;
     renderer.setFx?.(screenFx);
     audio.heartbeat?.(low);
+    // Music while shopping, between rounds and for the last half minute; during the hunt you have to hear the others.
+    const left = R ? (R.endsAt - net.now()) / 1000 : 99;
+    audio.setMusic?.(!R ? null : R.phase === 'live' ? (left < 30 && !(R.mode === 'coop') ? 'music_last30' : null) : 'music_prep');
   }
 
   function placeCamera(dt, alpha) {
@@ -858,6 +861,7 @@ export function createGame(ctx) {
     hud.stamina = spec.fly ? animal.stamina / spec.fly.stamina : 1;
     hud.speed = me.seat != null ? vehicle.speed : Math.hypot(body.v[0], body.v[2]);
     hud.prompt = prompt; hud.arms = isHunter ? null : arms.hud;
+    hud.spectating = me.st === 'dead' || me.st === 'spectate' ? spectated ?? null : null;
     if (isHunter && !rules().leash && game.alive && !ui.isShopOpen() && me.seat == null && canBuy() && (R.phase === 'prep' || shopDistance() > SHOP_RANGE)) hud.prompt ??= 'B – obchod';
     else if (isHunter && rules().leash && R.phase === 'prep' && game.alive && !ui.isShopOpen()) {
       if (me.seat === 0 && keys.forward) atLeash = time; // the server holds the truck until the hunt starts
@@ -912,7 +916,7 @@ export function createGame(ctx) {
     stopHold();
     renderer.onResize = null;
     killcam.stop(); later.length = 0; arms.clear();
-    renderer.setFx?.(NO_FX); audio.heartbeat?.(0);
+    renderer.setFx?.(NO_FX); audio.heartbeat?.(0); audio.setMusic?.(null);
     gadgets.dispose(); gear.dispose();
     moods.clear(); actors.clear(); carcasses.clear(); projectiles.clear(); vehicle.dispose(); mapView.dispose();
     audio.setAmbient(null);

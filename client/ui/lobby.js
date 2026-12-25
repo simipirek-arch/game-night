@@ -1,9 +1,9 @@
-// Lobby: invite link, teams, map and match settings.
+// Lobby: obvious invite CTA, player cards with name-hash avatars, poster map cards, match settings and two-role how-to-play panel.
 import { BOT, MAPS, MODES, TEAM_MODE, TEAM_COLORS, MAX_PLAYERS } from '../../shared/defs.js';
 import { el, button, setText, setShown, setClass } from './dom.js';
-import { backdrop, mapPreview } from './art.js';
+import { avatarArt, backdrop, mapPreview } from './art.js';
 import { controlsList } from './controls.js';
-import { TEAM_NAMES, clock } from './text.js';
+import { HOW_TO_PLAY, TEAM_NAMES, clock } from './text.js';
 
 const SETTINGS = [
   { key: 'roundTime', label: 'Délka kola', values: [60, 90, 120, 150, 180, 240], format: clock },
@@ -24,6 +24,15 @@ async function copyText(text, input) {
   }
 }
 
+function roleGuideCard(roleKey) {
+  const def = HOW_TO_PLAY[roleKey];
+  return el('div', `guide-card guide-${roleKey}`,
+    el('div', 'guide-head', el('span', 'guide-icon', def.icon), el('h4', null, def.title)),
+    el('p', 'guide-lead', def.lead),
+    el('ul', 'guide-steps', ...def.steps.map((step) => el('li', null, step))),
+  );
+}
+
 export function createLobby(emit) {
   let data = null;
   let isHost = false;
@@ -36,15 +45,26 @@ export function createLobby(emit) {
   copyStatus.setAttribute('role', 'status');
   let statusTimer = 0;
 
-  const copyButton = button('btn-primary btn-copy', '🔗 Zkopírovat odkaz pro kámoše', async () => {
+  const copyLabel = el('span', null, '🔗 Pozvat kámoše — zkopírovat odkaz');
+  const copyButton = button('btn-primary btn-copy', '', async () => {
+    if (!data?.room) return;
     const url = `${location.origin}/?room=${data.room}`;
     linkInput.value = url;
     const ok = await copyText(url, linkInput);
     if (ok) linkInput.hidden = true;
-    setText(copyStatus, ok ? '✔ Zkopírováno! Pošli to do skupiny.' : 'Nešlo to samo, zkopíruj odkaz ručně (Ctrl+C).');
+    setClass(copyButton, 'copied', ok);
+    setText(copyLabel, ok ? '✔ Odkaz zkopírován!' : '🔗 Pozvat kámoše — zkopírovat odkaz');
+    setText(copyStatus, ok ? 'Pošli odkaz do chatu — připojí se jedním klikem.' : 'Nešlo to samo, zkopíruj odkaz ručně (Ctrl+C).');
     clearTimeout(statusTimer);
-    if (ok) statusTimer = setTimeout(() => setText(copyStatus, ''), 3500);
+    if (ok) {
+      statusTimer = setTimeout(() => {
+        setClass(copyButton, 'copied', false);
+        setText(copyLabel, '🔗 Pozvat kámoše — zkopírovat odkaz');
+        setText(copyStatus, '');
+      }, 3200);
+    }
   });
+  copyButton.append(copyLabel);
 
   const teams = {};
   for (const team of ['A', 'B']) {
@@ -66,7 +86,10 @@ export function createLobby(emit) {
 
   const mapButtons = Object.entries(MAPS).map(([id, map]) => {
     const node = button('map-card', '', () => emit('settings', { map: id }));
-    node.append(mapPreview(id), el('strong', null, map.name), el('small', null, map.desc));
+    node.append(
+      el('div', 'map-thumb', mapPreview(id), el('span', 'map-selected-tag', 'VYBRÁNO')),
+      el('div', 'map-meta', el('strong', null, map.name), el('small', null, map.desc)),
+    );
     return [id, node];
   });
 
@@ -94,6 +117,21 @@ export function createLobby(emit) {
   const startButton = button('btn-primary btn-huge btn-start', 'Spustit lov!', () => emit('start'));
   const waiting = el('div', 'waiting', 'Čeká se na hostitele…');
 
+  // Right panel: tabs for "Jak se hraje" (both roles!) and "Ovládání"
+  const guidePane = el('div', 'help-pane guide-pane', roleGuideCard('hunter'), roleGuideCard('animal'));
+  const controlsPane = el('div', 'help-pane controls-pane', controlsList());
+  let helpTab = 'guide';
+  const tabGuide = button('help-tab active', 'Jak se hraje', () => setHelpTab('guide'));
+  const tabControls = button('help-tab', 'Ovládání', () => setHelpTab('controls'));
+  function setHelpTab(next) {
+    helpTab = next;
+    setClass(tabGuide, 'active', helpTab === 'guide');
+    setClass(tabControls, 'active', helpTab === 'controls');
+    setShown(guidePane, helpTab === 'guide');
+    setShown(controlsPane, helpTab === 'controls');
+  }
+  setHelpTab('guide');
+
   const node = el('section', 'screen lobby',
     backdrop(),
     el('header', 'lobby-head',
@@ -115,8 +153,9 @@ export function createLobby(emit) {
         waiting,
       ),
       el('div', 'panel help-panel',
-        el('h2', null, 'Ovládání'),
-        controlsList(),
+        el('div', 'help-tabs', tabGuide, tabControls),
+        guidePane,
+        controlsPane,
         el('p', 'tip', el('b', null, 'Seká se ti to? '),
           'Nastav prohlížeč na vysoký výkon: Nastavení > Systém > Obrazovka > Grafika.'),
       ),
@@ -124,7 +163,8 @@ export function createLobby(emit) {
   );
 
   function playerRow(player, myId) {
-    const name = el('span', 'player-name', player.name);
+    const name = el('span', 'player-name');
+    name.textContent = String(player.name ?? '');
     const tags = el('span', 'player-tags');
     if (player.id === data.host) {
       const crown = el('span', 'crown', '👑');
@@ -133,7 +173,11 @@ export function createLobby(emit) {
     }
     if (player.id === myId) tags.append(el('span', 'you', 'ty'));
     if (!player.online) tags.append(el('span', 'offline', 'odpojen'));
-    const row = el('li', player.id === myId ? 'me' : null, name, tags);
+    const row = el('li', player.id === myId ? 'player-card me' : 'player-card',
+      avatarArt(player.name, 'player-avatar'),
+      name,
+      tags,
+    );
     if (!player.online) row.classList.add('is-offline');
     return row;
   }
@@ -149,7 +193,7 @@ export function createLobby(emit) {
       const items = members.map((p) => playerRow(p, myId));
       for (let i = members.length; i < MAX_PLAYERS / 2; i++) items.push(el('li', 'empty', 'volné místo'));
       ui.list.replaceChildren(...items);
-      ui.list.classList.toggle('crowded', items.length > 5);
+      ui.list.classList.toggle('crowded', items.length > 4);
       setText(ui.count, members.length);
       setShown(ui.join, mine !== team);
       setShown(ui.bots, isHost);

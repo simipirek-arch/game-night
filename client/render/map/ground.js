@@ -548,8 +548,8 @@ export function createWater(map, env, fogUniforms = null) {
         // Unified height fog + Mie sun scattering + dense 'fog' event
         float hfLinear = smoothstep(uFogNear * mix(0.65, 0.25, uFogEvent), uFogFar, dist);
         float hfLow = exp(-max(0.0, vW.y - uFogBaseY) * mix(uFogFalloff, 0.015, uFogEvent));
-        float hfMist = (1.0 - exp(-dist * (0.008 + uFogEvent * 0.115) * hfLow)) * uFogHeightStr;
-        float hfDense = (1.0 - exp(-dist * dist * 0.0038)) * uFogEvent;
+        float hfMist = (1.0 - exp(-dist * (0.008 + uFogEvent * 0.045) * hfLow)) * uFogHeightStr;
+        float hfDense = (1.0 - exp(-dist * dist * 0.001)) * uFogEvent;
         float hfFactor = clamp(max(max(hfLinear, hfMist), hfDense), 0.0, mix(0.96, 1.0, uFogEvent));
         float hfSun = max(dot(-V, uSun), 0.0);
         vec3 hfCol = mix(uFogColor, uFogSunColor * 1.15, (pow(hfSun, 6.0) * 0.72 + pow(hfSun, 24.0) * 0.28) * uFogSunStr);

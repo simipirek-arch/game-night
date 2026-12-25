@@ -1,6 +1,6 @@
-// UI entry point. See docs/CONTRACT.md for the interface.
-import { el, setShown } from './dom.js';
-import { duckArt } from './art.js';
+// UI entry point. See docs/CONTRACT.md and docs/V2.md for the interface.
+import { el, setShown, setText, setTransform } from './dom.js';
+import { backdrop, duckArt } from './art.js';
 import { loadSettings } from './settings.js';
 import { createHome } from './home.js';
 import { createLobby } from './lobby.js';
@@ -8,12 +8,69 @@ import { createCrosshair } from './crosshair.js';
 import { createHud } from './hud.js';
 import { createFeed } from './feed.js';
 import { createShop } from './shop.js';
+import { createAnimalShop } from './animalShop.js';
 import { createSpecies } from './species.js';
 import { createScoreboard, createMatchEnd } from './scores.js';
 import { createPause } from './pause.js';
+import { LOADING_TIPS } from './text.js';
 
 const isTextField = (node) => node instanceof HTMLTextAreaElement
   || (node instanceof HTMLInputElement && !['range', 'checkbox', 'button'].includes(node.type));
+
+function createLoadingScreen() {
+  const status = el('p', 'loading-text', 'Nabíjíme brokovnice…');
+  const barFill = el('i');
+  const pctLabel = el('span', 'loading-pct', '0 %');
+  const barWrap = el('div', 'loading-progress', el('div', 'bar loading-bar', barFill), pctLabel);
+  const tipText = el('span', 'loading-tip-text');
+  const tipBox = el('div', 'loading-tip', el('b', null, 'TIP'), tipText);
+  const node = el('section', 'screen loading',
+    backdrop(),
+    el('div', 'loading-card',
+      duckArt('loading-duck'),
+      status,
+      barWrap,
+      tipBox,
+    ),
+  );
+
+  let tipIndex = Math.floor(Math.random() * LOADING_TIPS.length);
+  let tipTimer = 0;
+
+  const paintTip = () => {
+    setText(tipText, LOADING_TIPS[tipIndex % LOADING_TIPS.length]);
+  };
+  paintTip();
+
+  function startTips() {
+    stopTips();
+    tipIndex = (tipIndex + 1) % LOADING_TIPS.length;
+    paintTip();
+    tipTimer = setInterval(() => {
+      tipIndex = (tipIndex + 1) % LOADING_TIPS.length;
+      paintTip();
+    }, 4500);
+  }
+
+  function stopTips() {
+    if (tipTimer) {
+      clearInterval(tipTimer);
+      tipTimer = 0;
+    }
+  }
+
+  /** pct: 0..1 or 0..100, text: optional Czech progress label. */
+  function update(pct = 0, text) {
+    const raw = Number(pct);
+    const ratio = Number.isFinite(raw) ? Math.min(1, Math.max(0, raw > 1 ? raw / 100 : raw)) : 0;
+    setTransform(barFill, `scaleX(${ratio.toFixed(3)})`);
+    setText(pctLabel, `${Math.round(ratio * 100)} %`);
+    if (typeof text === 'string' && text.length > 0) setText(status, text);
+  }
+
+  update(0, 'Nabíjíme brokovnice…');
+  return { node, update, startTips, stopTips };
+}
 
 export function createUI(root) {
   const handlers = new Map();
@@ -34,29 +91,43 @@ export function createUI(root) {
   const home = createHome(emit);
   const lobby = createLobby(emit);
   const crosshair = createCrosshair();
-  const hud = createHud(crosshair);
+  crosshair.applySettings(settings);
   const feed = createFeed(emit);
+  const hud = createHud(crosshair, { onStreak: (count) => feed.showStreak(count) });
   const shop = createShop(emit, closeAndResume(() => shop));
+  const animalShop = createAnimalShop(emit, closeAndResume(() => animalShop));
   const species = createSpecies(emit, closeAndResume(() => species));
   const scoreboard = createScoreboard();
   const matchEnd = createMatchEnd(emit);
-  const pause = createPause(settings, emit, () => { pause.node.hidden = true; });
-  const loading = el('section', 'screen loading', duckArt('loading-duck'), el('p', null, 'Nabíjíme brokovnice…'));
+  const loadingScreen = createLoadingScreen();
+
+  // Keep UI-owned settings (crosshair colour/size, damage numbers) applied immediately.
+  const pause = createPause(settings, (ev, data) => {
+    if (ev === 'setting') crosshair.applySettings(settings);
+    emit(ev, data);
+  }, () => { pause.node.hidden = true; });
 
   const clickHint = el('div', 'click-hint', 'Klikni a hraj', el('small', null, 'Esc = menu'));
   clickHint.hidden = true;
 
   const game = el('section', 'screen game',
-    hud.node, clickHint, feed.kills, feed.popups, feed.banner, feed.chat,
-    shop.node, species.node, scoreboard.node, matchEnd.node, pause.node);
-  const screens = { home: home.node, lobby: lobby.node, game, loading };
+    hud.node, clickHint, feed.kills, feed.popups, feed.streak, feed.banner, feed.chat,
+    shop.node, animalShop.node, species.node, scoreboard.node, matchEnd.node, pause.node);
+  const screens = { home: home.node, lobby: lobby.node, game, loading: loadingScreen.node };
   root.append(...Object.values(screens), feed.toasts);
+
+  const overlays = [shop, animalShop, species, scoreboard, matchEnd, pause];
 
   function screen(name) {
     for (const [key, node] of Object.entries(screens)) node.hidden = key !== name;
+    if (name === 'loading') loadingScreen.startTips();
+    else loadingScreen.stopTips();
     if (name !== 'game') {
-      for (const overlay of [shop, species, scoreboard, matchEnd, pause]) overlay.node.hidden = true;
+      for (const overlay of overlays) overlay.node.hidden = true;
+      matchEnd.stopAnim();
       feed.clear();
+      crosshair.clear();
+      hud.clear();
       phaseKey = '';
     }
   }
@@ -72,10 +143,13 @@ export function createUI(root) {
   root.addEventListener('keydown', (e) => {
     if (isTextField(e.target)) e.stopPropagation();
   });
-  // Shop and species picker use number and arrow keys; they take them before the game does.
+  // Shop, animal shop and species picker use number, arrow and Q/B keys; they take them before the game does.
   window.addEventListener('keydown', (e) => {
     if (game.hidden || isTextField(e.target) || !pause.node.hidden || !matchEnd.node.hidden) return;
-    const overlay = !shop.node.hidden ? shop : !species.node.hidden ? species : null;
+    const overlay = !shop.node.hidden ? shop
+      : !animalShop.node.hidden ? animalShop
+      : !species.node.hidden ? species
+      : null;
     if (overlay?.key(e)) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -89,6 +163,9 @@ export function createUI(root) {
       handlers.get(event).push(fn);
     },
     screen,
+    loading(pct, text) {
+      loadingScreen.update(pct, text);
+    },
     setHomeRoom: home.setRoom,
     lobby: lobby.update,
     hud(state) {
@@ -100,26 +177,44 @@ export function createUI(root) {
         phaseKey = key;
         const text = hud.phaseBanner(R, me);
         if (text) feed.showBanner(text[0], text[1], 4000);
-        if (R.phase !== 'matchEnd') matchEnd.node.hidden = true;
+        if (R.phase !== 'matchEnd') {
+          matchEnd.node.hidden = true;
+          matchEnd.stopAnim();
+        }
       }
       if (!species.node.hidden) species.tick(state.now);
       if (!matchEnd.node.hidden) matchEnd.tick(state.now);
     },
     hitmarker: crosshair.hitmarker,
+    dmgNumber: crosshair.dmgNumber,
     damageFrom: crosshair.damageFrom,
     kill: feed.kill,
+    streak: feed.showStreak,
+    killcam: hud.killcam,
     toast: feed.toast,
     popup: feed.popup,
     chat: feed.addChat,
     banner: feed.showBanner,
     shop(open, state) {
       if (open && shop.node.hidden) shop.opened();
+      if (open) animalShop.node.hidden = true;
       if (state) shop.refresh(state);
       shop.node.hidden = !open;
     },
     isShopOpen: () => !shop.node.hidden,
+    animalShop(open, state) {
+      if (open && animalShop.node.hidden) animalShop.opened();
+      if (open) {
+        shop.node.hidden = true;
+        species.node.hidden = true;
+      }
+      if (state) animalShop.refresh(state);
+      animalShop.node.hidden = !open;
+    },
+    isAnimalShopOpen: () => !animalShop.node.hidden,
     species(open, info) {
       if (open) {
+        animalShop.node.hidden = true;
         species.refresh(info);
         species.tick(serverNow());
       }
@@ -136,12 +231,15 @@ export function createUI(root) {
     matchEnd(R, myId) {
       if (!R) {
         matchEnd.node.hidden = true;
+        matchEnd.stopAnim();
         return;
       }
       matchEnd.render(R, myId, lobby.host === myId);
       matchEnd.tick(serverNow());
-      for (const overlay of [shop, species, scoreboard, pause]) overlay.node.hidden = true;
+      for (const overlay of [shop, animalShop, species, scoreboard, pause]) overlay.node.hidden = true;
+      hud.killcam(null);
       feed.banner.hidden = true;
+      feed.streak.hidden = true;
       matchEnd.node.hidden = false;
     },
     /** The mouse is free although the match runs. */

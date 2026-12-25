@@ -6,7 +6,7 @@ import { el, setShown, setText } from '../ui/dom.js';
 
 const CSS = `
 .gm { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
-#ui.gm-on :is(.topbar, .goals, .lives, .team-role), #ui.gm-on .game > .matchend, #ui.gm-on .game > .scoreboard { display: none !important; }
+#ui.gm-on :is(.topbar, .round-event, .objective, .goals, .lives, .team-role), #ui.gm-on .game > .matchend, #ui.gm-on .game > .scoreboard { display: none !important; }
 #ui.gm-on .settings-rows > :not(.gm-keep) { display: none !important; }
 #ui.gm-on .compass { top: 6.2rem !important; }
 .gm-top { position: absolute; top: 0.5rem; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; background: rgb(27 19 13 / 0.86); border: 0.16rem solid var(--line); border-bottom-color: var(--blaze); border-radius: 0.3rem; padding: 0.15rem 1.4rem 0.35rem; min-width: 18rem; text-align: center; }

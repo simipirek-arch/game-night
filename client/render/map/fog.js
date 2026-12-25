@@ -49,8 +49,9 @@ export function createHeightFog(map, scene) {
     uniforms.uFogSunStr.value = cfg.sunStr * (1 - k * 0.92);
     uniforms.uFogEvent.value = k;
 
+    // The characters know only this one; it has to swallow them about as fast as the height fog does the map.
     scene.fog.near = near;
-    scene.fog.far = far;
+    scene.fog.far = far * (1 - 0.2 * k);
     scene.fog.color.copy(uniforms.uFogColor.value);
     if (scene.background?.isColor) scene.background.copy(uniforms.uFogColor.value);
     scene.userData.fogEvent = k;
@@ -111,8 +112,8 @@ const FRAG_APPLY = `
   vec3 hfDir = hfDelta / max( hfDist, 0.0001 );
   float hfLinear = smoothstep( uFogNear * mix( 0.65, 0.25, uFogEvent ), uFogFar, hfDist );
   float hfLow = exp( -max( 0.0, vHfWorldPos.y - uFogBaseY ) * mix( uFogFalloff, 0.015, uFogEvent ) );
-  float hfMist = ( 1.0 - exp( -hfDist * ( 0.008 + uFogEvent * 0.115 ) * hfLow ) ) * uFogHeightStr;
-  float hfDense = ( 1.0 - exp( -hfDist * hfDist * 0.0038 ) ) * uFogEvent;
+  float hfMist = ( 1.0 - exp( -hfDist * ( 0.008 + uFogEvent * 0.045 ) * hfLow ) ) * uFogHeightStr;
+  float hfDense = ( 1.0 - exp( -hfDist * hfDist * 0.001 ) ) * uFogEvent;
   float hfFactor = clamp( max( max( hfLinear, hfMist ), hfDense ), 0.0, mix( 0.96, 1.0, uFogEvent ) );
   float hfSun = max( dot( hfDir, uFogSunDir ), 0.0 );
   vec3 hfCol = mix( uFogColor, uFogSunColor * 1.15, ( pow( hfSun, 6.0 ) * 0.72 + pow( hfSun, 24.0 ) * 0.28 ) * uFogSunStr );

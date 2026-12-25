@@ -48,6 +48,39 @@ export function filter(data, rate, type, freq, q = 0.707) {
 }
 
 /**
+ * Adds a fast, light multi-tap room/valley reflection tail in O(N) without heavy convolution.
+ * Returns a new Float32Array extended by `tail` seconds.
+ */
+export function addReverbTail(data, rate, { wet = 0.22, tail = 0.24, lp = 2200 } = {}) {
+  const extra = Math.max(0, Math.floor(tail * rate));
+  const out = new Float32Array(data.length + extra);
+  out.set(data);
+  const taps = [
+    [Math.floor(rate * 0.017), 0.48],
+    [Math.floor(rate * 0.031), 0.36],
+    [Math.floor(rate * 0.053), 0.26],
+    [Math.floor(rate * 0.089), 0.17],
+  ];
+  const rev = new Float32Array(out.length);
+  for (let i = 0; i < out.length; i++) {
+    let sum = 0;
+    for (let t = 0; t < taps.length; t++) {
+      const idx = i - taps[t][0];
+      if (idx >= 0) sum += (idx < data.length ? data[idx] : rev[idx] * 0.55) * taps[t][1];
+    }
+    rev[i] = sum;
+  }
+  filter(rev, rate, 'lp', lp, 0.7);
+  const fade = Math.min(extra, Math.floor(rate * 0.05));
+  for (let i = 0; i < out.length; i++) {
+    let env = 1;
+    if (fade > 0 && i > out.length - fade) env = (out.length - i) / fade;
+    out[i] += rev[i] * wet * env;
+  }
+  return out;
+}
+
+/**
  * One layer: { at, dur, gain, wave: 'noise'|'sine'|'saw'|'square'|'tri', f: Hz | [from, to],
  * attack, decay (exponential time constant), hp, lp, bp: [freq, q], vib: [rate, depth],
  * am: [rate, depth], drive }.
@@ -89,32 +122,37 @@ function renderLayer(layer, rate, random) {
   return out;
 }
 
-/** Scales the data in place so its absolute peak equals `peak`. */
+/** Scales the data in place so its absolute peak equals `peak` (clamped safely below 1 to prevent clipping). */
 export function normalize(data, peak) {
+  const safePeak = Math.min(0.96, Math.max(0, peak));
   let max = 0;
-  for (const v of data) max = Math.max(max, Math.abs(v));
+  for (let i = 0; i < data.length; i++) {
+    const a = Math.abs(data[i]);
+    if (a > max) max = a;
+  }
   if (max > 0) {
-    const k = peak / max;
+    const k = safePeak / max;
     for (let i = 0; i < data.length; i++) data[i] *= k;
   }
   return data;
 }
 
-export function render(layers, rate, { peak = 0.8, seed = 1 } = {}) {
+export function render(layers, rate, { peak = 0.8, seed = 1, reverb = null } = {}) {
   const random = seeded(seed);
   const length = Math.max(...layers.map((l) => Math.floor(((l.at ?? 0) + (l.dur ?? 0.2)) * rate)));
-  const out = new Float32Array(length);
+  let out = new Float32Array(length);
   for (const layer of layers) {
     const data = renderLayer(layer, rate, random);
     const start = Math.floor((layer.at ?? 0) * rate);
     for (let i = 0; i < data.length && start + i < length; i++) out[start + i] += data[i];
   }
+  if (reverb) out = addReverbTail(out, rate, reverb);
   return normalize(out, peak);
 }
 
 /** Turns a signal into a seamless loop by crossfading its tail into its head. */
 export function seamless(data, rate, fade = 0.5) {
-  const n = Math.floor(fade * rate);
+  const n = Math.min(Math.floor(data.length / 3), Math.floor(fade * rate));
   const out = data.slice(0, data.length - n);
   for (let i = 0; i < n; i++) {
     const k = i / n;
