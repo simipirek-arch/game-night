@@ -111,7 +111,7 @@ function falls(k, t, w, h, { WATER, stream }) {
     '...##....###..l.',
     '##.#.c.l..#..###',
     '##..b..l....c###',
-    '#######..#######'], { h: 3.8, tops: [10.4, 11.8], c: ROCK, floor: ['stone', 0x6d6b58], crystals: [0x4ef0a8, 0x6fd0ff, 0x9fff8a], lamp: 0xffd890, talus: 0.75 });
+    '#######..#######'], { h: 3.8, tops: [10.4, 11.8], c: ROCK, floor: ['stone', 0x6d6b58], crystals: [0x4ef0a8, 0x6fd0ff, 0x9fff8a], lamp: 0xffd890, talus: 0.75, bare: [21, -198, 52, -190] });
   // Peaks on top, the fall, wet rocks beside it
   for (const [a, b, c, d, e] of [[-6, -220, 6, -211, 14.4], [-2, -219, 4, -214, 16.6], [24, -220, 36, -210, 14], [28, -219, 34, -213, 16.2], [11.4, -201, 14, -195, 13.4], [22, -201, 24.6, -195, 13]]) t.crag(a, b, c, d, y + e, { c: ROCK, y0: y + 6 });
   for (const [a, b, c, d, e] of [[-15, -197.4, 13.8, -195.6, 1.4], [22.2, -197.4, 30, -195.6, 1.4], [-14.6, -196.4, -7, -192.6, 7.4], [-7, -196.4, 1, -193.6, 4.2], [1, -196.4, 7.4, -192, 6.2], [7.4, -196.4, 10.6, -193.4, 2.6]]) t.crag(a, b, c, d, y + e, { c: ROCK, y0: y - 3 });
@@ -119,7 +119,7 @@ function falls(k, t, w, h, { WATER, stream }) {
   k.box(13.6, y + 11.6, -204, 22.4, y + 11.9, -196, 'stone', 0x6f8f8a, { noCol: true });
   for (const [a, b, r, i] of [[12.4, -193.6, 1.2, 1], [23.8, -193.4, 1.3, 1.3], [9.6, -192.8, 0.8, 0.7], [27, -192.6, 0.9, 0.8]]) k.rock(a, b, r, i);
   // Stairs hewn into the rock on the right, up to the edge of the fall
-  k.ramp(30, y, -196, 50, y + 11.2, -193.2, 'x-', 'stone', ST[1], { steps: true }); k.box(24.8, y, -196, 30, y + 11.2, -193.2, 'stone', ROCK, MOSS);
+  w.stair(30, -194.6, 'x-', y + 11.2, 2.8, 1.8, 'stone', ST[1]); k.box(24.8, y, -196, 30, y + 11.2, -193.2, 'stone', ROCK, MOSS);
   k.sign(54.6, k.h(54.6, -191) + 1.7, -191, 0, 4.4, 0.8, 'VYHLÍDKA SMOČENÝ KVAK', '#24465c', '#fff4d8'); w.crags([[52.6, -190.9, 56.6, -190.3, 1.3]]);
   for (const [a, b] of [[-17, -207], [-17, -213], [53, -207], [53, -213]]) h.torch(a, b);
   // Jetty, boats, stepping stones across the outlet, a rope bridge for the brave

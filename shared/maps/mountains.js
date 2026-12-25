@@ -455,7 +455,7 @@ function ridge(k, t, w) {
   const top = Math.max(t.high(140, -186, 150, -178), t.high(140, -158, 150, -150)) + 6.4;
   t.crag(139, -192, 151, -181, top, { c: ROCK }); t.crag(139, -156, 151, -145, top, { c: ROCK });
   w.ropes(-181, -156, 145, top, 2, 'z');
-  for (const [z, s] of [[-192, -1], [-145, 1]]) { const g = k.h(145, z + s * 9), a = z, b = z + s * (top - g) * 1.5; k.ramp(142.5, g, Math.min(a, b), 147.5, top, Math.max(a, b), s < 0 ? 'z+' : 'z-', 'stone', ROCK, { steps: true }); }
+  for (const [z, s] of [[-192, -1], [-145, 1]]) w.stair(145, z, s < 0 ? 'z+' : 'z-', top, 5, 1.5);
   w.crags([[136, -188, 139, -184, 2.4], [151, -190, 154, -185, 3], [151, -154, 154, -149, 2.6]]);
   const c = w.pile(222, -222, 7, 1.25, 6); k.prop('cross', 222 + Math.cos(8.1) * 2, c, -222 + Math.sin(8.1) * 2, 0.4, { s: 1.6 });
   k.sign(206, k.h(206, -210) + 1.6, -210, 2, 4, 0.8, 'VRCHOL 2042 KACHEN', '#5b3a1c', '#ffe7a8'); w.crags([[204.4, -209.9, 207.6, -209.3, 1.2]]);
@@ -491,7 +491,7 @@ function piste(k, t, w) {
   for (const z of [-62, -52, -42, -32]) for (const s of [-2.2, 2.2]) { const h = k.h(jx + s, z), y = z === -62 ? a - 0.3 : b; if (y > h) k.box(jx + s - 0.25, h - 0.6, z - 0.25, jx + s + 0.25, y, z + 0.25, 'wood', DARK); }
   k.box(jx - 2.6, b - 4, -43, jx + 2.6, b, -26, 'snow', 0xe6eef8, SNOWY); // no nook under the low end
   for (const s of [-2.75, 2.6]) k.ramp(jx + s, b + 0.4, -60, jx + s + 0.15, a + 0.7, -26, 'z-', 'wood', 0x8a5f38);
-  { const g = k.h(jx, -66), n = Math.round((a - g) / 2.4), h = (a - g) / n; k.zigzag(jx - 1.5, -64.1 - 7.7 - (n % 2 ? 0 : 0), 0, n, h, 4.6, 1.5, 'wood', W, g); if (n % 2 === 0) k.box(jx - 1.5, a - 0.2, -73.3, jx + 1.5, a, -64, 'wood', W); else k.box(jx - 1.5, a - 0.2, -67.2, jx + 1.5, a, -64, 'wood', W); }
+  { const g = k.h(jx - 0.7, -72.2) - 0.1, n = Math.round(((a - g) / 2.4 - 1) / 2) * 2 + 1, h = (a - g) / n; k.zigzag(jx - 1.5, -71.8, 0, n, h, 4.6, 1.5, 'wood', W, g); k.box(jx - 1.5, a - 0.2, -67.2, jx + 1.5, a, -64, 'wood', W); }
   k.sign(jx, a + 1.2, -64.1, 0, 5, 1, 'MŮSTEK K-90 (KACHEN)', '#2f62a3', '#ffffff', { border: true, thick: 0.1 });
   // Rock walls in the bends of the serpentines
   w.crags([[184, -76, 190, -68, 4], [182, -84, 186, -78, 2], [232, -34, 238, -24, 5], [228, -46, 236, -40, 3.4], [184, 4, 190, 12, 3.6], [192, -30, 200, -22, 4], [200, -30, 203, -26, 2], [226, 20, 232, 27, 4], [232, 22, 235, 26, 2], [200, 44, 206, 50, 3], [192, 28, 198, 34, 2.6], [128, -30, 136, -24, 3.4], [136, -28, 139, -25, 1.7], [130, -64, 137, -58, 4], [98, 4, 105, 10, 3.6], [105, 5, 108, 8, 1.8], [96, 56, 103, 62, 2.6], [230, 60, 238, 68, 4], [134, 6, 139, 12, 2.4], [230, -84, 238, -76, 4]]);
@@ -508,8 +508,8 @@ function mine(k, t, w) {
   const cart = (cx, cz, load) => { k.box(cx - 1.1, y + 0.35, cz - 0.7, cx + 1.1, y + 1.25, cz + 0.7, 'metal', 0x5c6670, { top: ['stone', load], bottom: true }); for (const s of [-0.7, 0.7]) k.box(cx + s - 0.2, y + 0.05, cz - 0.6, cx + s + 0.2, y + 0.4, cz + 0.6, 'metal', 0x2c2f35, { noCol: true }); };
   cart(134.5, 161.2, 0x8d6a3a); cart(158, 161.2, 0x3a3634); cart(186, 161.2, 0x8d6a3a);
   // The massif is climbed on both sides; its top is a small mountain of its own
-  k.ramp(150, y, 188, 153.6, y + 6.4, 198, 'z-', 'stone', 0x7c7670, { steps: true }); k.ramp(158, y, 122, 161.2, y + 6.4, 132, 'z+', 'stone', 0x7c7670, { steps: true });
-  t.crag(150, 184, 156, 188, y + 6.5, { c: 0x7c7670 }); t.crag(158, 132, 164, 136, y + 6.5, { c: 0x7c7670 });
+  w.stair(151.8, 188, 'z-', y + 6.4, 3.6, 1.5, 'stone', 0x7c7670); w.stair(159.6, 132, 'z+', y + 6.4, 3.2, 1.5, 'stone', 0x7c7670);
+  t.crag(150, 184, 156, 188, y + 6.4, { c: 0x7c7670 }); t.crag(158, 132, 164, 136, y + 6.4, { c: 0x7c7670 });
   for (const [a, b] of [[127.8, 164], [196.2, 164]]) { for (const s of [-4.3, 4.3]) k.box(a - 0.35, y - 0.4, b + s - 0.35, a + 0.35, y + 4.2, b + s + 0.35, 'wood', DARK); k.box(a - 0.4, y + 4.2, b - 4.9, a + 0.4, y + 4.9, b + 4.9, 'wood', DARK, SNOWY); k.sign(a + (a < 150 ? -0.46 : 0.46), y + 4.55, b, a < 150 ? 1 : 3, 5.4, 0.62, 'DŮL KVAKOŇ', '#3b3f46', '#ffd86b'); }
   // Headframe with its wheel on the yard in the south-west
   const hx = 122, hz = 196, g = k.h(hx, hz);
@@ -563,8 +563,7 @@ function gorge(k, t, w) {
     }
   }
   // Stairs down to the ice on both sides of the road bridge, icefall upstream, boulders on the ice
-  { const x = -170, a = k.h(x, 90), b = k.h(x, 100); k.ramp(x - 1.6, b - 0.1, 91, x + 1.6, a + 0.05, 91 + (a - b) * 1.35, 'z-', 'wood', W, { steps: true }); }
-  { const x = -196, a = k.h(x, 116), b = k.h(x, 106); k.ramp(x - 1.6, b - 0.1, 117 - (a - b) * 1.35, x + 1.6, a + 0.05, 117, 'z+', 'wood', W, { steps: true }); }
+w.stair(-170, 91, 'z-', k.h(-170, 90) + 0.05, 3.2, 1.4, 'wood', W); w.stair(-196, 117, 'z+', k.h(-196, 118) + 0.05, 3.2, 1.4, 'wood', W);
   for (const [x, z, r, h] of [[-176, 106, 1.3, 1.6], [-158, 102, 1.5, 1.3], [-140, 108, 1.2, 1.5], [-126, 142, 1.1, 1.2], [-130, 172, 1.2, 1.4], [-202, 101, 1.3, 1.6]]) k.rock(x, z, r, h);
   // Rope bridge for those on foot
   { const x = -154, y = Math.max(k.h(x, 90), k.h(x, 118)) + 0.6; t.crag(x - 3, 88, x + 3, 95, y, { c: ROCK }); t.crag(x - 3, 113, x + 3, 120, y, { c: ROCK }); w.ropes(95, 113, x, y, 2, 'z'); }
@@ -598,7 +597,7 @@ function sawmillWoods(k, t, w) {
 function glacier(k, t, w) {
   w.warren(ICE.x, ICE.z, ICE.rows, { y: ICE.y, h: 3.6, tops: [5.4, 9.4], c: 0x9cc6df, floor: ['stone', 0xa9cfe4], crystals: [0x6fd0ff, 0x8f8aff, 0x6fffd8], lamp: 0xbfe6ff, talus: 0.7 });
   const y = ICE.y, x = ICE.x, z = ICE.z;
-  k.ramp(x + 38, y, z + 48, x + 41.6, y + 5.4, z + 57, 'z-', 'stone', 0xb8d8ea, { steps: true }); t.crag(x + 37, z + 44, x + 43, z + 48, y + 5.5, { c: 0x9cc6df });
+  w.stair(x + 39.8, z + 48, 'z-', y + 5.4, 3.6, 1.6, 'stone', 0xb8d8ea); t.crag(x + 37, z + 44, x + 43, z + 48, y + 5.4, { c: 0x9cc6df });
   k.sign(x + 56.3, y + 4.6, z + 26, 3, 5, 0.9, 'LEDOVÉ JESKYNĚ', '#2f62a3', '#ffffff', { border: true, thick: 0.1 });
   k.prop('campfire', x + 30, y, z + 26, 0); k.solid(x + 29.4, y, z + 25.4, x + 30.6, y + 0.35, z + 26.6, 'stone');
   // Seracs: blocks of ice, a frozen fall over the edge of the glacier

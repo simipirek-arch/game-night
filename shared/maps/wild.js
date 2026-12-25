@@ -140,7 +140,7 @@ export function createWild(k, t, { snow, rock, wood = 0x9c6b3f, dark = 0x6e4a2b,
      * Massif with tunnels on level ground. rows = strings, a sign per cell of `cell` metres: # rock, . tunnel, o open yard, blank = nothing; in a tunnel also
      * l lamp, c crystal, b crates, i icicles. h = height of the tunnels, tops = lowest and highest top of the rock. Openings are where a tunnel meets the outside.
      */
-    warren(x0, z0, rows, { cell = 4, h = 3.6, tops = [6, 9], c = rock, y = k.h(x0 + rows[0].length * cell / 2, z0 + rows.length * cell / 2), floor = ['stone', 0x77736c], crystals = [0x6fd0ff], lamp = 0xffd890, talus = 0.5, big = 3 } = {}) {
+    warren(x0, z0, rows, { cell = 4, h = 3.6, tops = [6, 9], c = rock, y = k.h(x0 + rows[0].length * cell / 2, z0 + rows.length * cell / 2), floor = ['stone', 0x77736c], crystals = [0x6fd0ff], lamp = 0xffd890, talus = 0.5, big = 3, bare } = {}) {
       const nx = rows[0].length, nz = rows.length, at = (i, j) => rows[j]?.[i] ?? ' ', rockAt = (i, j) => at(i, j) === '#', roofed = (i, j) => !'# o'.includes(at(i, j)), used = new Set(), X = (i) => x0 + i * cell, Z = (j) => z0 + j * cell;
       for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) if (at(i, j) !== ' ' && (!i || at(i - 1, j) === ' ')) { let e = i; while (e < nx && at(e, j) !== ' ') e++; k.rect(X(i), Z(j), X(e), Z(j + 1), floor[0], { c: floor[1] }); }
       const blocks = (test, put) => {
@@ -169,6 +169,7 @@ export function createWild(k, t, { snow, rock, wood = 0x9c6b3f, dark = 0x6e4a2b,
           if (at(i + di, j + dj) !== ' ' || k.rand() > talus) continue;
           if ([-1, 0, 1].some((q) => roofed(i + dj * q, j + di * q) || at(i + dj * q, j + di * q) === 'o')) continue;
           const d = k.range(0.8, 2.2), l = k.range(1.2, cell / 2), m = k.range(1.2, tops[0] * 0.75), ex = cx + di * cell / 2, ez = cz + dj * cell / 2;
+          if (bare && ex > bare[0] && ex < bare[2] && ez > bare[1] && ez < bare[3]) continue;
           t.crag(di ? Math.min(ex, ex + di * d) : ex - l, dj ? Math.min(ez, ez + dj * d) : ez - l, di ? Math.max(ex, ex + di * d) : ex + l, dj ? Math.max(ez, ez + dj * d) : ez + l, y + m, { c, y0: y - 1.2 });
         }
       }
@@ -176,13 +177,23 @@ export function createWild(k, t, { snow, rock, wood = 0x9c6b3f, dark = 0x6e4a2b,
       return y;
     },
 
+    /** Stairs whose top end lies at (x, z) at height `top`; they come up towards dir and start wherever the ground is, `run` metres per metre of height. */
+    stair(x, z, dir, top, wide = 3, run = 1.5, mat = 'stone', c = rock) {
+      const v = dir[0] === 'z', s = dir[1] === '+' ? -1 : 1, foot = (l) => (v ? k.h(x, z + s * l) : k.h(x + s * l, z));
+      let l = 4;
+      for (let i = 0; i < 12; i++) l = Math.max(1.5, (l + (top - foot(l)) * run) / 2);
+      const y = Math.min(foot(l), foot(l + 0.4)) - 0.12, a = v ? z : x, b = a + s * l, p = Math.min(a, b), q = Math.max(a, b);
+      if (v) k.ramp(x - wide / 2, y, p, x + wide / 2, top, q, dir, mat, c, { steps: true }); else k.ramp(p, y, z - wide / 2, q, top, z + wide / 2, dir, mat, c, { steps: true });
+    },
+
     /** Lookout tower: a zigzag of `n` flights (2.4 m each) and a platform with a roof on posts. Local footprint -3.8..3.8 x -3..6. Returns the height of the platform. */
     tower(x, z, q = 0, n = 2, { sign } = {}) {
-      const y = k.h(x, z), L = landmarkFrame(k, x, z, q, y), H = n * 2.4, run = 4.6, s = 1.5, b = n % 2 ? run + s : 0, [zx, zz] = L.pt(-3.8, 0);
+      const [fx, fz] = landmarkFrame(k, x, z, q).pt(-3.05, -0.4), y = k.h(fx, fz) - 0.1, L = landmarkFrame(k, x, z, q, y), legs = t.low(x - 5, z - 5, x + 5, z + 5) - y - 0.5, H = n * 2.4, run = 4.6, s = 1.5, b = n % 2 ? run + s : 0, [zx, zz] = L.pt(-3.8, 0);
       k.zigzag(zx, zz, q, n, 2.4, run, s, 'wood', wood, y);
+      if (legs < -0.6) for (const px of [-3.88, -0.72]) for (const pz of [run + s, n > 1 ? -s : 0]) { const [ax, az] = L.pt(px, pz), g = k.h(ax, az) - 0.3; if (g < y) k.prop('pole', ax, g, az, 0, { h: y - g, r: 0.08, c: wood }); }
       const z0 = b - 2.6, z1 = b + 1.6;
       L.box(-0.8, H - 0.2, z0, 3.6, H, z1, 'wood', wood);
-      for (const px of [-0.65, 3.45]) for (const pz of [z0 + 0.15, z1 - 0.15]) L.box(px - 0.13, -0.5, pz - 0.13, px + 0.13, H + 2.5, pz + 0.13, 'wood', dark);
+      for (const px of [-0.65, 3.45]) for (const pz of [z0 + 0.15, z1 - 0.15]) L.box(px - 0.13, Math.min(-0.5, legs), pz - 0.13, px + 0.13, H + 2.5, pz + 0.13, 'wood', dark);
       L.box(-0.8, H, z0, 3.6, H + 0.9, z0 + 0.12, 'wood', wood); L.box(3.48, H, z0, 3.6, H + 0.9, z1, 'wood', wood); L.box(0.9, H, z1 - 0.12, 3.6, H + 0.9, z1, 'wood', wood);
       L.box(-1.2, H + 2.5, z0 - 0.4, 4, H + 2.7, z1 + 0.4, 'wood', dark, lit);
       if (sign) L.sign(1.4, H + 0.45, z0 - 0.06, 0, 3.6, 0.7, sign, '#5b3a1c', '#ffe7a8', { border: true });
