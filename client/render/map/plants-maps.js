@@ -31,6 +31,15 @@ function crown(m, r, [x, y, z], R, sy, n, size, cell, low, high) {
   }
 }
 const limb = (m, a, b, r0, r1, c, seg = 6) => m.tube('leaf', a, b, r0, r1, seg, c, { caps: false });
+/** Dark flecks in the white bark of the birch: thin slivers that lie on the trunk made by `broad` (h 5, rad 0.17). */
+function birch(m, r) {
+  if (m.lean) return;
+  for (let i = 0; i < 26; i++) {
+    const y = 0.15 + r() * 4, low = y < 2.75, t = low ? y / 2.75 : (y - 2.75) / 2.25, q = (low ? 0.196 - 0.06 * t : 0.136 - 0.068 * t) + 0.003, ox = low ? 0 : 0.1 * t, oz = low ? 0 : 0.05 * t, a = r() * 6.283, w = 0.35 + r() * 0.75, h = 0.012 + r() * 0.03;
+    const P = (e, d) => [ox + Math.cos(e) * q, y + d, oz - Math.sin(e) * q], N = [Math.cos(a), 0.2, -Math.sin(a)];
+    m.poly('leaf', [P(a - w, 0), P(a, -h), P(a + w, 0), P(a, h)], null, [0.045, 0.038, 0.032], [N, N, N, N]);
+  }
+}
 /** Broadleaved tree: trunk, boughs and a crown at the end of each. */
 function broad(m, r, { h, rad, bark, boughs, R, low, high, cards, size = 1.9, cell = BROAD, sy = 0.72, spread = 1.9 }) {
   limb(m, [0, 0, 0], [0, h * 0.55, 0], rad * 1.15, rad * 0.8, bark, 8); limb(m, [0, h * 0.55, 0], [0.1, h, 0.05], rad * 0.8, rad * 0.4, bark, 7);
@@ -45,7 +54,7 @@ function blades(m, r, n, h, w, lean, c0, c1, spread = 0.32) {
 
 const BUILD = {
   autumn: (m, r) => broad(m, r, { h: 4.2, rad: 0.28, bark: 0x5c4636, boughs: 4, R: 1.85, low: 0x9c3a16, high: 0xf0982e, cards: 30 }),
-  gold: (m, r) => { broad(m, r, { h: 5, rad: 0.17, bark: 0xd8d2c4, boughs: 3, R: 1.5, low: 0xb58a1c, high: 0xf7d650, cards: 30, size: 1.5, sy: 1.15, spread: 1.1 }); for (let i = 0; i < 7; i++) m.tube('leaf', [0, 0.5 + i * 0.6, 0], [0, 0.56 + i * 0.6, 0], 0.2 - i * 0.008, 0.2 - i * 0.008, 7, 0x3a342e, { caps: false }); },
+  gold: (m, r) => { broad(m, r, { h: 5, rad: 0.17, bark: 0xd8d2c4, boughs: 3, R: 1.5, low: 0xb58a1c, high: 0xf7d650, cards: 30, size: 1.5, sy: 1.15, spread: 1.1 }); birch(m, r); },
   oak: (m, r) => broad(m, r, { h: 4.4, rad: 0.42, bark: 0x4f4032, boughs: 5, R: 2.15, low: 0x55601f, high: 0xb9a53c, cards: 28, size: 2.1, spread: 2.5 }),
   pine(m, r) { limb(m, [0, 0, 0], [0.5, 4, 0.1], 0.28, 0.2, 0x7a5a44, 7); limb(m, [0.5, 4, 0.1], [0.3, 7.6, 0], 0.2, 0.09, 0x96694a, 6); for (const [x, y, z, R] of [[0.3, 8, 0, 1.6], [1.7, 6.9, 0.5, 1.2], [-1.2, 7.2, -0.5, 1.2], [0.2, 6.6, -1.4, 1]]) { limb(m, [0.4, 5.6, 0], [x, y - 0.2, z], 0.09, 0.05, 0x96694a, 4); crown(m, r, [x, y, z], R, 0.45, 26, 1.5, FINE, 0x2c4a2c, 0x86a457); } },
   mangrove(m, r) {
@@ -55,7 +64,13 @@ const BUILD = {
   },
   autumnBush(m, r) { for (const [x, z, s] of [[0, 0, 0.8], [0.6, 0.3, 0.55], [-0.5, 0.35, 0.5]]) crown(m, r, [x, s * 0.8, z], s, 0.85, 16, 0.95, BROAD, 0x8a3a1c, 0xe0a03a); },
   greenBush(m, r) { for (const [x, z, s] of [[0, 0, 0.8], [0.6, 0.3, 0.55], [-0.5, 0.35, 0.5]]) crown(m, r, [x, s * 0.8, z], s, 0.85, 16, 0.95, BROAD, 0x3b5a26, 0xa3b04a); },
-  leaves(m, r) { for (let i = 0; i < 26; i++) { const a = r() * 6.28, d = Math.sqrt(r()) * 1.2, x = Math.cos(a) * d, z = Math.sin(a) * d, y = 0.07 + 0.3 * (1 - d / 1.2) * r(), s = 0.09 + r() * 0.07, q = r() * 6.28, u = Math.cos(q) * s, v = Math.sin(q) * s, t = (r() - 0.5) * 0.1; m.poly('leaf', [[x - u, y, z - v], [x + v, y + t, z - u], [x + u, y, z + v], [x - v, y - t, z + u]], [SOLID, SOLID, SOLID, SOLID], lin([0xd8702a, 0xe8b03a, 0xa8421c, 0xc9902c][i % 4]), [[0, 1, 0], [0, 1, 0], [0, 1, 0], [0, 1, 0]]); } },
+  leaves(m, r) {
+    for (let i = 0; i < 30; i++) { // each leaf is two halves folded along the midrib, with a pointed tip
+      const a = r() * 6.28, d = Math.sqrt(r()) * 1.25, x = Math.cos(a) * d, z = Math.sin(a) * d, y = 0.05 + 0.24 * (1 - d / 1.25) * r(), s = 0.075 + r() * 0.045, q = r() * 6.28, c = Math.cos(q), k = Math.sin(q), fold = s * (0.15 + r() * 0.35), curl = s * r() * 0.6, w = 0.5 + r() * 0.25;
+      const P = (l, e, h) => [x + (c * l - k * e) * s, y + h, z + (k * l + c * e) * s], A = [0xd8702a, 0xe8b03a, 0xa8421c, 0xc9902c][i % 4], up = [0, 1, 0], stalk = P(-1.2, 0, 0), tip = P(1.3, 0, curl);
+      for (const e of [-w, w]) { const p = [stalk, P(-0.15, e, fold), P(0.55, e * 0.72, fold * 0.8 + curl * 0.4), tip]; m.poly('leaf', e < 0 ? p.reverse() : p, [SOLID, SOLID, SOLID, SOLID], mix(A, 0x5a2c14, e < 0 ? 0.05 : 0.22), [up, up, up, up]); }
+    }
+  },
   flowers(m, r) { blades(m, r, 12, 0.4, 0.03, 0.14, 0x4d6a2c, 0x8aa24a, 0.7); for (let i = 0; i < 9; i++) { const a = r() * 6.28, d = r() * 0.7; m.ball('leaf', Math.cos(a) * d, 0.36 + r() * 0.14, Math.sin(a) * d, 0.075, [0xf2c83a, 0xd9488a, 0xf4f0e4, 0x8a5ac8][i % 4], 0.7, 5); } },
   dune(m, r) { blades(m, r, 16, 0.85, 0.022, 0.42, 0x8f8a50, 0xe0d08a, 0.4); },
   reeds(m, r) { blades(m, r, 18, 2, 0.035, 0.34, 0x5d7436, 0xc9b968, 0.6); if (!m.lean) for (let i = 0; i < 4; i++) { const x = (r() - 0.5) * 0.9, z = (r() - 0.5) * 0.9; limb(m, [x, 0, z], [x, 1.9, z], 0.015, 0.015, 0x7a8a45, 3); m.tube('leaf', [x, 1.65, z], [x, 2, z], 0.05, 0.05, 5, 0x6b452a); } },

@@ -7,17 +7,18 @@ import { Mesher } from './map/mesh.js';
 import { tileMesher } from './map/chunks.js';
 import { canvas, createMaterials, posterAtlas, signAtlas, texture } from './map/textures.js';
 import { buildProps } from './map/props.js';
+import { planFronts } from './map/fronts.js';
 import { createFoliage } from './map/foliage.js';
 import { createMapPlants } from './map/plants-maps.js';
 import { PLATES } from './map/cars.js';
-import { createGround, createWater } from './map/ground.js';
+import { WATER_NOISE, createGround, createWater } from './map/ground.js';
 import { lookOf } from './map/looks.js';
 import { photoGround, photoWalls } from './map/photos.js';
 import { createAir, createBackdrop, createBirds, createHorizon, createLampHalos, createSky, createSmoke, createSun, generateSkyEnv } from './map/sky.js';
 import { createHeightFog, patchHeightFog } from './map/fog.js';
 import { createLightmap } from './map/lightmap.js';
 
-const NO_SHADOW = new Set(['sign', 'glow', 'poster', 'ice']);
+const NO_SHADOW = new Set(['sign', 'glow', 'poster', 'ice', 'pond']);
 
 /** Lets the browser draw and answer between two steps, so that loading never freezes the page. */
 const breathe = () => new Promise((resolve) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); resolve(); }; c.port2.postMessage(0); });
@@ -41,7 +42,9 @@ export async function createMapView(map, scene, { quality = 'high', renderer = n
     sunDir: scene.userData.sunDir,
     sunColor: scene.userData.sunColor,
     fogEvent: scene.userData.fogEvent,
+    ground: scene.userData.ground,
   };
+  scene.userData.ground = { heightAt: map.heightAt, typeAt: map.groundType, snow: !!look.snow }; // for dust and footprints
 
   // Atmospheric height fog with Mie sun scattering + dense 'fog' weather event
   const heightFog = own(createHeightFog(map, scene));
@@ -103,10 +106,12 @@ export async function createMapView(map, scene, { quality = 'high', renderer = n
   // Build static prop buckets first so we only synthesize procedural PBR materials actually used by this map
   const signProps = map.props.filter((p) => p.type === 'sign');
   const cars = map.props.some((p) => p.type === 'car' || p.type === 'van') ? PLATES.map((text) => ({ text, bg: '#f4f3ec', fg: '#1b1d22', w: 1.35, h: 0.36 })) : [];
-  const signs = signProps.length ? signAtlas([...signProps, ...cars]) : null;
+  const fronts = planFronts(map);
+  await breathe();
+  const signs = signProps.length ? signAtlas([...signProps, ...fronts.signs, ...cars]) : null;
   await breathe();
   const mesher = tileMesher(Mesher, map.half);
-  await buildProps(mesher, map, { city: look.snow, heightAt: map.heightAt, groundType: map.groundType, id: map.id, signs: signs ? signs.rects.slice(0, signProps.length) : [], plates: signs?.rects.slice(signProps.length) }, breathe);
+  await buildProps(mesher, map, { city: look.snow, heightAt: map.heightAt, groundType: map.groundType, id: map.id, signs: signs ? signs.rects.slice(0, signProps.length) : [], fronts: signs && fronts, frontRects: signs?.rects.slice(signProps.length, signProps.length + fronts.signs.length), plates: signs?.rects.slice(signProps.length + fronts.signs.length) }, breathe);
   await breathe();
 
   const used = new Set(mesher.names);
@@ -149,6 +154,28 @@ export async function createMapView(map, scene, { quality = 'high', renderer = n
         .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb *= vTw;');
     };
     mats.glow.customProgramCacheKey = () => 'map-glow';
+  }
+
+  if (used.has('pond')) { // still water of the ponds: rings and ripples that wander over it, the sky in them
+    mats.pond = new THREE.MeshStandardMaterial({ roughness: 0.07, metalness: 0.02, vertexColors: true, envMapIntensity: 1.35 });
+    mats.pond.onBeforeCompile = (s) => {
+      s.uniforms.uT = twinkle;
+      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPW;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvPW = position;');
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <common>', `#include <common>\nuniform float uT; varying vec3 vPW;\n${WATER_NOISE}
+          float pondH(vec2 p) {
+            float h = waveH(p * 1.25, uT * 0.55) * 0.9;
+            vec2 c = floor(p / 5.0); float r = h2(c + 3.7), t = fract(uT * 0.13 + r * 7.0), d = length(p - (c + 0.25 + 0.5 * vec2(r, h2(c + 9.1))) * 5.0); // where a fish has come up
+            return h + sin((d - t * 2.2) * 16.0) * 0.12 * smoothstep(0.45, 0.0, abs(d - t * 2.0)) * (1.0 - t) * step(0.45, r);
+          }`)
+        .replace('#include <color_fragment>', `#include <color_fragment>
+          float pd = length(cameraPosition - vPW), pk = 1.0 / (1.0 + pd * pd * 0.004), pc = pondH(vPW.xz);
+          diffuseColor.rgb *= 0.72 + 0.55 * pc; diffuseColor.rgb += vec3(0.05, 0.075, 0.08) * smoothstep(0.62, 0.8, pc) * pk;`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          vec2 pe = vec2(0.05, 0.0); vec3 pn = normalize(vec3((pc - pondH(vPW.xz + pe.xy)) * 2.6 * pk, 1.0, (pc - pondH(vPW.xz + pe.yx)) * 2.6 * pk));
+          normal = normalize((viewMatrix * vec4(pn, 0.0)).xyz);`);
+    };
+    mats.pond.customProgramCacheKey = () => 'map-pond';
   }
 
   for (const [name, mat] of Object.entries(mats)) {
@@ -272,6 +299,7 @@ export async function createMapView(map, scene, { quality = 'high', renderer = n
       scene.userData.sunDir = previous.sunDir;
       scene.userData.sunColor = previous.sunColor;
       scene.userData.fogEvent = previous.fogEvent;
+      scene.userData.ground = previous.ground;
     },
   };
   view.setQuality(quality);

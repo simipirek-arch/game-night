@@ -3,7 +3,7 @@ import { ANIMALS, F } from '../../../shared/defs.js';
 import { Actor } from './actor.js';
 import { animalModel, BUILD } from './animals.js';
 import { ARMS, BODY_POSES, Trail, animateArm, armModel, sampleSwing } from './arsenal.js';
-import { bodyMaterial, furMaterial, furToughMaterial, toughMaterial, trailMaterial } from './materials.js';
+import { bodyMaterial, furFlashMaterial, furMaterial, furToughMaterial, toughMaterial, trailMaterial } from './materials.js';
 import { clamp, damp, lerp, plateau, pulse, setShown, smoothstep, solveSoftLimb } from './anim.js';
 import { memo } from './rig.js';
 import { BODY_LODS, useLods } from './lod.js';
@@ -87,7 +87,7 @@ class Animal extends Actor {
     if (name === 'shoot') this.#recoil = 1;
   }
 
-  flash() { super.flash(); this.#hit = 1; if (this.fur) this.fur.visible = false; }
+  flash() { super.flash(); this.#hit = 1; if (this.fur) this.fur.material = furFlashMaterial; }
 
   /** Rolls over in the air for half a second and ends lying like the carcass. */
   ragdoll({ v = [0, 0, 0] } = {}) { this.#tumble = 0; this.#spin = (Math.random() < 0.5 ? 1 : -1) * (Math.hypot(v[0], v[2]) > 5 ? 2 : 1); this.#take(null); }
@@ -114,7 +114,6 @@ class Animal extends Actor {
     const time = this.#time, air = !(flags & F.GROUND), flying = species === 'duck' && air && !dead;
     this.#take(dead ? null : arm);
     const armed = this.#arm !== null, ease = (value, target, rate) => damp(value, target, rate, dt);
-    if (this.fur && !this.fur.visible) this.fur.visible = this.mesh.material !== bodyMaterial ? this.mesh.material === toughMaterial : true;
     this.#run = ease(this.#run, dead || air ? 0 : clamp(speed / ANIMALS[species].walk, 0, 1.6), 12);
     this.#air = ease(this.#air, air && !flying ? 1 : 0, 12);
     this.#fly = ease(this.#fly, flying ? 1 : 0, 10);
@@ -138,7 +137,7 @@ class Animal extends Actor {
     const tough = (flags & F.TOUGH) !== 0;
     this.#tough = ease(this.#tough, tough ? 1 : 0, 12);
     this.setSkin(tough ? toughMaterial : bodyMaterial);
-    if (this.fur) this.fur.material = tough ? furToughMaterial : furMaterial;
+    if (this.fur && !this.flashing) this.fur.material = tough ? furToughMaterial : furMaterial;
     const puff = 1 + this.#tough * (0.16 + Math.sin(time * 9) * 0.025), flat = this.#squash; // puffs itself up
     this.mesh.scale.set(puff * (1 - flat * 0.5), puff * (1 + flat), puff * (1 - flat * 0.5));
 

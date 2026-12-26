@@ -25,8 +25,12 @@ const mushrooms = (cap, dots) => (m, r) => {
     if (dots) for (let k = 0; k < 4; k++) { const t = k * 1.6 + i, R = 0.55; disc(m, x + Math.cos(t) * q * R, h + q * 0.55, z - Math.sin(t) * q * R, q * 0.13, 4, dots); }
   }
 };
-const leaves = (colours, n = 26, size = 0.062) => seenFar((m, r) => {
-  for (let i = 0; i < n; i++) { const a = r() * PI2, d = Math.sqrt(r()) * 0.95, x = Math.cos(a) * d, z = Math.sin(a) * d, y = 0.05 + r() * 0.05 * (1.2 - d), s = size * (0.7 + r() * 0.7), q = r() * PI2, u = Math.cos(q) * s, v = Math.sin(q) * s, t = (r() - 0.5) * 0.07; m.poly('leaf', [[x - u * 1.5, y, z - v * 1.5], [x + v * 0.7 - u * 0.2, y + t, z - u * 0.7 - v * 0.2], [x + u * 1.3, y, z + v * 1.3], [x - v * 0.7 - u * 0.2, y - t * 0.4, z + u * 0.7 - v * 0.2]], null, shade(colours[i % colours.length], 0.75 + r() * 0.45), [UP, UP, UP, UP]); }
+const leaves = (colours, n = 20, size = 0.075) => seenFar((m, r) => {
+  for (let i = 0; i < n; i++) { // two halves folded along the midrib, pointed at the tip, narrow at the stalk
+    const a = r() * PI2, d = Math.sqrt(r()) * 0.95, x = Math.cos(a) * d, z = Math.sin(a) * d, y = 0.045 + r() * 0.05 * (1.2 - d), s = size * (0.7 + r() * 0.7), q = r() * PI2, c = Math.cos(q), n_ = Math.sin(q), fold = s * (0.15 + r() * 0.35), curl = s * r() * 0.5, w = 0.55 + r() * 0.25;
+    const P = (l, e, h) => [x + (c * l - n_ * e) * s, y + h, z + (n_ * l + c * e) * s], A = shade(colours[i % colours.length], 0.8 + r() * 0.35), B = shade(A, 0.62), stalk = P(-1.25, 0, 0), tip = P(1.35, 0, curl);
+    for (const e of [-w, w]) { const p = [stalk, P(-0.15, e, fold), P(0.55, e * 0.72, fold * 0.8 + curl * 0.4), tip]; m.poly('leaf', e < 0 ? p.reverse() : p, null, e < 0 ? [A, A, A, B] : [B, A, A, A], [UP, UP, UP, UP]); }
+  }
 });
 const twigs = (c, k = 1) => (m, r) => { for (let i = 0; i < 4; i++) { const a = r() * PI2, x = (r() - 0.5) * 0.7, z = (r() - 0.5) * 0.7, L = (0.25 + r() * 0.45) * k, dx = Math.cos(a), dz = Math.sin(a), e = [x + dx * L, 0.05 + r() * 0.05, z + dz * L]; tube(m, [x, 0.055, z], e, 0.017 * k, 0.009 * k, 4, c, mix(c, WHITE, 0.2)); tube(m, [x + dx * L * 0.5, 0.06, z + dz * L * 0.5], [x + dx * L * 0.7 + dz * 0.14 * k, 0.09, z + dz * L * 0.7 - dx * 0.14 * k], 0.01 * k, 0.005 * k, 3, c); } };
 const pebbles = (colours, k = 1) => (m, r) => { for (let i = 0; i < 7; i++) { const a = r() * PI2, d = Math.sqrt(r()) * 0.6; m.ball('leaf', Math.cos(a) * d, 0.045, Math.sin(a) * d, (0.025 + r() * r() * 0.09) * k, shade(colours[i % colours.length], 0.8 + r() * 0.35), 0.6, 5); } };

@@ -65,7 +65,7 @@ export class Mesher {
   }
   sideUV(mat, len, h, off, y0, opt) {
     const fit = FIT[mat];
-    if (fit) { const n = Math.max(1, Math.round(len / fit[0])) / 4, u = (opt.seed || 0) / 4, v = h / fit[1]; return [[u, 0], [u + n, 0], [u + n, v], [u, v]]; }
+    if (fit) { const n = Math.max(1, Math.round(len / fit[0])) / 4, u = (opt.seed || 0) / 4, w = opt.floor ? 0.25 : 0, v = w + h / fit[1]; return [[u, w], [u + n, w], [u + n, v], [u, v]]; } // floor: starts on the first floor, without doors
     const k = SCALE[mat] ?? 4;
     if (!k) return whole(len, h);
     return [[off / k, y0 / k], [(off + len) / k, y0 / k], [(off + len) / k, (y0 + h) / k], [off / k, (y0 + h) / k]];

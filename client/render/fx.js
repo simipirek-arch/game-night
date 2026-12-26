@@ -6,6 +6,7 @@ import { Decals } from './fx/decals.js';
 import { createLight, pick, random, read } from './fx/shared.js';
 import * as S from './fx/sprites.js';
 import * as B from './fx/solids.js';
+import { LIVE } from './models/actor.js';
 
 const { STREAK, FLAT, BOLT, Sprites } = S;
 const UP = new THREE.Vector3(0, 1, 0);
@@ -15,29 +16,37 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 // Impact look per material: chip colours, dust colour and sprite, sparks, decal, chance of a ricochet at a flat angle.
 const GROUND = {
   grass: { chips: [0x5f9a3c, 0x477a2c, 0x6a4a2c], dust: 0x8f8a5a, leaves: [0x6fae3f, 0x4b8a2c], decal: 'grass' },
-  dirt: { chips: [0x6a4a2c, 0x4c351f], dust: 0x9a7c58, decal: 'dirt' },
-  sand: { chips: [0xe0c890, 0xc8ad70], dust: 0xdcc894, decal: 'sand' },
+  dirt: { chips: [0x6a4a2c, 0x4c351f], dust: 0x9a7c58, decal: 'dirt', plume: 3 },
+  sand: { chips: [0xe0c890, 0xc8ad70], dust: 0xdcc894, decal: 'sand', plume: 4 },
   asphalt: { chips: [0x55585c, 0x3e4144], dust: 0x9a9a98, sparks: 5, decal: 'asphalt', ricochet: 0.45 },
   stone: { chips: [0x9a9a94, 0x74746f], dust: 0xb9b8b0, sparks: 5, decal: 'stone', ricochet: 0.5 },
   metal: { chips: [0x8a9096], dust: 0x909090, sparks: 14, decal: 'metal', ricochet: 0.7, thin: true },
-  wood: { chips: [0xc08a52, 0x8a5a2f], dust: 0xc8a878, decal: 'wood' },
-  snow: { chips: [0xffffff, 0xe4edf5], dust: 0xffffff, cloud: 'snow', decal: 'snow' },
+  wood: { chips: [0xc08a52, 0x8a5a2f], dust: 0xc8a878, decal: 'wood', plume: 6 },
+  snow: { chips: [0xffffff, 0xe4edf5], dust: 0xffffff, cloud: 'snow', decal: 'snow', plume: 6 },
   water: { splash: true },
 };
-const HOT = [0xffd27a, 0xffb545, 0xff9a30], SOOT = [0x6a6561, 0x7d7772, 0x595450], SMOKE = [0x8a8682, 0x9c9893, 0x77736f], DEBRIS = [0x3a3632, 0x5a4a38, 0x6f6a62];
+const HOT = [0xffc05a, 0xff9a30, 0xff7a1c], SOOT = [0x6a6561, 0x7d7772, 0x595450], SMOKE = [0x8a8682, 0x9c9893, 0x77736f], DEBRIS = [0x3a3632, 0x5a4a38, 0x6f6a62];
+const SNOW_DUST = [0xf4f8ff, 0xe2ebf6, 0xffffff];
 const DIRT = [0x6b4a2c, 0x54391f, 0x80603c], DIRT_DUST = [0xb39a74, 0xc2ab86, 0x9c8460];
 /** Cartridge cases: radius, length, colour. */
 const SHELLS = { pistol: [0.0055, 0.022, 0xe0ac48], rifle: [0.0065, 0.044, 0xd9a441], heavy: [0.0085, 0.062, 0xcf9838], shotgun: [0.011, 0.056, 0xc4392b] };
 /** What wheels and quick feet throw up. */
 const SPRAY = { snow: ['snow', 0xffffff], grass: ['dust', 0x8b8455], dirt: ['dust', 0x9a7c58], sand: ['dust', 0xe0cc98], water: ['splash', 0xe6f6ff], asphalt: ['smoke', 0xc9c9cc], stone: ['smoke', 0xc4c2bd] };
+/** What flies from a coat when somebody is hit. */
+const COAT = { duck: [0x7a4a2c, 0x2f7a4a, 0xf4efe2], rabbit: [0xb9986f, 0xf6efe4, 0xa88560], wolf: [0x9aa2aa, 0xd9dde0, 0x6d757d], boar: [0x5a4030, 0x7d5c44, 0x3a2a20], bear: [0x8a5630, 0xb07a48, 0x5e3a20], hunter: [0xffffff, 0xf4ead8, 0xffffff] };
+/** Footprints: colour and strength per ground; feet: [cell, size, stride, half the gait's width]. */
+const PRINTS = { snow: [0x9db4d0, 0.9], sand: [0xa88c58, 0.75], dirt: [0x5a4128, 0.6] };
+const FEET = { duck: ['paw', 0.13, 0.4, 0.07], rabbit: ['paw', 0.14, 0.75, 0.07], wolf: ['paw', 0.19, 0.6, 0.11], boar: ['paw', 0.18, 0.6, 0.13], bear: ['paw', 0.36, 0.95, 0.2], hunter: ['boot', 0.25, 0.75, 0.11] };
+const NONE = [0xfff4dc, 0xffffff, 0xf0e2c8];
 const CLOSE = 1.6, OWN_MUZZLE = 1.5; // metres from the camera
 const GONE = 0.5;                    // seconds after which a trail id is forgotten
 
 class Fx {
   #trauma = 0; #time = 0; #trails = new Map();
+  #walk = { x: 0, z: 0, foot: 1, cold: true }; #coat = NONE;
 
   constructor(scene, camera) {
-    this.camera = camera;
+    this.camera = camera; this.scene = scene;
     this.atlas = createAtlas();
     this.light = createLight(scene);
     this.sprites = new Sprites(scene, this.atlas, this.light);
@@ -56,6 +65,7 @@ class Fx {
 
   update(dt) {
     this.#time += dt;
+    this.#watch(dt);
     this.light.update(dt);
     this.camera.updateMatrixWorld();
     this.sprites.update(dt, this.camera);
@@ -66,6 +76,61 @@ class Fx {
     this.shakeOffset.x = Math.sin(t) * Math.cos(t * 0.63) * k * 0.13;
     this.shakeOffset.y = Math.sin(t * 1.21 + 2) * Math.cos(t * 0.47) * k * 0.13;
     this.shakeOffset.r = Math.sin(t * 0.83 + 4) * k * 0.045;
+  }
+
+  /** Who fell, who got up again, who left a footprint. */
+  #watch(dt) {
+    const g = this.scene.userData.ground;
+    for (let i = 0; i < LIVE.length; i++) {
+      const a = LIVE[i], at = a.group.position, w = a.walk ??= { x: at.x, z: at.z, foot: 1, cold: true, lying: a.lying };
+      if (w.lying !== a.lying) {
+        if (a.group.visible && a.group.parent) { if (a.lying > w.lying && a.lying) this.#fall(a, a.lying === 2); else if (!a.lying && w.lying === 1) this.#rise(a); }
+        w.lying = a.lying;
+      }
+      if (g && a.group.visible && !a.lying) this.#track(g, w, at.x, at.y, at.z, a.species ?? 'hunter', dt); else w.cold = true;
+    }
+    if (!g) return;
+    const m = this.camera.matrixWorld.elements, high = m[13] - g.heightAt(m[12], m[14]); // one's own way: only as high as a hunter's eyes
+    if (high > 1.35 && high < 1.75) this.#track(g, this.#walk, m[12], m[13] - high, m[14], 'hunter', dt); else this.#walk.cold = true;
+  }
+  #track(g, w, x, y, z, who, dt) {
+    const f = FEET[who], dx = x - w.x, dz = z - w.z, l = Math.hypot(dx, dz);
+    if (w.cold || l > 3) { w.x = x; w.z = z; w.cold = false; return; }
+    if (!f || l < f[2]) return;
+    w.x = x; w.z = z; w.foot = -w.foot;
+    const type = g.typeAt(x, z), look = PRINTS[type], h = g.heightAt(x, z);
+    if (!look || Math.abs(y - h) > 0.16 || (x - this.camera.matrixWorld.elements[12]) ** 2 + (z - this.camera.matrixWorld.elements[14]) ** 2 > 1600) return;
+    _d.set(g.heightAt(x - 0.3, z) - g.heightAt(x + 0.3, z), 0.6, g.heightAt(x, z - 0.3) - g.heightAt(x, z + 0.3)).normalize();
+    const c = dx / l, s = dz / l, o = w.foot * f[3];
+    this.decals.step(x - s * o, h, z + c * o, _d, c, s, f[0], f[1], look[0], look[1]);
+  }
+  /** Somebody goes down: dust under him, fluff over him; for good: little stars as well. */
+  #fall(a, dead) {
+    _p.copy(a.group.position); _p.y += 0.35;
+    const big = a.species === 'bear' ? 1.6 : a.species === 'duck' || a.species === 'rabbit' ? 0.6 : 1, coat = COAT[a.species ?? 'hunter'], snow = this.scene.userData.ground?.snow;
+    for (let i = 0; i < 12; i++) { const t = i * 0.5236 + random(-0.2, 0.2), v = random(1.6, 3) * big; const o = this.#cloud(_p, snow ? 'snow' : 'dust', snow ? 0xf4f8ff : 0xb8a27c, random(0.25, 0.42) * big, random(0.6, 1.1), 0.6, Math.cos(t) * v, random(0.2, 0.9), Math.sin(t) * v); this.sprites.data[o + S.DRAG] = 3.6; }
+    this.#feathers(_p, dead ? 9 : 4, 2.6 * big, coat[1]);
+    if (!dead) return;
+    for (let i = 0; i < 6; i++) { const o = this.#cloud(_p, 'fluff', coat[i % 3], random(0.2, 0.4) * big, random(0.6, 1.1), 0.95, random(-2, 2) * big, random(1, 3), random(-2, 2) * big); this.sprites.data[o + S.GRAVITY] = 1.4; }
+    _p.y = a.group.position.y + a.headY + 0.25;
+    for (let i = 0; i < 6; i++) { const t = i * 1.047, o = this.#glow(_p, 0.17, random(0.9, 1.3), 0xfff2b0, 0xffb52e, 1.6, 'star'); this.sprites.velocity(o, Math.cos(t) * 1.3, random(0.8, 1.5), Math.sin(t) * 1.3); this.sprites.data[o + S.DRAG] = 1.6; this.sprites.data[o + S.SPIN] = 5; }
+    this.#flat(_p.copy(a.group.position).setY(a.group.position.y + 0.1), UP, 'ring', 1.5 * big, 0.45, 0xffffff, 0xffd68a, 0.6);
+  }
+  /** Back on his feet: a green ring and plus signs that rise around him. */
+  #rise(a) {
+    const { x, y, z } = a.group.position;
+    this.#flat(_p.set(x, y + 0.1, z), UP, 'ring', 1.7, 0.6, 0xf0ffe8, 0x6be05a, 1.1);
+    this.#glow(_p.set(x, y + 0.9, z), 1.5, 0.35, 0xd8ffb0, 0x58d848, 0.5);
+    for (let i = 0; i < 12; i++) {
+      const t = i * 0.5236, o = this.#glow(_p.set(x + Math.cos(t) * 0.55, y + random(0.1, 0.9), z + Math.sin(t) * 0.55), random(0.09, 0.16), random(0.8, 1.4), 0xd4ffb4, 0x5adf4a, 1.5, 'plus');
+      this.sprites.velocity(o, Math.cos(t) * 0.3, random(0.9, 1.9), Math.sin(t) * 0.3); this.sprites.data[o + S.DRAG] = 0.8; this.sprites.data[o + S.ROT] = 0;
+    }
+  }
+  /** The coat of whoever stands nearest to a hit, or null. */
+  #coatAt(p) {
+    let best = 6.5, coat = null;
+    for (let i = 0; i < LIVE.length; i++) { const a = LIVE[i], g = a.group.position, d = (g.x - p.x) ** 2 + (g.z - p.z) ** 2 + ((g.y + a.headY * 0.6 - p.y) ** 2) * 0.5; if (a.group.parent && a.group.visible && d < best) { best = d; coat = COAT[a.species ?? 'hunter']; } }
+    return coat;
   }
 
   shake(amount) { this.#trauma = clamp(this.#trauma + amount, 0, 1); }
@@ -165,10 +230,13 @@ class Fx {
       this.sprites.direct(o, BOLT, _d, 0.5 * power); this.sprites.light(o, 0xffd070, 0xff8a28, 3);
     }
     _p.addScaledVector(_d, own ? 0.25 : 0.12);
-    for (let i = 0; i < (own ? 1 : 2); i++) {
+    for (let i = 0; i < (own ? 1 : 3); i++) {
       const v = random(1.5, 4);
-      this.#cloud(_p, 'smoke', 0xd2cfc8, (own ? 0.07 : 0.14) * power, random(0.3, 0.6), own ? 0.16 : 0.35, _d.x * v, _d.y * v + 0.5, _d.z * v);
+      this.#cloud(_p, 'smoke', 0xd2cfc8, (own ? 0.07 : 0.15) * power, random(0.3, 0.6), own ? 0.16 : 0.42, _d.x * v, _d.y * v + 0.5, _d.z * v);
     }
+    const o = this.#cloud(_p, 'smoke', 0xc8c6c2, (own ? 0.045 : 0.1) * power, random(0.8, 1.4), own ? 0.1 : 0.26, _d.x * 0.9, _d.y * 0.9 + random(0.35, 0.7), _d.z * 0.9); // the wisp that stays behind
+    this.sprites.data[o + S.GROW] = 3.4; this.sprites.data[o + S.GRAVITY] = -0.5;
+    if (!own && power > 0.8) this.#sparks(_p, _d, 4, 6 * power, 0xffe2a0, 0xff8a1e);
   }
 
   /** dir = flight direction of the bullet; it decides about ricochets. Returns true when the bullet bounced off. */
@@ -185,6 +253,10 @@ class Fx {
     for (let i = 0; i < 3; i++) {
       const v = i === 0 ? 3.2 : random(0.6, 1.6); // one jet along the normal, the rest hangs around
       this.#cloud(_p, i ? cloud : 'smoke', look.dust, random(0.16, 0.3), random(0.45, 0.9), dense, _d.x * v + random(-0.5, 0.5), _d.y * v + random(0, 0.6), _d.z * v + random(-0.5, 0.5));
+    }
+    if (look.plume && !far) for (let i = 0; i < look.plume; i++) { // powder that spurts up and hangs in the air, or long splinters
+      if (groundType === 'wood') { const o = this.#chip(_p, 0.014, random(0.5, 1), pick(look.chips), _d.x * random(1.5, 5) + random(-1.4, 1.4), _d.y * random(1.5, 5) + random(0.5, 2.4), _d.z * random(1.5, 5) + random(-1.4, 1.4)); this.chipPool.data[o + B.SZ] *= random(4, 9); }
+      else this.#cloud(_p, cloud, look.dust, random(0.1, 0.26), random(0.5, 1.1), 0.85, _d.x * random(1, 4) + random(-0.8, 0.8), _d.y * random(1.5, 5) + random(0.4, 2), _d.z * random(1, 4) + random(-0.8, 0.8));
     }
     if (look.leaves) for (let i = 0; i < 3; i++) this.#leaf(_p, pick(look.leaves), 2);
     if (look.sparks) {
@@ -229,19 +301,21 @@ class Fx {
   // ---- Hits and blows -----------------------------------------------------------------------------------------
 
   /** A hit on somebody: fluff and feathers instead of blood. `color` tints the fluff. */
-  blood(point, color = 0xfff4dc) {
+  blood(point, color = null) {
     read(_p, point);
+    const coat = color === null ? this.#coatAt(_p) ?? NONE : NONE;
     this.#glow(_p, 0.5, 0.07, 0xffffff, 0xffe0b0, 0.7, 'star');
-    for (let i = 0; i < 5; i++) {
-      const o = this.#cloud(_p, 'fluff', i % 2 ? color : 0xffffff, random(0.16, 0.34), random(0.4, 0.85), 0.95, random(-2, 2), random(0, 2.6), random(-2, 2));
+    for (let i = 0; i < 7; i++) {
+      const o = this.#cloud(_p, 'fluff', color !== null && i % 2 ? color : coat[i % 3], random(0.14, 0.32), random(0.45, 0.95), 0.95, random(-2.2, 2.2), random(0, 2.8), random(-2.2, 2.2));
       this.sprites.data[o + S.GRAVITY] = 1.5;
     }
-    this.#feathers(_p, 5, 2.4, color);
+    if (coat === COAT.duck || coat === COAT.hunter || coat === NONE) this.#feathers(_p, 5, 2.4, color ?? coat[0]);
+    else for (let i = 0; i < 8; i++) { const o = this.#chip(_p, random(0.012, 0.02), random(0.5, 1), coat[i % 3], random(-2, 2), random(0.5, 3), random(-2, 2)); this.chipPool.data[o + B.GRAVITY] = 6; } // tufts
   }
 
   /** Big burst of feathers, for example when a duck is shot down. */
-  feathers(pos, color = 0xfff4dc) {
-    read(_p, pos);
+  feathers(pos, color = null) {
+    read(_p, pos); color ??= (this.#coatAt(_p) ?? NONE)[0];
     for (let i = 0; i < 12; i++) {
       const o = this.#cloud(_p, 'fluff', i % 2 ? color : 0xffffff, random(0.22, 0.5), random(0.6, 1.3), 0.95, random(-3, 3), random(0, 3.4), random(-3, 3));
       this.sprites.data[o + S.GRAVITY] = 1.2;
@@ -325,7 +399,7 @@ class Fx {
       _p.set(x + random(-0.3, 0.3), y, z + random(-0.3, 0.3));
       this.#chip(_p, random(0.06, 0.15) * (own ? 0.5 : 1), random(1.2, 2.6), pick(DIRT), random(-1, 1) * k, random(1.5, 2.6 + amount * 0.5), random(-1, 1) * k, y + 0.04);
     }
-    for (let i = 0; i < amount && !own; i++) this.#cloud(_p, 'dust', pick(DIRT_DUST), random(0.3, 0.5), random(0.6, 1.1), 0.7, random(-0.9, 0.9), random(0.5, 1.3), random(-0.9, 0.9));
+    for (let i = 0; i < amount && !own; i++) this.#cloud(_p, 'dust', pick(this.scene.userData.ground?.snow ? SNOW_DUST : DIRT_DUST), random(0.3, 0.5), random(0.6, 1.1), 0.7, random(-0.9, 0.9), random(0.5, 1.3), random(-0.9, 0.9));
   }
 
   /** A hard landing: a flat ring of dust. */
@@ -335,7 +409,7 @@ class Fx {
     for (let i = 0; i < 16; i++) {
       const a = (i / 16) * 6.283 + random(-0.2, 0.2), v = random(3, 6), c = Math.cos(a), n = Math.sin(a);
       _p.set(x + c * start, y + 0.1, z + n * start);
-      const o = this.#cloud(_p, 'dust', pick(DIRT_DUST), random(0.3, 0.5) * (own ? 0.6 : 1), random(0.5, 1), 0.65, c * v, random(0.3, 1.4), n * v);
+      const o = this.#cloud(_p, 'dust', pick(this.scene.userData.ground?.snow ? SNOW_DUST : DIRT_DUST), random(0.3, 0.5) * (own ? 0.6 : 1), random(0.5, 1), 0.65, c * v, random(0.3, 1.4), n * v);
       this.sprites.data[o + S.DRAG] = 4;
     }
   }
@@ -378,7 +452,7 @@ class Fx {
     for (let i = 0; i < 44; i++) { // stops at the edge of the dangerous circle
       const a = (i / 44) * 6.283 + random(-0.1, 0.1), v = r * random(2.4, 3.5);
       _p.set(x, y + 0.2, z);
-      const o = this.#cloud(_p, 'dust', pick(DIRT_DUST), random(0.45, 0.9), random(0.7, 1.3), 0.8, Math.cos(a) * v, random(0.5, 3), Math.sin(a) * v);
+      const o = this.#cloud(_p, 'dust', pick(this.scene.userData.ground?.snow ? SNOW_DUST : DIRT_DUST), random(0.45, 0.9), random(0.7, 1.3), 0.8, Math.cos(a) * v, random(0.5, 3), Math.sin(a) * v);
       this.sprites.data[o + S.DRAG] = 3.6;
     }
     for (let i = 0; i < 28; i++) {
@@ -390,30 +464,30 @@ class Fx {
   /** Flash, fireball, soot, dust along the ground, burning debris and sparks. floor = ground below, for scorch and debris. */
   explosion(pos, r, floor = null) {
     read(_q, pos);
-    const x = _q.x, y = _q.y, z = _q.z, size = r / 5, s = this.sprites, d = s.data, ground = floor ?? y;
+    const x = _q.x, y = _q.y, z = _q.z, size = r / 5, s = this.sprites, d = s.data, ground = floor ?? y, snowy = !!this.scene.userData.ground?.snow;
     this.shake(clamp(1.15 - this.#distance(_q) / (r * 6), 0, 0.95));
     this.#lamp(_v.set(x, y + 0.8, z), 60 + r * 40);
 
     let o = this.#glow(_q, r * 1.5, 0.11, 0xffffff, 0xffd9a0, 3);
     o = this.#glow(_q, r * 1.7, 0.09, 0xffffff, 0xffe0a0, 4, 'star');
     this.#glow(_q, r * 2.8, 0.4, 0xff9a40, 0xff4a10, 0.22);
-    for (let i = 0; i < 24; i++) { // fireball that cools down to soot
+    for (let i = 0; i < 30; i++) { // fireball that cools down to soot
       const a = random(0, 6.28), up = random(-0.05, 1), flat = Math.sqrt(1 - up * up), v = random(0.3, 1) * r * 2.5;
-      o = s.spawn(_q, i % 3 ? 'fire' : 'smoke', random(0.7, 1.35), random(1, 1.9) * size);
+      o = s.spawn(_q, i % 3 ? 'fire' : 'smoke', random(0.75, 1.6), random(1.1, 2.3) * size);
       s.velocity(o, Math.cos(a) * flat * v, up * v, Math.sin(a) * flat * v);
-      s.burning(o, pick(HOT), pick(SOOT), random(1.8, 3.2), random(0.55, 0.95));
+      s.burning(o, pick(HOT), pick(SOOT), random(1.5, 2.7), random(0.55, 0.95));
       d[o + S.GROW] = 1.3; d[o + S.DRAG] = 4.6; d[o + S.GRAVITY] = -2.6; d[o + S.SPIN] = random(-1.6, 1.6);
     }
-    for (let i = 0; i < 14; i++) { // rising column of smoke
+    for (let i = 0; i < 18; i++) { // rising column of smoke
       _p.set(x + random(-0.5, 0.5) * size, y + 0.3, z + random(-0.5, 0.5) * size);
-      o = this.#cloud(_p, 'smoke', pick(SOOT), random(1, 1.7) * size, random(1.6, 3), 0.75, random(-0.8, 0.8), random(1.5, 5.5) * size, random(-0.8, 0.8));
+      o = this.#cloud(_p, 'smoke', pick(SOOT), random(1.1, 2.1) * size, random(2, 4.4), 0.8, random(-0.8, 0.8), random(1.5, 5.5) * size, random(-0.8, 0.8));
       d[o + S.GROW] = 1.6; d[o + S.DRAG] = 1.3; d[o + S.FADE_IN] = 0.12;
     }
     if (y - ground < 1.5) {
       for (let i = 0; i < 18; i++) { // dust running along the ground
         const a = (i / 18) * 6.283 + random(-0.15, 0.15), v = r * random(2, 3);
         _p.set(x, ground + 0.15, z);
-        o = this.#cloud(_p, 'dust', 0xcbb692, 0.75 * size, random(0.7, 1.3), 0.65, Math.cos(a) * v, random(0.2, 1), Math.sin(a) * v);
+        o = this.#cloud(_p, snowy ? 'snow' : 'dust', snowy ? 0xf2f7ff : 0xcbb692, (snowy ? 1 : 0.75) * size, random(0.7, 1.3), 0.65, Math.cos(a) * v, random(0.2, 1), Math.sin(a) * v);
         d[o + S.GROW] = 2; d[o + S.DRAG] = 3.4;
       }
       _p.set(x, ground + 0.02, z);

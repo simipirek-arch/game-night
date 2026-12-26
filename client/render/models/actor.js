@@ -47,6 +47,9 @@ function createMark(y) {
   return sprite;
 }
 
+/** Everybody who is drawn at the moment; the effects look here for whose fluff flies, who fell and who left a footprint. */
+export const LIVE = [];
+
 export class Actor {
   #flash = 0; #skin = bodyMaterial; #reveal = null;
 
@@ -62,6 +65,8 @@ export class Actor {
     this.tagY = tagY;
     this.times = times;
     this.timers = new Timers();
+    this.color = color; this.lying = 0; // 0 stands, 1 down, 2 dead
+    LIVE.push(this);
     /** Parent a carried carcass here. */
     this.carrySlot = bones.carry;
     this.tag = name ? createTag(name, color ?? '#ffffff', tagY) : null;
@@ -95,13 +100,17 @@ export class Actor {
 
   trigger(name, duration) { this.timers.start(name, duration ?? this.times[name] ?? 0.4); }
 
+  get flashing() { return this.#flash > 0; }
+
   setState(state) {
+    this.lying = state.dead ? 2 : state.down ? 1 : 0;
     this.timers.update(state.dt);
     if (this.#flash > 0 && (this.#flash -= state.dt) <= 0) this.mesh.material = this.#skin;
     this.animate(state);
   }
 
   dispose() {
+    const i = LIVE.indexOf(this); if (i >= 0) LIVE.splice(i, 1);
     this.group.removeFromParent();
     this.mesh.skeleton.dispose();
     if (this.tag) { this.tag.material.map.dispose(); this.tag.material.dispose(); }

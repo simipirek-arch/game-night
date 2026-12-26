@@ -1,8 +1,8 @@
-// Marks on the world: bullet holes, scorches, cuts and tyre tracks. Two ring buffers in one instanced draw call.
+// Marks on the world: bullet holes, scorches, cuts tyre tracks and footprints. Three ring buffers in one instanced draw call.
 import * as THREE from 'three';
 import { CELLS, COLUMNS, ROWS } from './atlas.js';
 
-const HOLES = 200, TRACKS = 260, TOTAL = HOLES + TRACKS;
+const HOLES = 200, TRACKS = 260, PRINTS = 160, TOTAL = HOLES + TRACKS + PRINTS;
 const STAY = 40, FADE = 6; // seconds
 
 const VERTEX = `
@@ -34,7 +34,7 @@ void main() {
 const KINDS = {
   stone: ['holeStone', 0x8a8780, 0.17], metal: ['holeMetal', 0x9aa0a6, 0.12], wood: ['holeWood', 0xc79a62, 0.16],
   dirt: ['holeSoft', 0x4d3822, 0.22], snow: ['holeSoft', 0x9fb2c8, 0.26], sand: ['holeSoft', 0xa08858, 0.22], grass: ['holeSoft', 0x4a4326, 0.2],
-  asphalt: ['holeStone', 0x5a5c60, 0.15], scorch: ['scorch', 0x16120f, 1], cut: ['cut', 0xb0a494, 0.7],
+  asphalt: ['holeStone', 0x5a5c60, 0.15], scorch: ['scorch', 0x2b2520, 1], cut: ['cut', 0xb0a494, 0.7],
 };
 
 export class Decals {
@@ -52,7 +52,7 @@ export class Decals {
     }));
     this.mesh.name = 'fx-decals'; this.mesh.frustumCulled = false; this.mesh.renderOrder = 2;
     scene.add(this.mesh);
-    this.hole = 0; this.track = 0; this.dirty = true; this.until = 0;
+    this.hole = 0; this.track = 0; this.print = 0; this.dirty = true; this.until = 0;
   }
 
   /** p, n, t: Vector3 point, normal and long axis (perpendicular to n). */
@@ -77,6 +77,11 @@ export class Decals {
     if (l < 0.02) return;
     _t.divideScalar(l); _p.addVectors(a, b).multiplyScalar(0.5);
     this.#put(HOLES + this.track++ % TRACKS, _p, n, _t, 'skid', width, l * 1.06, hex, alpha);
+  }
+  /** Footprint at (x, y, z), toes towards (dx, dz). cell 'boot' | 'paw' */
+  step(x, y, z, n, dx, dz, cell, size, hex, alpha) {
+    _p.set(x, y, z); _t.set(-dx, 0, -dz).addScaledVector(n, dx * n.x + dz * n.z);
+    if (_t.lengthSq() > 0.01) this.#put(HOLES + TRACKS + this.print++ % PRINTS, _p, n, _t.normalize(), cell, size, size * (cell === 'boot' ? 1.25 : 1), hex, alpha);
   }
   update(dt) {
     this.time.value += dt;

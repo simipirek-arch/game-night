@@ -7,7 +7,7 @@ const CELL = 128;
 export const CELLS = {
   smoke: [0, 1, 2, 3], fire: [4, 5], dust: [6], snow: [7],
   leaf: [8], glow: [9], fluff: [10], splash: [11], ring: [12], star: [13], slash: [14], streak: [15],
-  holeStone: [16], holeMetal: [17], holeWood: [18], holeSoft: [19], scorch: [20], skid: [21], cut: [22], drop: [23], arc: [24],
+  holeStone: [16], holeMetal: [17], holeWood: [18], holeSoft: [19], scorch: [20], skid: [21], cut: [22], drop: [23], arc: [24], boot: [25], paw: [26], plus: [27],
 };
 
 const { abs, atan2, cos, exp, floor, hypot, max, min, sin, sqrt, PI } = Math;
@@ -54,6 +54,17 @@ const DRAW = {
   scorch(x, y) { const a = atan2(y, x), r = hypot(x, y) + (noise(a * 6 + 50, 2) - 0.5) * 0.45 + (cloud(x * 4, y * 4 + 31) - 0.5) * 0.5; return [0.3 + cloud(x * 7 + 3, y * 7) * 0.9, (1 - step(0.15, 0.95, r)) * 0.9]; },
   skid(x, y) { const tread = 0.65 + 0.35 * step(-0.2, 0.2, sin(y * 25 + abs(x) * 5)); return [1, (1 - step(0.72, 0.98, abs(x))) * tread * (0.75 + noise(x * 9 + 20, y * 9 + 20) * 0.35)]; },
   cut(x, y) { const w = 0.16 * max(0, 1 - y * y), d = abs(x + y * 0.1) / (w + 1e-3); return [d < 0.6 ? 0.05 : 1.4, 1 - step(0.8, 1.4, d)]; },
+  // Sunk into the ground: dark in the middle, a bright rim where the snow or sand has been pushed up
+  boot(x, y) {
+    const w = 0.34 + 0.09 * cos(y * 3.4 + 0.5), sole = max(abs(x) / w, abs(y + 0.32) / 0.62), heel = max(abs(x) / 0.3, abs(y - 0.68) / 0.24), r = min(sole ** 3, heel ** 3), tread = 0.8 + 0.3 * sin(y * 30);
+    return [r < 0.8 ? 0.5 * tread : 1.5, r < 0.8 ? 0.95 : (1 - step(0.8, 2.4, r)) * 0.6];
+  },
+  paw(x, y) {
+    let r = hypot(x * 1.25, (y - 0.28) * 1.6) / 0.52;
+    for (const [px, py] of [[-0.52, -0.2], [-0.19, -0.52], [0.19, -0.52], [0.52, -0.2]]) r = min(r, hypot((x - px) * 1.15, (y - py) * 0.85) / 0.19);
+    return [r < 0.9 ? 0.45 : 1.45, r < 0.9 ? 0.95 : (1 - step(0.9, 1.5, r)) * 0.55];
+  },
+  plus(x, y) { const a = min(max(abs(x) / 0.2, abs(y) / 0.72), max(abs(y) / 0.2, abs(x) / 0.72)); return [1, 1 - step(0.85, 1.15, a)]; },
   drop(x, y) { const r = hypot(x, y); return [0.7 + 0.5 * step(0.4, 0, hypot(x + 0.25, y - 0.25)), 1 - step(0.65, 0.9, r)]; },
   arc(x, y) { const r = hypot(x, (y + 1) * 0.5); return [1, exp(-(((r - 0.82) / 0.1) ** 2)) * step(-1, -0.4, y)]; },
 };
