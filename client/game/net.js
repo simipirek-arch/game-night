@@ -3,6 +3,7 @@ import { createDecoder } from '../../shared/snapshot.js';
 
 const TOKEN_KEY = 'bgn.token';
 const PING_FAST = 700, PING_SLOW = 2500;
+const STALL_MS = 1000, SILENCE_MS = 12000; // building a map keeps a slow server busy for up to 5 s
 const CONNECT_MS = 10000; // give up on a connection attempt that hangs
 
 function store(value) {
@@ -16,7 +17,7 @@ function store(value) {
 /** handlers: {[messageType]: fn(msg), open, lost, fatal} */
 export function createNet(handlers) {
   let ws = null, wanted = null, tries = 0, retryTimer = 0, token = store(), room = null;
-  let nextPing = 0, pings = 0, lastMessage = 0;
+  let nextPing = 0, pings = 0, lastMessage = 0, lastTick = 0;
   const decoder = createDecoder();
   const samples = []; // {rtt, offset}, newest last
 
@@ -47,7 +48,10 @@ export function createNet(handlers) {
         nextPing = t + (pings++ < 6 ? PING_FAST : PING_SLOW);
         net.send({ t: 'ping', c: t });
       }
-      if (t - lastMessage > 8000) ws.close(); // half-open connection
+      // A page that was busy (loading a map) or asleep has not read its messages yet: that says nothing about the connection.
+      if (t - lastTick > STALL_MS) lastMessage = t;
+      lastTick = t;
+      if (t - lastMessage > SILENCE_MS) ws.close(); // half-open connection
     },
     samples,
   };
