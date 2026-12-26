@@ -374,7 +374,7 @@ export function createFoliage(map, fogUniforms = null, rockTextures = null) {
   disposables.push(atlas, leaf, rock);
 
   const groups = new Map(), add = (key, item) => { if (!groups.has(key)) groups.set(key, []); groups.get(key).push(item); };
-  for (const p of map.props) if (p.type === 'tree' || p.type === 'bush') add(`${p.kind}:${p.v || 0}`, p); else if (p.type === 'rock') add(`rock:${p.v}`, p);
+  for (const p of map.props) if (p.type === 'tree' || p.type === 'bush') add(`${p.kind}:${p.v || 0}`, p); else if (p.type === 'rock') add(`rock:${p.v}`, p); else if (p.type === 'xmasTree') for (const k of [0, 1]) add(`fir:${k}`, { x: p.x, y: p.y, z: p.z, ry: k * 0.35, s: (p.h / 7.25) * (1 - k * 0.05) });
   for (const p of rubble(map)) add(`stone:${p.v}`, p);
   for (const p of hedgeLeaves(map)) add(`clump:${p.v}`, p);
   for (const p of crowns(map)) add(`crown:${p.v}`, p);

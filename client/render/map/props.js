@@ -404,16 +404,23 @@ const PROPS = {
   },
   xmasTree(m, p) {
     m.cyl('logs', 0, 0, 0, 0.45, 3, 0x6b4a30, 10);
-    let y = 2.1, R = 4.2; const n = 18;
-    for (let i = 0; i < 7; i++) {
-      const h = 3.6 - i * 0.3, ring = Array.from({ length: n * 2 }, (_, j) => { const a = i + j * PI / n, q = j % 2 ? R * 0.8 : R; return [Math.cos(a) * q, y - (j % 2 ? 0 : 0.35), -Math.sin(a) * q]; }), tip = [0, y + h, 0], g = shade(0x2c6144, 0.85 + i * 0.05);
-      for (let j = 0; j < n * 2; j++) {
-        const a = ring[j], b = ring[(j + 1) % (n * 2)];
-        m.poly('plain', [a, b, tip], null, [j % 2 ? shade(0x1f4632, 0.9) : mix(g, SNOW, 0.38), j % 2 ? mix(g, SNOW, 0.38) : shade(0x1f4632, 0.9), g]);
-        m.poly('plain', [b, a, [0, y + 0.5, 0]], null, shade(0x1c3a2a, 0.7));
-        if (j % 4 === i % 4) { bulb(m, a[0], a[1] - 0.12, a[2], 0.16, BULBS[(j >> 2) % 5]); m.ball('carPaint', (a[0] + b[0]) * 0.34, y + h * 0.32 - 0.1, (a[2] + b[2]) * 0.34, 0.2, [0xc8302a, 0xe0b040][i % 2], 1, 6); }
-      }
-      y += h * 0.5; R *= 0.81;
+    // The boughs are two firs of foliage.js, one inside the other; here come the lights, the balls and the star, along their outline
+    const k = p.h / 7.25, r = rng(77), out = (t) => { const R = 2.15 * (1 - t) ** 0.86 + 0.2; return [R * k, (1.15 + 5.35 * t ** 0.94 - 0.42 * R) * k]; };
+    let was = null;
+    for (let i = 0; i <= 230; i++) { // a string of lights that winds up the tree
+      const t = i / 236, a = i * 0.27, [R, y] = out(t), q = R * 1.0 + 0.05, at = [Math.cos(a) * q, y + Math.abs(Math.sin(i * 1.05)) * -0.1, -Math.sin(a) * q];
+      if (was) m.tube('plain', was, at, 0.018, 0.018, 3, 0x1d3a2a, { caps: false });
+      if (i % 2) bulb(m, at[0], at[1] - 0.09, at[2], 0.095, BULBS[(i >> 1) % 5]);
+      was = at;
+    }
+    for (let i = 0; i < 64; i++) {
+      const t = (i + 0.5) / 66, a = i * 2.4, [R, y] = out(t), q = R * (0.86 + r() * 0.12), x = Math.cos(a) * q, z = -Math.sin(a) * q, s = 0.17 + r() * 0.09 - t * 0.06, c = [0xd2322a, 0xe8b83c, 0x3f7fd0, 0xf0ece2][i % 4];
+      m.cyl('metal', x, y - 0.22 + s * 0.9, z, 0.035, 0.07, 0xd9b04a, 5); m.ball('carPaint', x, y - 0.22, z, s, c, 1, 10);
+      if (i % 8 === 3) m.box('carPaint', x * 0.97, y - 0.85, z * 0.97, 0.3, 0.3, 0.3, [0x2f7f4a, 0xb8322c][(i >> 3) % 2], { bottom: true });
+    }
+    for (let i = 0; i < 9; i++) { // presents around the trunk
+      const a = i * 0.7 + r() * 0.3, d = 0.95 + r() * 0.55, w = 0.35 + r() * 0.35, h = 0.25 + r() * 0.35, x = Math.cos(a) * d, z = Math.sin(a) * d, c = [0xb8322c, 0x2f6fae, 0xd9a52e, 0x2f7f4a, 0x8a4aa0][i % 5], b = [0xf6e3a0, 0xf4f4f0, 0xb8322c][i % 3];
+      m.box('plain', x, 0, z, w, h, w, c); m.box('plain', x, 0, z, 0.06, h + 0.012, w + 0.015, b); m.box('plain', x, 0, z, w + 0.015, h + 0.012, 0.06, b); for (const e of [-1, 1]) m.ball('plain', x + e * 0.06, h + 0.05, z, 0.06, b, 0.7, 5);
     }
     for (let i = 0; i < 5; i++) { const a = i * 1.257 + PI / 2, s = [Math.cos(a) * 0.95, p.h + 0.4 + Math.sin(a) * 0.95, 0]; m.tube('glow', [0, p.h + 0.4, 0], s, 0.28, 0.02, 5, 0xffe27a); }
   },
