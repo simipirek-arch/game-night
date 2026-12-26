@@ -16,6 +16,7 @@ import { freshEffects, stepEffects } from './effects.js';
 import { stepBots } from './bots.js';
 import { createGadgets, gadgetNews, shiftGadgets, stepGadgets, useGadget } from './gadgets.js';
 import { initZones, warmGrids } from './zones.js';
+import { eventNews, eventState, shiftEvents, stepEvents } from './events.js';
 import { onBurrow, stepBurrows } from './burrows.js';
 import { endSpecial, specialFlags, stepSpecials } from './specials.js';
 
@@ -118,6 +119,7 @@ export class Game {
     this.truck.movedAt += away;
     this.truck.nitroReady += away;
     shiftGadgets(this, away);
+    shiftEvents(this, away);
     this.wildQueue = this.wildQueue.map((t) => t + away);
     for (const p of this.players.values()) {
       p.spawnedAt += away;
@@ -149,6 +151,7 @@ export class Game {
     }
     const things = gadgetNews(this);
     if (things) l.push(things);
+    l.push(...eventNews(this));
     if (isHunter(p)) l.push({ t: 'ammo', id: p.id, left: p.ammo });
     if (l.length) this.io.send(p, { t: 'ev', l });
   }
@@ -256,6 +259,7 @@ export class Game {
     stepProjectiles(this);
     stepGadgets(this);
     stepCarcasses(this);
+    stepEvents(this);
     stepHolds(this);
     stepSpecials(this);
     stepBurrows(this);
@@ -309,7 +313,7 @@ export class Game {
     const m = this.match, t = this.truck, { mode } = this, pick = MODES[mode.id].pick;
     return {
       t: 'R', mode: mode.id, label: mode.label(this), objective: null, wave: null, ...mode.state?.(this), phase: m.phase, half: m.half, round: m.round, endsAt: Math.round(m.endsAt), hunters: m.hunters, score: m.score,
-      reason: m.reason, winner: m.winner, event: m.event, zone: this.zone ?? undefined,
+      reason: m.reason, winner: m.winner, event: m.event, ...eventState(this), zone: this.zone ?? undefined,
       players: [...this.players.values()].map((p) => ({
         id: p.id, name: p.name, bot: p.bot || undefined, team: mode.teamOf?.(p) ?? p.team, next: pick ? (p.nextRole === 'hunter' ? 'hunter' : p.nextSpecies) : undefined, role: p.role, species: p.species, st: p.st, lives: p.lives, money: p.money,
         guns: p.guns, slots: p.slots, arms: p.arms, up: p.up, hp: Math.ceil(p.hp), maxHp: p.maxHp, kills: p.kills, deaths: p.deaths, assists: p.assists, bounty: this.mode.bountyOf(this, p), pts: p.pts, sold: p.sold,

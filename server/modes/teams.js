@@ -10,6 +10,7 @@ import { resetTruck } from '../truck.js';
 import { endSpecial } from '../specials.js';
 import { endArms } from '../arms.js';
 import { endEffects } from '../effects.js';
+import { planEvents, startEvent } from '../events.js';
 import { hiddenSpot, pointsFor, shareAt, useZone } from '../zones.js';
 import { around, assists as sharedAssists, byRole, setPhase, settle, spawnAnimalAt, spawnHunter } from './common.js';
 
@@ -28,20 +29,12 @@ function startHalf(g, half) {
     p.role = p.team === g.match.hunters ? 'hunter' : 'animal';
     resetEconomy(p, isHunter(p) ? T.startMoney : ANIMAL_MONEY.start);
   }
-  g.match.lastEvent = null;
   for (const p of g.players.values()) p.sales = 0;
   startRound(g);
 }
 
-/** Every round but the first of a half has something special, never the same twice in a row. */
-function drawEvent(g) {
-  const m = g.match, ids = Object.keys(EVENTS).filter((id) => id !== m.lastEvent);
-  m.lastEvent = m.round > 1 ? ids[Math.floor(g.random() * ids.length) % ids.length] : null;
-  m.event = m.lastEvent && { id: m.lastEvent, name: EVENTS[m.lastEvent].name, desc: EVENTS[m.lastEvent].desc };
-}
-
 function startRound(g) {
-  drawEvent(g);
+  startEvent(g, g.match.round - 1, g.settings.roundTime);
   for (const p of g.players.values()) { endArms(g, p); endEffects(g, p); }
   g.projectiles.clear();
   g.carcasses.clear();
@@ -165,6 +158,7 @@ export default {
 
   start(g) {
     g.match = { score: { A: 0, B: 0 } };
+    g.plan = planEvents(g, g.settings.roundsPerHalf); // the same for both halves
     startHalf(g, 1);
   },
 
@@ -240,9 +234,9 @@ export default {
     g.dirtyR = true;
   },
 
-  onEaten(g, p) {
+  onEaten(g, p, c) {
     p.lives++;
-    p.money += ANIMAL_MONEY.eaten;
+    p.money += ANIMAL_MONEY.eaten * (c?.gold ? EVENTS.goldduck.value : 1);
     g.dirtyR = true;
   },
 };

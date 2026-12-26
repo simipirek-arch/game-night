@@ -1,6 +1,6 @@
 // A room: lobby, membership, chat and the running game. Knows sockets only as {send(string or bytes), readyState}.
 import { randomBytes } from 'node:crypto';
-import { BOT, FFA_MODE, MAPS, MAX_PLAYERS, MODES, TEAM_MODE } from '../shared/defs.js';
+import { BOT, EVENT_LEVELS, FFA_MODE, MAPS, MAX_PLAYERS, MODES, TEAM_MODE } from '../shared/defs.js';
 import { has, int, isObj, takeToken, text } from './protocol.js';
 import { Game, freshPlayerState } from './game.js';
 import { MODE_IMPL } from './modes/index.js';
@@ -18,7 +18,7 @@ export class Room {
     Object.assign(this, { code, clock: now, getWorld, prepare, random, log });
     this.players = new Map(); // id -> player, also used by the game
     this.host = null;
-    this.settings = { map: Object.keys(MAPS)[0], mode: 'teams', roundTime: TEAM_MODE.roundTime, roundsPerHalf: TEAM_MODE.roundsPerHalf, animalLives: TEAM_MODE.animalLives, ffaTime: FFA_MODE.time, botLevel: 'normal' };
+    this.settings = { map: Object.keys(MAPS)[0], mode: 'teams', roundTime: TEAM_MODE.roundTime, roundsPerHalf: TEAM_MODE.roundsPerHalf, animalLives: TEAM_MODE.animalLives, ffaTime: FFA_MODE.time, botLevel: 'normal', events: 'some' };
     this.game = null;
     this.emptySince = now();
     this.errors = 0;
@@ -230,6 +230,7 @@ export class Room {
     if (has(MAPS, s.map)) { set.map = s.map; this.prepare(s.map); }
     if (has(MODES, s.mode) && has(MODE_IMPL, s.mode)) set.mode = s.mode;
     if (has(BOT.levels, s.botLevel)) set.botLevel = s.botLevel;
+    if (has(EVENT_LEVELS, s.events)) set.events = s.events;
     set.roundTime = int(s.roundTime, 30, 600) || set.roundTime;
     set.roundsPerHalf = int(s.roundsPerHalf, 1, 10) || set.roundsPerHalf;
     set.animalLives = int(s.animalLives, 1, 20) || set.animalLives;

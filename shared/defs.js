@@ -176,7 +176,7 @@ export const BURROW = { reach: 2.6, time: 1.5, cooldown: 12 };
 export const ROAD_SPEED = 1.25;
 export const HORN = { radius: 20 }; // metres in which the horn of the truck scares ducks and rabbits
 /** Causes of damage that are not weapons somebody owns. */
-const HAZARDS = { barrel: GADGETS.barrel, trap: GADGETS.trap, mounted: MOUNTED };
+const HAZARDS = { barrel: GADGETS.barrel, trap: GADGETS.trap, mounted: MOUNTED, bolt: { name: 'Blesk' }, gift: { name: 'Dárek' } };
 export const AMMO_PRICE = 60; // refills everything
 
 /** What a hunter can carry. Slots 0-3 hold guns, slots 4-5 explosives. refund = share of the price for a replaced or sold weapon. */
@@ -241,9 +241,9 @@ export const BRUMLA = {
 // solo = everybody is an enemy of everybody; pick = players choose hunter or animal themselves; leash = hunters wait at the shop in prep;
 // settings = keys of the room settings that the mode uses, for the lobby.
 export const MODES = {
-  teams: { name: TEAM_MODE.name, desc: 'Dva poločasy, týmy si prohodí role.', leash: true, settings: ['roundTime', 'roundsPerHalf', 'animalLives', 'botLevel'] },
-  ffa: { name: FFA_MODE.name, desc: 'Každý sám za sebe. Vyber si lovce nebo zvíře, vyhrává nejvíc bodů.', solo: true, pick: true, settings: ['ffaTime', 'botLevel'] },
-  coop: { name: COOP_MODE.name, desc: 'Všichni lovci spolu proti šesti vlnám zvěře a medvědu Brumlovi.', settings: ['botLevel'] },
+  teams: { name: TEAM_MODE.name, desc: 'Dva poločasy, týmy si prohodí role.', leash: true, settings: ['roundTime', 'roundsPerHalf', 'animalLives', 'botLevel', 'events'] },
+  ffa: { name: FFA_MODE.name, desc: 'Každý sám za sebe. Vyber si lovce nebo zvíře, vyhrává nejvíc bodů.', solo: true, pick: true, settings: ['ffaTime', 'botLevel', 'events'] },
+  coop: { name: COOP_MODE.name, desc: 'Všichni lovci spolu proti šesti vlnám zvěře a medvědu Brumlovi.', settings: ['botLevel', 'events'] },
 };
 /** Choices of the lobby for FFA_MODE.time. */
 export const FFA_TIMES = [180, 300, 420, 600, 900, 1200];
@@ -307,11 +307,30 @@ export function canBuyArm(p, phase, spawns, alive) {
   return p.st === 'alive' && (alive <= ANIMAL_LOADOUT.shopTime || spawns.some((s) => Math.hypot(s.x - p.pos[0], s.z - p.pos[2]) <= r));
 }
 
-// One of these is drawn for every round but the first of a half and announced in its prep: R.event = {id, name, desc}.
+/**
+ * Random events (server/events.js). One is drawn for a round, a wave or a stage of the free-for-all and announced in its prep: R.event = {id, name, desc}.
+ * weight = how often, modes = where it makes sense (none = everywhere), weather = look of the map view, see = metres the bots see, drops = shares of the
+ * round at which a crate comes down. Metres, seconds.
+ */
 export const EVENTS = {
-  goldduck: { name: 'Zlatá kachna', desc: 'Po mapě lítá zlatá kachna. Ve výkupu má trojnásobnou cenu.', value: 3 },
-  fog: { name: 'Mlha', desc: 'Padla hustá mlha. Poslouchej kroky.', far: 55 }, // far = metres of sight
-  sale: { name: 'Výprodej', desc: 'Obchod i černý trh mají všechno o 40 % levněji.', discount: 0.4 },
+  goldduck: { name: 'Zlatá kachna', desc: 'Po mapě lítá zlatá kachna. Ve výkupu má trojnásobnou cenu.', weight: 3, modes: ['teams', 'ffa'], value: 3, showAfter: 30, speed: 8.5, rest: 5 },
+  fog: { name: 'Mlha', desc: 'Padla hustá mlha. Poslouchej kroky.', weight: 2, weather: 'fog', see: 42, far: 55 }, // far = metres of sight
+  sale: { name: 'Výprodej', desc: 'Obchod i černý trh mají všechno o 40 % levněji.', weight: 2, modes: ['teams', 'ffa'], discount: 0.4 },
+  storm: { name: 'Bouřka', desc: 'Blesky bijí do svítících kruhů. Uteč z nich, nebo se schovej pod střechu!', weight: 3, weather: 'storm', see: 60, every: [12, 20], warn: 2.5, dmg: 60, radius: 3.5, near: [5, 12], grip: 0.85 }, // near = metres from somebody
+  night: { name: 'Noční lov', desc: 'Lovci mají čelovku. Zvěř vidí ve tmě a lovce zblízka cítí.', weight: 3, weather: 'night', see: 48, scent: 25 }, // scent = metres in which animals see the outline of hunters
+  drops: { name: 'Shoz zbraní', desc: 'Dvakrát za kolo přiletí letadlo s bednou plnou zbraní.', weight: 2, drops: [0.12, 0.55] },
+  moon: { name: 'Měsíční jarmark', desc: 'Skoro žádná tíže a hlasy jako z héliového balonku.', weight: 2, gravity: 0.62, pitch: 1.55 },
+  gifts: { name: 'Nebezpečná nadílka', desc: 'Všude leží dárky. V některých jsou peníze, jiné vybuchnou.', weight: 2, count: 14, reach: 1.3, bang: 0.4, dmg: 15, up: 9, money: 100, heal: 40 },
+};
+/** The setting `events` of a room: chance = share of the rounds with an event, first = also in the first round. */
+export const EVENT_LEVELS = { off: { name: 'vypnuto', chance: 0 }, some: { name: 'občas', chance: 0.5 }, all: { name: 'pořád', chance: 1, first: true } };
+/**
+ * A plane drops a crate in the middle of a round: chance per round, at = seconds after its start, fall = from the announcement to the ground,
+ * plane = until the crate leaves the plane, hold = seconds of F, left = the round has to go on for so long. The animals get a weapon or money and full health.
+ */
+export const AIRDROP = {
+  name: 'Bedna ze shozu', chance: 0.6, at: [35, 60], fall: 12, plane: 4, height: 70, hold: 3, reach: 2.6, left: 25, money: 200,
+  guns: ['awp', 'minigun', 'lmg', 'railgun', 'flamer', 'autoshot', 'ducknade', 'dmr'], arms: ['axe', 'chainsaw', 'nailgun', 'sawnoff', 'pitchfork'], beakArms: ['nailgun', 'sawnoff'], // beakArms: for ducks
 };
 /** Price during the round's event (R.event or null). Refunds are always counted from the full price. */
 export const priceOf = (price, event) => (event?.id === 'sale' ? Math.round(price * (1 - EVENTS.sale.discount)) : price);

@@ -354,12 +354,11 @@ test('a lost connection and a new round put everything away', () => {
   assert.deepEqual(h.errors, []);
 });
 
-test('events: none in the first round, a new one in each later round', () => {
-  const h = setup(2, { roundsPerHalf: 5, roundTime: 30 });
+test('events: always on, a new one in each round', () => {
+  const h = setup(2, { roundsPerHalf: 5, roundTime: 30, events: 'all' });
   h.start();
   h.step(0.1);
-  assert.equal(h.players[0].sock.last('R').event, null);
-  let last = null;
+  let last = h.players[0].sock.last('R').event.id;
   const seen = new Set();
   for (let r = 2; r <= 5; r++) {
     h.g.match.endsAt = h.g.now; h.step(0.1);
@@ -378,8 +377,7 @@ test('events: none in the first round, a new one in each later round', () => {
 function withEvent(id) {
   const h = setup(2);
   h.start();
-  const i = Object.keys(EVENTS).indexOf(id);
-  h.room.game.random = () => (i + 0.5) / Object.keys(EVENTS).length;
+  h.g.plan[1] = { event: id, drop: null };
   for (let k = 0; k < 3; k++) { h.g.match.endsAt = h.g.now; h.step(0.1); }
   assert.equal(h.g.match.event.id, id);
   return h;

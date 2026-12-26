@@ -5,6 +5,7 @@ import { addWild, clearWildlife, populate, removeWild } from '../ai.js';
 import { dropCarried, putInBed, spawnCarcass } from '../carcasses.js';
 import { knockDown, push } from '../combat.js';
 import { refillAmmo, resetEconomy } from '../economy.js';
+import { planEvents, startEvent } from '../events.js';
 import { isBeingRevived } from '../holds.js';
 import { isOpenSpot, placeTruck, resetTruck } from '../truck.js';
 import { hiddenSpot, useZone } from '../zones.js';
@@ -27,8 +28,10 @@ function rest(g, n, seconds, reason) {
   clearWildlife(g);
   g.projectiles.clear();
   m.round = n;
-  m.event = null;
+  m.event = null; // it begins with the wave
   m.queue = [];
+  const soon = g.plan[n - 1]?.event;
+  if (soon && soon !== WAVES[n - 1].event) g.emit({ t: 'msg', m: `Pro další vlnu se chystá: ${EVENTS[soon].name}.` });
   const moved = useZone(g, Math.floor((n - 1) / 2)); // two waves in each district
   if (moved) moveCamp(g, n);
   let i = 0;
@@ -53,7 +56,7 @@ function moveCamp(g, n) {
 function startWave(g) {
   const m = g.match, w = waveOf(m), n = Math.max(1, fighters(g).length), more = 1 + m.failed * T.failGrowth;
   Object.assign(m, { aloneAt: null, aloneUsed: false, have: 0, killed: 0, cargo: [], saved: 0, shopHp: 100, bossId: null, nextAt: 0, shopSaid: 0 });
-  m.event = w.event ? { id: w.event, name: EVENTS[w.event].name, desc: EVENTS[w.event].desc } : null;
+  startEvent(g, m.round - 1, w.time);
   m.queue = w.herd.flatMap(([species, base, per, opts = {}]) => Array.from({ length: Math.round((base + per * n) * more) }, () => ({ species, ...opts })));
   // One kind after another would be dull.
   for (let i = m.queue.length - 1; i > 0; i--) { const j = Math.floor(g.random() * (i + 1)); [m.queue[i], m.queue[j]] = [m.queue[j], m.queue[i]]; }
@@ -197,6 +200,7 @@ export default {
 
   start(g) {
     g.match = { score: { A: 0, B: 0 }, half: 1, round: 1, hunters: 'A', event: null, results: [], failed: 0, kills: 0, sales: 0, revives: 0, queue: [], cargo: [], saved: 0, startedAt: g.now };
+    g.plan = planEvents(g, WAVES.length, WAVES.map((w) => w.event));
     for (const p of g.players.values()) { p.role = 'hunter'; resetEconomy(p, T.startMoney); }
     populate(g); // only the shared state of the herd, there is no free wildlife
     rest(g, 1, T.firstBreak);
