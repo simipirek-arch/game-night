@@ -98,6 +98,8 @@ fir(m, r) {
       if (i % 2 === 0) { const k = m.lean ? 6 : 8, q = R * 0.62, h = 1.7 - t * 0.5, c = shade(0x1c3f2e, 0.4 + t * 0.2), w = shade(0x2a5a42, 0.7 + t * 0.3); for (let j = 0; j < k; j++) { const a = (j / k) * 6.283, b = ((j + 1) / k) * 6.283; m.poly('leaf', [[Math.cos(a) * q, y - 0.42, -Math.sin(a) * q], [Math.cos(b) * q, y - 0.42, -Math.sin(b) * q], [0, y + h, 0]], SOLID, [c, c, w]); } }
       for (let j = 0; j < n; j++) bough(m, r, y + (r() - 0.5) * 0.24, a0 + ((j + (r() - 0.5) * 0.5) / n) * 6.283, R * (0.86 + r() * 0.26), 0.62 + R * 0.2, 0.34 + r() * 0.2, green(i), 0.35 + r() * 0.4);
     }
+    // Between them shorter green ones without snow, only seen from near
+    if (!m.lean) for (let i = 0; i < 9; i++) { const t = (i + 0.5) / 9, y = 0.9 + 5.1 * t ** 0.94, R = (2.15 * (1 - t) ** 0.86 + 0.2) * 0.86, n = Math.max(5, Math.round(9 - t * 4)), a0 = i * 2.3 + r(); for (let j = 0; j < n; j++) bough(m, r, y + (r() - 0.5) * 0.3, a0 + ((j + (r() - 0.5) * 0.6) / n) * 6.283, R * (0.85 + r() * 0.25), 0.75 + R * 0.24, 0.62 + r() * 0.3, shade(0x2c6344, 0.75 + t * 0.4 + r() * 0.15), 0.02); }
     for (let j = 0; j < 4; j++) bough(m, r, 6.5, j * 1.571, 0.34, 0.3, 1.1, green(9), 0.6);
     tube(m, [0, 6.1, 0], [0, 7.25, 0], 0.06, 0.012, 5, 0x3a6f50, WHITE);
   },
@@ -162,6 +164,7 @@ fir(m, r) {
     cluster(m, r, [0, 0.62, 0], 0.72, 0.85, 30, 0.82, CELL.leaf, 0x2b5438, 0x62965c, 0x2a4e36);
     for (let i = 0; i < 8; i++) card(m, [(r() - 0.5) * 1.1, 1.18 + r() * 0.12, (r() - 0.5) * 1.1], [0, -1, 0], 0.65, CELL.leaf, lin(WHITE), r);
   },
+  crown(m, r) { cluster(m, r, [0, 0, 0], 1, 0.72, 30, 1.25, CELL.leaf, 0x3b6e32, 0xb4d25c, 0x427536); },
   clump(m, r) { cluster(m, r, [0, 0, 0], 0.4, 0.9, 13, 0.8, CELL.leaf, 0x4f6f36, 0x9dbb5c); },
   ivy(m, r) { for (let i = 0; i < 11; i++) { const x = (r() - 0.5) * 0.75, y = (r() - 0.5) * 0.75, s = 0.24 + r() * 0.12, z = 0.03 + r() * 0.12, a = r() * 6.28, u = Math.cos(a) * s, v = Math.sin(a) * s, n = [(r() - 0.5) * 0.7, 0.35 + r() * 0.3, 0.85], L = CELL.leaf, c = mix(0x3e4e34, 0x74824c, r()); m.poly('leaf', [[x - u + v, y - v - u, z], [x + u + v, y + v - u, z + 0.05], [x + u - v, y + v + u, z + 0.09], [x - u - v, y - v + u, z + 0.02]], [[L[0], L[1]], [L[2], L[1]], [L[2], L[3]], [L[0], L[3]]], c, [n, n, n, n]); } },
   fern(m, r) { for (let i = 0; i < 10; i++) frond(m, [0, 0.08, 0], i * 0.628 + r() * 0.28, 1.1 + r() * 0.48, 0.34, 1.08 + r() * 0.32, 0.92 + r() * 0.28, CELL.fern, 0x3b6e30, 0xb8da62, 3); },
@@ -254,10 +257,22 @@ function hedgeLeaves(map) {
     const own = p.type === 'lm_hedge';
     if (!own && !(p.type === 'crag' && p.soft)) continue;
     const sx = own ? p.w ?? 3.4 : p.sx, sy = own ? p.h ?? 1.15 : p.sy, sz = own ? p.d ?? 0.9 : p.sz, co = Math.cos(p.ry), si = Math.sin(p.ry), base = own ? p.y : Math.max(p.y, map.heightAt(p.x, p.z) - 0.1), top = p.y + sy;
-    const c = mix(p.c ?? 0x488736, 0xffffff, 0.04), put = (x, y, z) => { const v = 0.85 + r() * 0.3; out.push({ x: p.x + x * co + z * si, y, z: p.z + z * co - x * si, ry: r() * 6.283, s: 0.8 + r() * 0.35, v: r() < 0.5 ? 0 : 1, tint: c.map((q) => Math.min(1.6, q * 5 * v)) }); };
+    const c = mix(p.c ?? 0x488736, 0x86805a, 0.4), put = (x, y, z) => { const v = 0.85 + r() * 0.3; out.push({ x: p.x + x * co + z * si, y, z: p.z + z * co - x * si, ry: r() * 6.283, s: 0.8 + r() * 0.35, v: r() < 0.5 ? 0 : 1, tint: c.map((q) => Math.min(1.6, q * 4 * v)) }); };
     const step = 0.7, nx = Math.max(1, Math.round(sx / step)), nz = Math.max(1, Math.round(sz / step)), ny = Math.max(1, Math.round((top - base) / step));
     for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) put(((i + 0.5) / nx - 0.5) * sx, top - 0.16, ((j + 0.5) / nz - 0.5) * sz);
     for (let k = 0; k < ny; k++) { const y = base + ((k + 0.35) / ny) * (top - base); for (let i = 0; i < nx; i++) for (const s of [-1, 1]) put(((i + r()) / nx - 0.5) * sx, y, s * (sz / 2 - 0.2)); if (sz > 1.4) for (let j = 0; j < nz; j++) for (const s of [-1, 1]) put(s * (sx / 2 - 0.2), y, ((j + r()) / nz - 0.5) * sz); else for (const s of [-1, 1]) put(s * (sx / 2 - 0.2), y, 0); }
+  }
+  return out;
+}
+
+/** Leaves over the crowns of the giant trees of the jungle village, whose trunk and boughs are drawn by landmarks.js. */
+function crowns(map) {
+  const out = [], r = rng(41);
+  for (const p of map.props) {
+    if (p.type !== 'lm_giant_trunk') continue;
+    const R = p.r ?? 1.55, h = p.h ?? 15.5, co = Math.cos(p.ry), si = Math.sin(p.ry), put = (x, y, z, s) => out.push({ x: p.x + x * co + z * si, y: p.y + y, z: p.z + z * co - x * si, ry: r() * 6.283, s: s * 1.22, v: out.length % 2 });
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2 + 0.4, b = R * (2.6 + (i % 2) * 0.9), y = h - 1.5 + (i % 3) * 0.95, x = Math.cos(a) * b, z = Math.sin(a) * b; put(x, y + 0.45, z, R * (1.25 + (i % 2) * 0.2)); put(x * 0.72 + Math.sin(a) * 0.9, y + 1.25, z * 0.72 - Math.cos(a) * 0.9, R); }
+    for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.8; put(Math.cos(a) * R * 1.35, h + 0.85 + (i % 2) * 0.55, Math.sin(a) * R * 1.35, R * 1.25); }
   }
   return out;
 }
@@ -345,6 +360,7 @@ export function createFoliage(map, fogUniforms = null, rockTextures = null) {
   for (const p of map.props) if (p.type === 'tree' || p.type === 'bush') add(`${p.kind}:${p.v || 0}`, p); else if (p.type === 'rock') add(`rock:${p.v}`, p);
   for (const p of rubble(map)) add(`stone:${p.v}`, p);
   for (const p of hedgeLeaves(map)) add(`clump:${p.v}`, p);
+  for (const p of crowns(map)) add(`crown:${p.v}`, p);
   if (!bare) for (const p of ivy(map)) add(`ivy:${p.v}`, p);
   const r = rng(11), around = map.half / 80;
 

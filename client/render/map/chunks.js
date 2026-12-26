@@ -97,7 +97,7 @@ export function tileMesher(Mesher, half) {
   }
   class Tiled extends Mesher {
     set = set;
-    cls = null; anchor = null; // set by a builder: the class of all it draws, and the point whose tile gets all of it
+    cls = null; anchor = null; covered = false; // set by a builder: the class of all it draws, and the point whose tile gets all of it
     get names() { return [...stores.keys()]; }
     poly(mat, pts, uvs, cols, normals) {
       let s = stores.get(mat);
@@ -113,10 +113,12 @@ export function tileMesher(Mesher, half) {
       let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
       const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
       const rock = !uvs && mat === 'cliffRock', t = this.rockTile ?? 5;
-      let longest = 0;
+      let lx = nx, ly = ny, lz = nz, longest = 0;
+      // Rock under a roof is lit as if it stood upright: its material puts snow or moss on whatever faces up
+      if (this.covered && ny > 0.1) { const e = Math.hypot(nx, nz); lx = e > 0.02 ? nx / e : 1; ly = 0; lz = e > 0.02 ? nz / e : 0; }
       for (let i = 0, q = base; i < n; i++, q += 11) {
         const m = normals?.[i], uv = uvs?.[i], col = many ? cols[i] : cols, r = base + ((i + 1) % n) * 11;
-        f[q + 3] = m ? m[0] : nx; f[q + 4] = m ? m[1] : ny; f[q + 5] = m ? m[2] : nz;
+        f[q + 3] = m ? m[0] : lx; f[q + 4] = m ? m[1] : ly; f[q + 5] = m ? m[2] : lz;
         if (uv) { f[q + 6] = uv[0]; f[q + 7] = uv[1]; } else if (rock) {
           // Natural rock is mapped from the side it faces, in world space, so that neighbours fit together.
           if (Math.abs(ny) > 0.7) { f[q + 6] = f[q] / t; f[q + 7] = f[q + 2] / t; } else { f[q + 6] = (Math.abs(nx) > Math.abs(nz) ? f[q + 2] : f[q]) / t; f[q + 7] = f[q + 1] / t; }

@@ -20,10 +20,17 @@ function outline(X, Z, cell, r) {
   return out;
 }
 
+/** Walls of a cave: something covers the middle or one of the sides. */
+const indoors = (p, ctx) => {
+  if (!ctx.roofed || p.y > ctx.heightAt(p.x, p.z) + 1.5) return false;
+  const c = Math.cos(p.ry), s = Math.sin(p.ry), X = p.sx / 2 + 0.9, Z = p.sz / 2 + 0.9, at = (x, z) => ctx.roofed(p.x + x * c + z * s, p.z + z * c - x * s);
+  return at(0, 0) || at(X, 0) + at(-X, 0) + at(0, Z) + at(0, -Z) > 0;
+};
+
 export function crag(m, p, ctx) {
-  const r = rng(p.seed + 1), base = p.c ?? 0x858993, X = p.sx / 2, Z = p.sz / 2, H = p.sy, small = Math.min(X, Z), snow = ctx.city;
+  const r = rng(p.seed + 1), base = p.c ?? 0x858993, X = p.sx / 2, Z = p.sz / 2, H = p.sy, small = Math.min(X, Z), snow = ctx.city && !indoors(p, ctx);
   const ground = ctx.heightAt ? ctx.heightAt(p.x, p.z) - p.y : 0.6, K = clamp(small / 1.2, 0.25, 1);
-  m.anchor = [p.x, p.z]; m.cls = MEDIUM; m.rockTile = 3.4;
+  m.anchor = [p.x, p.z]; m.cls = MEDIUM; m.rockTile = 3.4; m.covered = indoors(p, ctx);
   const P = outline(X, Z, small < 1 ? 1.1 : 1.45 * clamp(Math.max(X, Z) / 4.5, 1, 1.7), r), n = P.length;
   // Strata: borders lean one way, the top stays level
   const S = Math.max(1, Math.round(H / ((0.85 + r() * 0.5) * clamp(H / 3.6, 1, 2.3)))), Y = [0];
@@ -76,7 +83,7 @@ export function crag(m, p, ctx) {
     m.poly(snow ? 'plain' : 'cliffRock', [[ax, H - b * 0.6, az], [bx, H - b * 0.6, bz], [s(bx), H, s(bz)], [s(ax), H, s(az)]], null, cap);
   }
   m.poly(snow ? 'plain' : 'cliffRock', lo.map(([a, c]) => [a - Math.sign(a) * b, H, c - Math.sign(c) * b]), null, cap);
-  m.cls = m.anchor = null; m.rockTile = undefined;
+  m.cls = m.anchor = null; m.rockTile = undefined; m.covered = false;
 }
 
 /** Stones without a collider: rubble at the foot of the rocks, a few boulders on the edge of high ones. Same fields as the prop 'rock'. */
