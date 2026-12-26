@@ -66,7 +66,7 @@ export function createNet(handlers) {
     socket.onopen = () => {
       if (ws !== socket) return;
       net.connected = true; nextPing = 0; pings = 0; samples.length = 0; lastMessage = performance.now();
-      net.send({ t: 'hello', name: wanted.name, room, token });
+      net.send({ t: 'hello', name: wanted.name, room, token, ...handlers.hello?.() });
     };
     socket.onmessage = (e) => {
       if (ws !== socket) return;

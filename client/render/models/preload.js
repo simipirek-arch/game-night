@@ -3,6 +3,7 @@ import { ANIMAL_IDS, SOLO_COLORS, TEAM_COLORS, WEAPON_IDS } from '../../../share
 import { createCarcass, createAnimal } from './animalActor.js';
 import { ARMS, armGeometry, armModel } from './arsenal.js';
 import { animalModel } from './animals.js';
+import { COSMETICS } from './cosmetics.js';
 import { createHunter } from './hunter.js';
 import { bodyMaterial, flashMaterial, toughViewFurMaterial, toughViewMaterial, viewMaterial } from './materials.js';
 import { lodsReady } from './lod.js';
@@ -77,6 +78,7 @@ function jobList(show, done) {
     if (i === 0) hunter.mesh.material = flashMaterial;
     if (i === 1) hunter.setRevealed(true);
   });
+  for (const item of COSMETICS) jobs.push(() => { show(item.build()); });
   jobs.push(() => { actor(createTruck()); });
   jobs.push(() => { const tough = createAnimal('boar', {}); if (tough.fur) tough.fur.material = toughViewFurMaterial; tough.mesh.material = toughViewMaterial; actor(tough); });
   return jobs;

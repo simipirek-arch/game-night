@@ -2,6 +2,7 @@
 import { ANIMALS, ANIMAL_IDS, ANIMAL_WEAPON_IDS, BOSS, F, HUNTER, TRUCK, WEAPON_IDS, colorOf } from '../../shared/defs.js';
 import { angleDiff } from './math.js';
 import { createHistory } from './history.js';
+import { dress } from './hats.js';
 import { toTruckLocal, truckPoint } from './truck.js';
 
 const WILD_ID = 100;
@@ -34,6 +35,7 @@ export function createActors({ scene, models, world, vehicle, audio, fx }) {
     model.group.rotation.order = 'YXZ';
     if (info.boss) model.group.scale.setScalar(BOSS.scale);
     scene.add(model.group);
+    if (id < WILD_ID) dress(models, model, id);
     return {
       id, ...info, model, spec: info.kind === 'hunter' ? HUNTER : info.boss ? BOSS : ANIMALS[info.species],
       history: createHistory(), pos: [0, 0, 0, 0], v: [0, 0, 0], pitch: 0, flags: 0, w: 0, hp: 1,
@@ -57,7 +59,7 @@ export function createActors({ scene, models, world, vehicle, audio, fx }) {
     setRoster(players, me) {
       myId = me;
       roster = new Map(players.map((p) => [p.id, p]));
-      for (const a of [...list.values()]) if (a.id < WILD_ID && !roster.has(a.id)) remove(a);
+      for (const a of [...list.values()]) if (a.id < WILD_ID) { if (roster.has(a.id)) dress(models, a.model, a.id); else remove(a); }
     },
     /** Wildlife roster `W`. */
     setWild(rows) { gold.clear(); bosses.clear(); armed.clear(); for (const w of rows) { if (w.arm) armed.set(w.id, w.arm); if (w.gold) gold.add(w.id); if (w.boss) bosses.add(w.id); } },

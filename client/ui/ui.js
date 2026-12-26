@@ -1,5 +1,5 @@
 // UI entry point. See docs/CONTRACT.md and docs/V2.md for the interface.
-import { el, setShown, setText, setTransform } from './dom.js';
+import { button, el, setShown, setText, setTransform } from './dom.js';
 import { backdrop, duckArt } from './art.js';
 import { loadSettings } from './settings.js';
 import { createHome } from './home.js';
@@ -14,6 +14,10 @@ import { createSpecies } from './species.js';
 import { createScoreboard, createMatchEnd } from './scores.js';
 import { createPause } from './pause.js';
 import { createGpuHint } from './gpuHint.js';
+import { createProfileStore } from './profileStore.js';
+import { createParty } from './party.js';
+import { createWardrobe, hatName } from './wardrobe.js';
+import { HAT } from '../../shared/hats.js';
 import { LOADING_TIPS } from './text.js';
 
 const isTextField = (node) => node instanceof HTMLTextAreaElement
@@ -90,8 +94,14 @@ export function createUI(root) {
     emit('resume');
   };
 
-  const home = createHome(emit);
-  const lobby = createLobby(emit);
+  const profile = createProfileStore(), party = createParty(profile), badges = [];
+  const wardrobeButton = (cls) => {
+    const badge = el('i', 'wd-badge'), b = button(`btn-secondary wd-open ${cls}`, '🎩 Šatník a statistiky', () => wardrobe.open());
+    b.append(badge); badges.push(badge);
+    return b;
+  };
+  const home = createHome(emit, wardrobeButton('at-home'));
+  const lobby = createLobby(emit, wardrobeButton('at-lobby'), party);
   const crosshair = createCrosshair();
   crosshair.applySettings(settings);
   const feed = createFeed(emit);
@@ -120,12 +130,29 @@ export function createUI(root) {
   const connection = el('div', 'connection');
   connection.setAttribute('role', 'alert');
   connection.hidden = true;
-  root.append(...Object.values(screens), feed.toasts, connection);
+  const hatNews = el('div', 'hat-news');
+  hatNews.setAttribute('role', 'status');
+  root.append(...Object.values(screens), hatNews, feed.toasts, connection);
+  const wardrobe = createWardrobe(root, profile);
+  const paintBadges = () => { const n = profile.unseen().length; for (const b of badges) { setText(b, n); setShown(b, n > 0); } };
+  profile.onChange(paintBadges); paintBadges();
+  /** "Nová čepice!" for everything unlocked since the last time. */
+  function announceHats() {
+    const ids = profile.news(), cards = ids.slice(0, 3).map((id, i) => {
+      const card = el('div', 'hat-card', el('span', 'hat-card-icon', HAT.get(id).icon), el('div', null, el('b', null, 'Nová čepice!'), el('span', null, hatName(id)), el('small', null, ids.length > 3 && i === 2 ? `a k tomu ${ids.length - 3} další, vše v šatníku` : 'Vezmi si ji v šatníku.')));
+      card.style.animationDelay = `${i * 0.25}s, ${9 + i * 0.25}s`;
+      card.addEventListener('animationend', (e) => { if (e.animationName === 'hat-out') card.remove(); });
+      return card;
+    });
+    hatNews.append(...cards);
+    return ids;
+  }
 
   const overlays = [shop, animalShop, species, scoreboard, matchEnd, pause];
 
   function screen(name) {
     for (const [key, node] of Object.entries(screens)) node.hidden = key !== name;
+    if (name === 'loading' || name === 'game') wardrobe.release();
     if (name === 'loading') { feed.toasts.replaceChildren(); loadingScreen.startTips(); }
     else loadingScreen.stopTips();
     if (name !== 'game') {
@@ -164,6 +191,9 @@ export function createUI(root) {
 
   return {
     settings,
+    /** The lifetime profile (profileStore.js), the board of the party and the wardrobe. */
+    profile, announceHats, wardrobe,
+    cards: party.cards,
     on(event, fn) {
       if (!handlers.has(event)) handlers.set(event, []);
       handlers.get(event).push(fn);

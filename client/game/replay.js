@@ -2,6 +2,7 @@
 // the real ones wait unseen. Everything here is only a picture; without data nothing happens.
 import { ANIMAL_IDS, ANIMAL_WEAPON_IDS, BOSS, weaponDef } from '../../shared/defs.js';
 import { createActors, isWild } from './actors.js';
+import { dressCarcass } from './hats.js';
 import { createProjectiles } from './objects.js';
 import { createShooting } from './shooting.js';
 import { createVehicle } from './vehicle.js';
@@ -108,6 +109,7 @@ export function createReplay({ scene, models, world, fx, audio, rig, camera, vie
           if (a && by) { const x = a.pos[0] - by.pos[0], z = a.pos[2] - by.pos[2], l = Math.hypot(x, z) || 1; v[0] = x / l * 5; v[2] = z / l * 5; }
           if (actors.die(e.id, { v })) { // what is left of it, as in the real match
             const mesh = models.createCarcass(a.species, { gold: !!a.gold });
+            if (!isWild(e.id)) dressCarcass(models, mesh, a.species, e.id);
             mesh.scale.multiplyScalar(a.boss ? BOSS.scale : 1); mesh.visible = false; mesh.rotation.y = a.pos[3];
             scene.add(mesh); stage.fallen.push({ mesh, pos: a.pos, left: 0.5 });
           }

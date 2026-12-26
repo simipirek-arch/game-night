@@ -24,7 +24,7 @@ export function freshStats() {
   return s;
 }
 const add = (o, k, n = 1) => { o[k] = (o[k] ?? 0) + n; };
-const fresh = () => ({ s: freshStats(), shot: false, pos: null, still: 0, life: 0, multi: 0, multiAt: -1e9, sale: 0, saleAt: -1e9 });
+const fresh = () => ({ s: freshStats(), shot: false, pos: null, still: 0, life: 0, multi: 0, multiAt: -1e9, sale: 0, saleAt: -1e9, time: 0, as: {} });
 
 // --- the moment of the round ---
 
@@ -167,6 +167,8 @@ export function createStats(g) {
       if (r.shot && WEAPONS[w]) { r.shot = false; r.s.hits++; }
       if (part === 'head') r.s.headshots++;
     },
+    /** Seconds in this match, and in which body: for the lifetime profile (server/party.js). */
+    played(id) { const r = row(id); return { time: r?.time ?? 0, as: r?.as ?? {} }; },
     spend(p, price) { const r = row(p.id); if (r) r.s.spent += price; },
     /** Somebody new in the slot of a player who left. */
     join(p) { rows.delete(p.id); p.fellAt = undefined; },
@@ -176,11 +178,13 @@ export function createStats(g) {
       const { truck } = g, dt = Math.min(0.5, (g.now - sampledAt) / 1000), moving = live();
       sampledAt = g.now;
       if (truck.seats[0] != null || truck.seats[1] != null || truck.seats[2] != null || truck.seats[3] != null) { crew = [...truck.seats]; crewAt = g.now; }
+      if (g.match.phase !== 'matchEnd') for (const p of g.players.values()) if (p.online) row(p.id).time += dt;
       if (!moving) return;
       const speed = Math.hypot(truck.vel[0], truck.vel[2]);
       for (const p of g.players.values()) {
         if (!inPlay(p)) continue;
         const r = row(p.id), { s } = r;
+        add(r.as, p.role === 'hunter' ? 'hunter' : p.species, dt);
         if (p.seat !== null) { if (speed > 0.5) s[p.seat === 0 ? 'driveM' : 'rideM'] += speed * dt; r.pos = null; r.still = 0; } else if (isAlive(p)) {
           const under = isBurrowed(p), l = r.pos ? Math.hypot(p.pos[0] - r.pos[0], p.pos[2] - r.pos[2]) : 0;
           if (under) s.burrowS += dt; else if (!(p.flags & F.GROUND)) s.airS += dt;

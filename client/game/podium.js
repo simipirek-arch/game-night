@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { M, bodyMaterial } from '../render/models/materials.js';
 import { ANIMAL_WEAPONS, F, WEAPONS, colorOf } from '../../shared/defs.js';
 import { damp } from './math.js';
+import { dress } from './hats.js';
 
 const BACK = 9.6;            // metres from the camera to the podium
 const PLACES = [{ x: 0, h: 1.05 }, { x: -1.62, h: 0.72 }, { x: 1.62, h: 0.48 }]; // first, second (left in the picture), third
@@ -85,6 +86,7 @@ export function createPodium({ scene, models, world, map, camera, rig, fx }) {
         const hunter = p.role === 'hunter', color = colorOf(p.team), kinds = stats?.[p.id]?.byKind;
         const model = hunter ? models.createHunter({ color, name: String(p.name) }) : models.createAnimal(p.species, { color, name: null });
         model.group.rotation.order = 'YXZ';
+        dress(models, model, p.id);
         model.setTagVisible?.(false);
         scene.add(model.group);
         const place = PLACES[i];

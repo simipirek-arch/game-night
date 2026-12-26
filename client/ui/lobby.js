@@ -4,6 +4,8 @@ import { el, button, setText, setShown, setClass } from './dom.js';
 import { avatarArt, backdrop, mapPreview } from './art.js';
 import { controlsList } from './controls.js';
 import { HOW_TO_PLAY, TEAM_NAMES, clock } from './text.js';
+import { HAT } from '../../shared/hats.js';
+import { hatName } from './wardrobe.js';
 
 const SETTINGS = [
   { key: 'roundTime', label: 'Délka kola', values: [60, 90, 120, 150, 180, 240], format: clock },
@@ -34,7 +36,7 @@ function roleGuideCard(roleKey) {
   );
 }
 
-export function createLobby(emit) {
+export function createLobby(emit, wardrobeButton, party) {
   let data = null;
   let isHost = false;
 
@@ -124,8 +126,11 @@ export function createLobby(emit) {
   let helpTab = 'guide';
   const tabGuide = button('help-tab active', 'Jak se hraje', () => setHelpTab('guide'));
   const tabControls = button('help-tab', 'Ovládání', () => setHelpTab('controls'));
+  const tabParty = button('help-tab', 'Žebříček party', () => setHelpTab('party'));
   function setHelpTab(next) {
     helpTab = next;
+    setClass(tabParty, 'active', helpTab === 'party');
+    party.show(helpTab === 'party'); setShown(party.node, helpTab === 'party');
     setClass(tabGuide, 'active', helpTab === 'guide');
     setClass(tabControls, 'active', helpTab === 'controls');
     setShown(guidePane, helpTab === 'guide');
@@ -138,6 +143,7 @@ export function createLobby(emit) {
     el('header', 'lobby-head',
       el('div', 'room', el('span', 'label', 'Kód lobby'), roomCode),
       el('div', 'share', copyButton, linkInput, copyStatus),
+      wardrobeButton,
       button('btn-ghost', 'Odejít', () => emit('leave')),
     ),
     el('div', 'lobby-body',
@@ -154,8 +160,9 @@ export function createLobby(emit) {
         waiting,
       ),
       el('div', 'panel help-panel',
-        el('div', 'help-tabs', tabGuide, tabControls),
+        el('div', 'help-tabs', tabGuide, tabControls, tabParty),
         guidePane,
+        party.node,
         controlsPane,
         el('p', 'tip', el('b', null, 'Seká se ti to? '),
           'Nastav prohlížeč na vysoký výkon: Nastavení > Systém > Obrazovka > Grafika.'),
@@ -172,6 +179,7 @@ export function createLobby(emit) {
       crown.title = 'Hostitel';
       tags.append(crown);
     }
+    for (const id of new Set(player.hat ?? [])) if (HAT.has(id)) { const h = el('span', 'hat-tag', HAT.get(id).icon); h.title = hatName(id); tags.append(h); }
     if (player.id === myId) tags.append(el('span', 'you', 'ty'));
     if (!player.online) tags.append(el('span', 'offline', 'odpojen'));
     const row = el('li', player.id === myId ? 'player-card me' : 'player-card',

@@ -5,7 +5,7 @@ import { loadName, saveName } from './settings.js';
 
 const NICKNAMES = ['Kačer', 'Lesník', 'Šiška', 'Brok', 'Pytlák', 'Bažant', 'Jezevec'];
 
-export function createHome(emit) {
+export function createHome(emit, wardrobeButton) {
   const nameInput = el('input', 'field');
   nameInput.maxLength = 16;
   nameInput.placeholder = 'Třeba Franta';
@@ -84,6 +84,7 @@ export function createHome(emit) {
       joinBox,
       ownButton,
     ),
+    wardrobeButton,
   );
 
   function setRoom(code) {

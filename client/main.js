@@ -19,6 +19,7 @@ import { installModes } from './game/modeUi.js';
 import { withSamples } from './game/sfx.js';
 import { createNet } from './game/net.js';
 import { createRenderer } from './game/renderer.js';
+import { dress, setHats } from './game/hats.js';
 import { createRefresh, frameSkip } from './game/autoQuality.js';
 
 const params = new URLSearchParams(location.search);
@@ -86,6 +87,7 @@ function goHome(room = null) {
   ui.connection(null);
   setRoomInUrl(null);
   ui.screen('home');
+  ui.announceHats(); // whoever left keeps what he has earned
 }
 
 /** Text on the title screen while connecting. A server that nobody has used for a while needs up to a minute to start. */
@@ -97,6 +99,21 @@ function sleepy(text) {
   if (text) sleepTimer = setTimeout(() => ui.homeStatus(AWAKE), 3500);
 }
 
+/** Other clothes or new sums for the others, a moment later: somebody trying hats on sends only the last one. */
+let lookTimer = 0, sentLook = '', hatsDue = false, resultShown = false;
+function tellHats() { if (hatsDue && resultShown) { hatsDue = false; setTimeout(() => ui.announceHats(), 1800); } }
+function sendLook() {
+  clearTimeout(lookTimer);
+  lookTimer = setTimeout(() => {
+    const hunting = game && game.R?.phase !== 'matchEnd'; // the sums change all the time then; the others see them at the end
+    const look = { hat: ui.profile.wearing(), card: hunting ? undefined : ui.profile.card() }, text = JSON.stringify(look);
+    if (!net.connected || text === sentLook) return;
+    sentLook = text;
+    net.send({ t: 'look', ...look });
+  }, 400);
+}
+ui.profile.onChange(sendLook);
+
 const net = createNet({
   welcome(msg, again) {
     sleepy(null);
@@ -105,10 +122,15 @@ const net = createNet({
     if (again || notified) ui.toast('Jsi zase ve hře.', 'info');
     notified = false;
   },
+  hello: () => ({ hat: ui.profile.wearing(), card: ui.profile.card() }),
+  cards(msg) { ui.cards(msg.list); },
+  /** The own numbers of the running match; the last ones come with its end. */
+  mine(msg) { if (ui.profile.record(msg)) { hatsDue = true; sendLook(); tellHats(); } },
   lobby(msg) {
     lobby = msg;
+    setHats(msg.players);
     ui.lobby(msg, net.id);
-    if (msg.state === 'lobby') { endGame(); ui.screen('lobby'); getReady(msg.settings); }
+    if (msg.state === 'lobby') { const was = game; endGame(); ui.screen('lobby'); if (was) ui.announceHats(); getReady(msg.settings); }
   },
   game(msg) {
     if (game && gameMatch === msg.match) return; // reconnected to the running match
@@ -175,7 +197,9 @@ async function load(msg) {
     try { await models.preload(renderer.gl, next.scene, next.camera, (pct) => ui.loading?.(0.75 + pct * 0.2, 'Mažu zbraně…')); } finally { endWarm(); }
     // Everybody's own clothes, the player's too: a replay and the podium show them, and that is no time to build them.
     for (const p of mine.queue.findLast((x) => x.t === 'R')?.players ?? []) {
-      models.createHunter({ color: colorOf(p.team), name: String(p.name) }).dispose();
+      const model = models.createHunter({ color: colorOf(p.team), name: String(p.name) });
+      dress(models, model, p.id);
+      model.dispose();
       await progress(0.96, 'Oblékám lovce…');
       if (stale()) { discard(); return; }
     }
@@ -252,6 +276,9 @@ installModes(ui, document.getElementById('ui'), { emit: (event, data) => net.sen
 
 installReplay(ui, document.getElementById('ui'), () => game?.R?.players ?? []);
 installFinale(ui, document.getElementById('ui'), () => game?.podium);
+// New hats are told with the result, which comes after the replay.
+const { matchEnd } = ui;
+ui.matchEnd = (R, id) => { matchEnd(R, id); resultShown = !!R; tellHats(); };
 
 // Laptops often give the browser the weak one of their two graphics cards.
 ui.gpuHint(renderer.gpu);

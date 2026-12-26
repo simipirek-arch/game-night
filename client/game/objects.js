@@ -2,6 +2,7 @@
 import { ANIMALS, ANIMAL_WEAPONS, BOSS, WEAPONS } from '../../shared/defs.js';
 import { damp, lerpAngle } from './math.js';
 import { truckPoint } from './truck.js';
+import { dressCarcass, idOf } from './hats.js';
 
 const point = [0, 0, 0];
 
@@ -17,6 +18,7 @@ export function createCarcasses({ scene, models, vehicle, actors }) {
         let e = list.get(c.id);
         if (!e) {
           const mesh = models.createCarcass(c.s, { gold: !!c.gold });
+          if (!c.wild) dressCarcass(models, mesh, c.s, idOf(c.name));
           if (c.boss) mesh.scale.setScalar(BOSS.scale);
           scene.add(mesh);
           mesh.rotation.order = 'YXZ';

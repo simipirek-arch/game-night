@@ -88,7 +88,7 @@ export async function start({ port = 3000, host = '0.0.0.0', distDir = fileURLTo
       if (!room && typeof m.token === 'string' && TOKEN.test(m.token) && ROOM_CODE.test(code) && rooms.size < MAX_ROOMS) room = newRoom(code);
       if (!room) { fatal(ws, 'Taková místnost neexistuje. Zkontroluj kód nebo založ novou.'); return; }
     }
-    const { player, error } = room.join(ws, text(m.name, 16), m.token);
+    const { player, error } = room.join(ws, text(m.name, 16), m.token, m);
     if (error) { fatal(ws, error); return; }
     ws.room = room;
     ws.player = player;

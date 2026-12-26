@@ -4,6 +4,8 @@ import { BOT, EVENT_LEVELS, FFA_MODE, MAPS, MAX_PLAYERS, MODES, TEAM_MODE } from
 import { has, int, isObj, takeToken, text } from './protocol.js';
 import { Game, freshPlayerState } from './game.js';
 import { MODE_IMPL } from './modes/index.js';
+import { createParty } from './party.js';
+import { randomHats } from '../shared/hats.js';
 
 export const SLOT_TIME = 60_000;   // a dropped player can come back for this long
 export const EMPTY_TIME = 120_000; // an empty room lives for this long
@@ -23,6 +25,7 @@ export class Room {
     this.emptySince = now();
     this.errors = 0;
     this.match = 0; // number of the last match
+    this.party = createParty(this); // hats, cards for the leaderboard, everybody's own numbers for his profile
   }
 
   // --- output ---
@@ -57,7 +60,7 @@ export class Room {
   lobbyState() {
     return {
       t: 'lobby', room: this.code, host: this.host, settings: this.settings, state: this.game ? 'game' : 'lobby',
-      players: [...this.players.values()].map(({ id, name, team, online, bot }) => ({ id, name, team, online, bot: bot || undefined })),
+      players: [...this.players.values()].map(({ id, name, team, online, bot, hat }) => ({ id, name, team, online, bot: bot || undefined, hat })),
     };
   }
 
@@ -66,14 +69,14 @@ export class Room {
   get online() { return [...this.players.values()].filter((p) => p.online && !p.bot); }
 
   /** Returns {player} or {error} (Czech). */
-  join(sock, name, token) {
+  join(sock, name, token, me = {}) {
     if (this.game && !this.online.length) this.game.resume(this.clock()); // it was paused
     const back = typeof token === 'string' && token ? [...this.players.values()].find((p) => p.token === token) : null;
-    if (back) return { player: this.rejoin(back, sock) };
+    if (back) return { player: this.rejoin(back, sock, me) };
     if (this.players.size >= MAX_PLAYERS) {
       const gone = [...this.players.values()].filter((p) => !p.online).sort((a, b) => a.goneAt - b.goneAt)[0];
       const bot = gone ? null : this.spareBot();
-      if (bot) return { player: this.takeOver(bot, sock, name) };
+      if (bot) return { player: this.takeOver(bot, sock, name, me) };
       if (!gone) return { error: `Místnost je plná (nejvýš ${MAX_PLAYERS} hráčů).` };
       this.remove(gone);
     }
@@ -84,6 +87,7 @@ export class Room {
       ...freshPlayerState(), id, name: this.uniqueName(name || `Hráč ${id}`), team: count('A') <= count('B') ? 'A' : 'B',
       token: randomBytes(16).toString('hex'), sock, online: true, goneAt: 0, ping: 0, chat: {}, quacks: {},
     };
+    this.party.enter(p, me);
     this.players.set(id, p);
     this.passHost();
     this.game?.join(p);
@@ -102,7 +106,7 @@ export class Room {
       while (this.players.has(id)) id++;
       const used = new Set([...this.players.values()].map((p) => p.name)), names = BOT.names.map((n) => `Bot ${n}`).filter((n) => !used.has(n));
       const name = this.uniqueName(names[Math.floor(this.random() * names.length)] ?? 'Bot');
-      this.players.set(id, { ...freshPlayerState(), id, name, team, bot: true, token: null, sock: null, online: true, goneAt: 0, ping: 0, chat: {}, quacks: {} });
+      this.players.set(id, { ...freshPlayerState(), id, name, team, bot: true, hat: randomHats(this.random), token: null, sock: null, online: true, goneAt: 0, ping: 0, chat: {}, quacks: {} });
     } else {
       const last = [...this.players.values()].findLast((p) => p.bot && p.team === team);
       if (last) this.players.delete(last.id);
@@ -116,10 +120,11 @@ export class Room {
     return bots.find((p) => p.team === few) ?? bots[0] ?? null;
   }
   /** A person takes the place of a bot, in a running match with everything it has. */
-  takeOver(p, sock, name) {
+  takeOver(p, sock, name, me = {}) {
     const old = p.name;
     this.game?.release(p);
     Object.assign(p, { bot: false, brain: null, name: this.uniqueName(name || `Hráč ${p.id}`), token: randomBytes(16).toString('hex'), sock, goneAt: 0, chat: {}, quacks: {} });
+    this.party.enter(p, me);
     this.passHost();
     if (this.game) this.game.dirtyR = true;
     this.welcome(p);
@@ -134,7 +139,8 @@ export class Room {
     return result;
   }
 
-  rejoin(p, sock) {
+  rejoin(p, sock, me = {}) {
+    this.party.update(p, me);
     const old = p.sock;
     p.sock = sock;
     if (old && old !== sock) {
@@ -159,6 +165,7 @@ export class Room {
       this.send(p, this.gameState());
       this.game.sendAll(p);
     }
+    this.party.welcome(p);
   }
 
   /** The socket closed; left = on purpose, not by a dropout. Ignored when the player already has a newer one. */
@@ -178,6 +185,7 @@ export class Room {
   remove(p) {
     this.players.delete(p.id);
     this.game?.leave(p);
+    this.party.left();
     this.passHost();
     this.sendLobby();
   }
@@ -206,6 +214,7 @@ export class Room {
         if (line && takeToken(p.chat, this.clock(), 1, 5)) this.emit({ t: 'chat', id: p.id, name: p.name, m: line });
         break;
       }
+      case 'look': this.party.look(p, m); break;
       case 'quack': if (takeToken(p.quacks, this.clock(), 2, 3)) { this.emit({ t: 'quack', id: p.id }); this.game?.honk(p); } break;
       default: this.game?.message(p, m);
     }
@@ -263,6 +272,7 @@ export class Room {
 
   endGame() {
     if (!this.game) return;
+    this.party.report();
     this.game = null;
     this.sendLobby();
   }
@@ -273,6 +283,7 @@ export class Room {
     if (this.emptySince !== null && now - this.emptySince >= EMPTY_TIME) return false;
     for (const p of this.players.values()) if (!p.online && now - p.goneAt >= SLOT_TIME) this.remove(p);
     if (this.passHost()) this.sendLobby();
+    this.party.step(now);
     if (!this.game || !this.online.length) return true; // nobody is watching: paused
     const socks = this.wires();
     try {

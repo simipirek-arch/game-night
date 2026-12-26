@@ -340,6 +340,25 @@ const carcassGeometry = memo((key) => {
   return geometry;
 });
 
+/** Where head, neck and chest are on a carcass, for what it wears. */
+const carcassSpots = memo((species) => {
+  const posed = animalModel(`${species}||`).instance(bodyMaterial), geometry = carcassGeometry(`${species}|`), k = CARCASS_SCALE[species];
+  poseDead(posed.bones, species, 1);
+  posed.mesh.updateMatrixWorld(true);
+  const baked = animalModel(`${species}||`).bake(posed);
+  baked.scale(k, k, k); baked.computeBoundingBox(); geometry.computeBoundingBox();
+  const move = geometry.boundingBox.min.clone().sub(baked.boundingBox.min), into = posed.mesh.matrixWorld.clone().invert(), spots = {};
+  for (const name of ['head', 'neck', 'chest']) if (posed.bones[name]) spots[name] = new THREE.Matrix4().makeTranslation(move).scale(new THREE.Vector3(k, k, k)).multiply(into).multiply(posed.bones[name].matrixWorld);
+  posed.mesh.skeleton.dispose(); baked.dispose();
+  return spots;
+});
+/** Something with bones like an actor, for attachCosmetic(): parts of the carcass `mesh`. */
+export function carcassBones(mesh, species) {
+  const bones = {};
+  for (const [name, matrix] of Object.entries(carcassSpots(species))) { const o = bones[name] = new THREE.Object3D(); matrix.decompose(o.position, o.quaternion, o.scale); mesh.add(o); }
+  return { species, bones };
+}
+
 /** Dead animal on its side; origin on the ground under its middle. All clones share one geometry. */
 export function createCarcass(species, { gold = false } = {}) {
   const mesh = new THREE.Mesh(carcassGeometry(`${species}|${gold ? 1 : ''}`), bodyMaterial);
