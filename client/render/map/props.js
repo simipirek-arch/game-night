@@ -3,6 +3,7 @@ import { rng } from '../../../shared/rng.js';
 import { lin, mix, shade } from './mesh.js';
 import { MAP_PROPS } from './props-maps.js';
 import { LANDMARK_PROPS } from './landmarks.js';
+import { INTERIOR_PROPS } from './interiors.js';
 import { CAR_PROPS } from './cars.js';
 import { SHOP_PROPS } from './shopkit.js';
 import { FRONT_PROPS, drawFronts } from './fronts.js';
@@ -622,7 +623,7 @@ function buildCables(m, map) {
 }
 
 /** Every file with props registers here; f(mesher, prop, ctx) by the type of the prop, the first one that knows it wins. */
-const REGISTRIES = [CAR_PROPS, PROPS, MAP_PROPS, LANDMARK_PROPS, SHOP_PROPS, FRONT_PROPS];
+const REGISTRIES = [CAR_PROPS, PROPS, MAP_PROPS, LANDMARK_PROPS, SHOP_PROPS, FRONT_PROPS, INTERIOR_PROPS];
 const builderOf = (type) => { for (const set of REGISTRIES) if (set[type]) return set[type]; return null; };
 
 /** (x, z) => does something hang over this place, at most 9 m above the ground? In whole metres. */

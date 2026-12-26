@@ -7,16 +7,17 @@ import { fitShop } from './shopkit.js';
 import { createParts } from './parts.js';
 import { PLACES } from './places.js';
 import { LANDMARKS } from './lots.js';
+import { INTERIORS, furnishRoom, pickInteriorKind } from './interiors.js';
 
 const PI = Math.PI;
 const SNOW = ['plain', 0xf4f8ff];
 const odd = (v) => Math.floor(v / 2) * 2 + 1;
 const DOOR = 1.7, DOOR_H = 2.4, WALL = 0.3;
-const FURNITURE = ['shop', 'flat', 'store', 'pub', 'hall', 'empty'];
+const FURNITURE = new Set(['shop', 'flat', 'store', 'pub', 'hall', 'empty', ...Object.keys(INTERIORS)]);
 
 /** opt.top = what lies on roofs and walls: snow by default, null for bare. */
 export function createTown(k, { top = SNOW } = {}) {
-  const parts = createParts(k), roads = [], lit = top ? { top } : {};
+  const parts = createParts(k), roads = [], pendingRooms = [], lit = top ? { top } : {};
   const map = { districts: [], shops: [], burrows: [], lots: [] };
   const turn = (x, z, q, lx, lz) => { const c = [1, 0, -1, 0][q & 3], s = [0, 1, 0, -1][q & 3]; return [x + lx * c + lz * s, z - lx * s + lz * c]; };
   const area = (x, z, q, lx0, lz0, lx1, lz1) => { const a = turn(x, z, q, lx0, lz0), b = turn(x, z, q, lx1, lz1); return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; };
@@ -125,8 +126,9 @@ export function createTown(k, { top = SNOW } = {}) {
     shell(x0, z0, x1, z1, o = {}) {
       const { h = 3.2, c = 0xe8dcc0, up = 0, roof = 0, ridge = x1 - x0 > z1 - z0 ? 'x' : 'z', doors = [], windows = true, inside = 'empty', open = '', mat = 'plaster' } = o;
       const y = o.y ?? k.h((x0 + x1) / 2, (z0 + z1) / 2), deck = 0.3, wallTop = y + h, w = WALL;
-      if (!FURNITURE.includes(inside)) throw new Error(`Unknown interior ${inside}`);
+      if (!FURNITURE.has(inside)) throw new Error(`Unknown interior ${inside}`);
       k.rect(x0, z0, x1, z1, (o.floor ?? ['stone'])[0], { c: (o.floor ?? [0, 0xa58f78])[1] });
+      const placedDoors = [], placedWindows = [];
       for (const side of 'nesw') {
         const v = side === 'e' || side === 'w', a = v ? z0 : x0, b = v ? z1 : x1;
         const at = side === 'n' ? z0 : side === 's' ? z1 - w : side === 'w' ? x0 : x1 - w;
@@ -148,6 +150,7 @@ export function createTown(k, { top = SNOW } = {}) {
           if (g.p - g.hw < from || g.p + g.hw > end) continue;
           const q = { n: 0, w: 1, s: 2, e: 3 }[side], out = side === 'n' ? z0 : side === 's' ? z1 : side === 'w' ? x0 : x1;
           k.prop('opening', v ? out : g.p, y, v ? g.p : out, q * PI / 2, { kind: g.y0 > y ? 'window' : 'door', w: g.hw * 2, y0: g.y0 - y, y1: g.y1 - y, c, mat }); // its frame, only to look at
+          (g.y0 > y ? placedWindows : placedDoors).push({ side, p: g.p, w: g.hw * 2 });
           piece(from, g.p - g.hw, y, wallTop);
           piece(g.p - g.hw, g.p + g.hw, g.y1, wallTop);
           piece(g.p - g.hw, g.p + g.hw, y, g.y0);
@@ -160,7 +163,7 @@ export function createTown(k, { top = SNOW } = {}) {
       let a = wallTop + deck;
       if (up) { house(x0, z0, x1, z1, up, roof, ridge, o.upC ?? c, { y: a, mat: o.upMat, roofC: o.roofC }); a += up; } else if (roof) gable(x0, z0, x1, z1, a, roof, ridge, c, o.roofC);
       else parapet(x0, z0, x1, z1, a, c, o.rim);
-      if (inside !== 'empty') furnish(x0 + w, z0 + w, x1 - w, z1 - w, y, inside, h);
+      if (inside !== 'empty') furnish(x0 + w, z0 + w, x1 - w, z1 - w, y, inside, h, { doors: placedDoors, windows: placedWindows, open, sign: o.sign?.[1], mat });
       if (o.sign) { const [side, text, bg, fg] = o.sign, m = { n: [(x0 + x1) / 2, z0 - 0.06, 0], s: [(x0 + x1) / 2, z1 + 0.06, 2], w: [x0 - 0.06, (z0 + z1) / 2, 1], e: [x1 + 0.06, (z0 + z1) / 2, 3] }[side]; k.sign(m[0], y + h - 0.1, m[1], m[2], Math.min(8, (side === 'n' || side === 's' ? x1 - x0 : z1 - z0) * 0.7), 0.75, text, bg ?? '#23456b', fg ?? '#fff4d8'); }
       if (o.stairs) t.stairs(x0, z0, x1, z1, o.stairs, a - y, y);
       return a;
@@ -244,6 +247,20 @@ export function createTown(k, { top = SNOW } = {}) {
     /** Everything that depends on the finished map: spread it into the result of build(). core = {hunters, animals, wildlife} of the middle. */
     finish(id, core) {
       const more = PLACES[id] ?? {};
+      if (pendingRooms.length) {
+        const avoidPool = [];
+        for (const p of k.keep) avoidPool.push({ x: p.x, z: p.z, r: 1.25 });
+        for (const [px, pz] of [...(more.animals ?? []), ...(more.wildlife ?? [])]) avoidPool.push({ x: px, z: pz, r: 1.25 });
+        for (const pts of Object.values(more.gadgets ?? {})) for (const [px, pz] of pts) avoidPool.push({ x: px, z: pz, r: 1.65 });
+        for (const room of pendingRooms.splice(0)) {
+          const avoid = avoidPool.filter((p) => p.x >= room.x0 - 2 && p.x <= room.x1 + 2 && p.z >= room.z0 - 2 && p.z <= room.z1 + 2);
+          furnishRoom(k, {
+            ...room,
+            kind: pickInteriorKind(room.kind, { sign: room.sign, mat: room.mat, mapId: id, x0: room.x0, z0: room.z0, x1: room.x1, z1: room.z1 }),
+            avoid,
+          });
+        }
+      }
       const spots = (list = [], yaw) => list.map(([x, z], i) => (yaw ? { x, z, yaw: Math.atan2(x - near(x, z).x, z - near(x, z).z) + (i % 3 - 1) * 0.4 } : { x, z }));
       return { ...map, spawns: { hunters: core.hunters, animals: [...core.animals, ...spots(more.animals, true)], wildlife: [...core.wildlife, ...spots(more.wildlife)] } };
     },
@@ -273,17 +290,21 @@ export function createTown(k, { top = SNOW } = {}) {
     if (ridge === 'x') { const m = (z0 + z1) / 2; k.ramp(x0, a, z0, x1, b, m, 'z+', 'roof', rc, o); k.ramp(x0, a, m, x1, b, z1, 'z-', 'roof', rc, o); }
     else { const m = (x0 + x1) / 2; k.ramp(x0, a, z0, m, b, z1, 'x+', 'roof', rc, o); k.ramp(m, a, z0, x1, b, z1, 'x-', 'roof', rc, o); }
   }
-  /** Cover inside, always against the walls or in the middle of the room, so that the ways between the doors stay open. */
-  function furnish(x0, z0, x1, z1, y, kind, h) {
-    const W = x1 - x0, D = z1 - z0, cz = (z0 + z1) / 2, wood = 0x9a6f45, b = (ax, az, bx, bz, hh, mat, c, opt) => k.box(ax, y, az, bx, y + hh, bz, mat, c, opt);
-    if (W < 5 || D < 5) return;
-    if (kind === 'shop') { b(x0 + 0.1, z0 + 0.1, x0 + 0.6, z0 + Math.min(3, D * 0.35), 2, 'wood', wood); b(x1 - 0.6, z1 - Math.min(3, D * 0.35), x1 - 0.1, z1 - 0.1, 2, 'wood', wood); if (W > 7) b(x1 - 2.4, z0 + 1.6, x1 - 1.7, z0 + Math.min(4.2, D * 0.45), 1.05, 'wood', 0x7b5230, { top: ['plain', 0xc9935a] }); }
-    else if (kind === 'flat') { b(x0 + 0.1, z0 + 0.1, x0 + 2.1, z0 + 1.5, 0.55, 'plain', 0x8c5a9e, { top: ['plain', 0xe8e4da], tag: 'wood' }); b(x1 - 0.7, z0 + 0.1, x1 - 0.1, z0 + 1.7, 2.1, 'wood', wood); b(x1 - 1.7, z1 - 1.1, x1 - 0.1, z1 - 0.1, 0.8, 'wood', 0xa87a48); }
-    else if (kind === 'store') { b(x0 + 0.2, z0 + 0.2, x0 + 1.5, z0 + 1.5, 1.3, 'crate', 0xc9935a); b(x1 - 1.4, z1 - 1.4, x1 - 0.2, z1 - 0.2, 1.2, 'crate', 0xb9834a); if (W > 8) b(x1 - 1.3, z0 + 0.2, x1 - 0.2, z0 + 2.6, 1.9, 'wood', wood); }
-    else if (kind === 'pub') { b(x0 + 0.3, z0 + 0.9, x0 + 0.9, z0 + Math.min(4, D * 0.45), 1.1, 'wood', 0x5a3a22, { top: ['plain', 0xa87a48] }); for (const [px, pz] of [[x1 - 1.5, z0 + 1.3], [x1 - 1.5, z1 - 1.3]]) { k.prop('table', px, y, pz, PI / 2); k.solid(px - 0.4, y, pz - 0.95, px + 0.4, y + 0.78, pz + 0.95, 'wood'); } }
-    else if (kind === 'hall') { // racks and crates, wide enough for a chase between them
+  /** Cover inside: hall middle racks stay immediate (preserving k.rand); wall interiors run in finish() once the whole map stands. */
+  function furnish(x0, z0, x1, z1, y, kind, h, meta = {}) {
+    const W = x1 - x0, D = z1 - z0, cz = (z0 + z1) / 2, b = (ax, az, bx, bz, hh, mat, c, opt) => k.box(ax, y, az, bx, y + hh, bz, mat, c, opt);
+    if (kind === 'hall' && W >= 5 && D >= 5) { // keep existing middle cover and its exact k.rand() sequence
       for (let x = x0 + 5; x < x1 - 4; x += 6) for (const [az, bz] of [[z0 + 3, cz - 2], [cz + 2, z1 - 3]]) if (bz - az > 2) b(Math.floor(x) - 0.6, az, Math.floor(x) + 0.6, bz, Math.min(2.6, h - 1), k.rand() < 0.5 ? 'crate' : 'metal', k.rand() < 0.5 ? 0xc9935a : 0x5a7d9a);
     }
+    if (W < 4.2 || D < 4.2) return;
+    pendingRooms.push({
+      x0, z0, x1, z1, y, h, kind,
+      doors: meta.doors ?? [],
+      windows: meta.windows ?? [],
+      open: meta.open ?? '',
+      sign: meta.sign,
+      mat: meta.mat,
+    });
   }
   /** Railway embankment with goods wagons that never leave: a wall of earth 3 m high and a train on it. */
   function rail(s) {
