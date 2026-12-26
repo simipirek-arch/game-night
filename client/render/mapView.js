@@ -17,6 +17,8 @@ import { photoGround, photoWalls } from './map/photos.js';
 import { createAir, createBackdrop, createBirds, createHorizon, createLampHalos, createSky, createSmoke, createSun, generateSkyEnv } from './map/sky.js';
 import { createHeightFog, patchHeightFog } from './map/fog.js';
 import { createLightmap } from './map/lightmap.js';
+import { createWeather } from './map/weather.js';
+import { torchesOff } from './torch.js';
 import { createPlainFallback } from './map/plain.js';
 
 const NO_SHADOW = new Set(['sign', 'glow', 'poster', 'ice', 'pond']);
@@ -212,15 +214,17 @@ export async function createMapView(map, scene, { quality = 'high', renderer = n
   const plants = own(createMapPlants(map, heightFog.uniforms));
   root.add(plants.group);
 
+  let water = null;
   if (map.waterLevel !== null) {
-    const water = own(createWater(map, env, heightFog.uniforms));
+    water = own(createWater(map, env, heightFog.uniforms));
     root.add(water.group);
     updates.push(water);
   }
 
   const backdrop = own(createBackdrop(map, heightFog.uniforms));
   root.add(backdrop.group);
-  root.add(own(createHorizon(map, heightFog.uniforms)).mesh);
+  const horizon = own(createHorizon(map, heightFog.uniforms));
+  root.add(horizon.mesh);
 
   await breathe();
   const halos = own(createLampHalos(map, heightFog.uniforms));
@@ -238,6 +242,10 @@ export async function createMapView(map, scene, { quality = 'high', renderer = n
   const zone = own(createSellZone(map));
   root.add(zone.group);
 
+  // Events: storm, night, fog. After everything whose colours it changes.
+  const weather = own(createWeather({ map, scene, look, sky, sun, hemi, fill, heightFog, tints: [...horizon.tints, ...foliage.tints, ...plants.tints, ...(water?.tints ?? [])] }));
+  root.add(weather.mesh);
+
   updates.push(sky, foliage, plants, halos, smoke, birds, air, zone);
 
   root.traverse((o) => { if (o.isMesh || o.isPoints) { o.updateMatrixWorld(); o.matrixAutoUpdate = false; } });
@@ -250,6 +258,7 @@ export async function createMapView(map, scene, { quality = 'high', renderer = n
     ground.setQuality(q);
     mesher.set.scale = q === 'low' ? 0.55 : q === 'medium' ? 0.75 : q === 'ultra' ? 1.5 : 1.2;
     foliage.setQuality(q);
+    weather.setQuality(q);
     plants.setQuality(q);
     air.mesh.visible = q !== 'low';
     smoke.group.visible = q !== 'low';
@@ -272,13 +281,16 @@ export async function createMapView(map, scene, { quality = 'high', renderer = n
     ready,
     /** The shop has moved (map.shop changed in place): the ring, the beam and the sign follow. */
     moveShop() { zone.move(); },
-    get event() { return heightFog.event; },
-    setEvent(ev) {
-      heightFog.setEvent(ev === 'fog' ? 'fog' : null);
-    },
+    get event() { return weather.kind; },
+    setEvent(kind) { weather.set({ kind }); },
+    /** { kind: 'fog' | 'storm' | 'night' | null, t: 0..1 = at once (left out: fades), vision: 1 = the eyes of an animal at night } */
+    setWeather: weather.set,
+    weatherAmount: weather.amount,
+    flash: weather.flash,
     update(dt, camera, time) {
       twinkle.value = time;
       heightFog.update(dt);
+      weather.update(dt, time);
       for (const u of updates) u.update(time, camera);
       sun.update(camera);
       if ((airCheck -= dt) < 0) { airCheck = 0.25; air.mesh.visible = resolvedQuality !== 'low' && !under(camera.position); } // no snow falls in a house
@@ -288,6 +300,7 @@ export async function createMapView(map, scene, { quality = 'high', renderer = n
     },
     dispose() {
       gone = true;
+      torchesOff();
       unsubQuality?.();
       scene.remove(root);
       parts.forEach((p) => p.dispose());

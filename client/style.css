@@ -225,6 +225,10 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0 0.35em; border: 0.1rem
 .mark-bounty b { color: var(--sun); }
 .mark-zone b { color: #ffb52e; }
 .mark-zone span { color: #ffd48a; }
+.mark-drop b { font-size: 1.15rem; }
+.mark-drop span { color: #ff9a86; }
+.mark-gold b { filter: drop-shadow(0 0 5px #ffc928); }
+.mark-gold span { color: #ffd84f; }
 .mark-burrow b { color: #e0a873; font-size: 0.8rem; }
 
 .place { position: absolute; top: 12.6rem; left: 50%; transform: translateX(-50%); font: 1.7rem/1.1 var(--display); color: var(--cream); text-shadow: var(--drop); text-align: center; white-space: nowrap; animation: place 3.2s ease-out both; }

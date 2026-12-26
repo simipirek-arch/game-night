@@ -47,7 +47,7 @@ export function paintMap(map) {
 
 const LEGEND = [['zone', '◯ loviště'], ['shop', '🏪 výkup a obchod'], ['truck', '🛻 Kachnomobil'], ['mate', '▲ tvůj tým'], ['burrow', '● nora']];
 
-/** state for draw(): {me: {x, z, yaw}, zone, shop, truck, mates: [{x, z, name, down}], burrows} */
+/** state for draw(): {me: {x, z, yaw}, zone, shop, truck, mates: [{x, z, name, down}], burrows, things: [{kind: 'drop' | 'gold', x, z}]} */
 export function createFullMap(root) {
   const canvas = el('canvas', 'fullmap-canvas'), title = el('b'), legend = el('div', 'fullmap-legend');
   const node = el('div', 'fullmap', el('div', 'fullmap-window', el('header', null, title, el('small', null, 'M – zavřít')), canvas, legend));
@@ -84,6 +84,7 @@ export function createFullMap(root) {
       for (const m of s.mates) { arrow(m.x, m.z, m.yaw, 13, m.down ? '#ff6f61' : '#9fe07a'); label(m.name, X(m.x), X(m.z) - 24, m.down ? '#ff9d92' : '#c9f5b0'); }
       icon('🏪', X(s.shop.x), X(s.shop.z), 30);
       if (s.truck) icon('🛻', X(s.truck.x), X(s.truck.z), 26);
+      for (const t of s.things ?? []) icon(t.kind === 'gold' ? '🦆' : '📦', X(t.x), X(t.z), 28);
       arrow(s.me.x, s.me.z, s.me.yaw, 19, '#ffffff');
       const head = [name, s.zone && `loviště: ${s.zone.name}`].filter(Boolean).join(' · ');
       if (title.textContent !== head) title.textContent = head;

@@ -697,6 +697,7 @@ export function createWater(map, env, fogUniforms = null) {
     }
   }
   return {
+    tints: ['uSunC', 'uSkyTop', 'uSkyHor'].map((k) => uniforms[k].value),
     group,
     update(t) { uniforms.uTime.value = t; },
     dispose() { geos.forEach((g) => g.dispose()); mat.dispose(); fallMat.dispose(); depth.dispose(); },

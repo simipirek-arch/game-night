@@ -68,9 +68,9 @@ export function createVehicle({ scene, models, world, fx, audio }) {
       } else rebase(snap);
     },
     impulse(v) { for (let i = 0; i < 3; i++) sim.v[i] += v[i]; if (v[1] > 0.5) sim.ground = false; },
-    step(input, dt, engine, nitro = false) {
+    step(input, dt, engine, nitro = false, grip = 1) {
       copyPose(before, sim);
-      stepTruck(sim, input, dt, world, { engine, nitro, flipped: t.flipped }, contact);
+      stepTruck(sim, input, dt, world, { engine, nitro, grip, flipped: t.flipped }, contact);
     },
     /** Before the movement steps: advance the interpolation. */
     interpolate(time) {

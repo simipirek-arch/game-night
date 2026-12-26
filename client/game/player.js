@@ -187,7 +187,7 @@ export function stepHunter(s, input, dt, world, mods, emit) {
   } else if (s.ground) groundMove(v, wish, moving, target, H.accel, H.friction, dt, s.keep > 0 ? 1 : 0);
   else if (!s.wall) airMove(v, wish, moving, Math.max(target, H.walk * mods.speed), H.airAccel, dt);
 
-  v[1] -= (s.wall ? H.wallrunGravity : H.gravity) * dt;
+  v[1] -= (s.wall ? H.wallrunGravity : H.gravity) * (mods.gravity ?? 1) * dt;
   if (s.ground && v[1] < 0) v[1] = -0.5;
   v[1] = Math.max(v[1], -45);
 

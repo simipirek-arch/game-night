@@ -4,7 +4,7 @@ import { SOUNDS } from '../assets/manifest.js';
 
 const BASE = 'assets/';
 const SPATIAL = 24, FLAT = 12;
-export const LOUD = /^(boom|shot_|sawnoff|nail|roar|howl|quake|horn|flip)/;
+export const LOUD = /^(boom|shot_|sawnoff|nail|roar|howl|quake|horn|flip|thunder|plane)/;
 /** The volume slider at 100 % gives this gain; the limiter behind it takes care of the peaks. */
 export const MASTER = 1;
 

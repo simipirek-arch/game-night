@@ -4,7 +4,7 @@ import { el, setText, setShown, setClass, setTransform, setVar, replay } from '.
 import { weaponSvg } from './weapons.js';
 import { GOALS, TEAM_NAMES, SEAT_NAMES, causeName, clock, money, plural } from './text.js';
 
-const COMPASS_ICONS = { shop: '🏪', truck: '🛻', mate: '▲', down: '✚', hunter: '🎯', zone: '◎', burrow: '●', bounty: '★' };
+const COMPASS_ICONS = { shop: '🏪', truck: '🛻', mate: '▲', down: '✚', hunter: '🎯', zone: '◎', burrow: '●', bounty: '★', drop: '📦', gold: '🦆' };
 const GOALS_TIME = 25; // seconds of the first hunt with the quick-start checklist
 const COMPASS_RANGE = Math.PI / 2; // bearing shown at the ends of the strip
 const LABEL_WIDTH = 3.4; // rem

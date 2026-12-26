@@ -48,7 +48,7 @@ export function stepTruck(s, input, dt, world, mods, emit) {
     s.drift = sliding ? Math.min(1, s.drift + dt * 7) : Math.max(0, s.drift - dt * DRIFT_FADE * (Math.abs(vs) < 1.5 ? 2.5 : 1));
     if (handbrake) vf = approach(vf, 0, (mods.flipped ? 14 : sliding && throttle > 0 ? 2.5 : 7) * dt);
     const side = Math.abs(vs);
-    vs *= Math.exp(-lerp(T.grip, DRIFT_GRIP, s.drift) * dt);
+    vs *= Math.exp(-lerp(T.grip, DRIFT_GRIP, s.drift) * (mods.grip ?? 1) * dt);
     if (throttle > 0 && s.drift > 0 && vf > 0) vf = Math.min(top, vf + (side - Math.abs(vs)) * 0.7);
     // Turning needs motion; high speed makes the steering heavier, the handbrake makes it sharper.
     const grip = clamp(vf / 5, -1, 1) * (1 - 0.5 * Math.min(1, Math.abs(vf) / T.maxSpeed)) * (1 + 0.5 * s.drift);

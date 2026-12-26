@@ -15,7 +15,7 @@ const SKY_NOISE = `
 function skyFragment(forEnv) {
   return `
     uniform vec3 uTop, uHor, uGround, uFog, uSun, uSunC;
-    uniform float uTime, uFogEvent;
+    uniform float uTime, uFogEvent, uStorm, uNight, uFlash;
     varying vec3 vD;
     ${SKY_NOISE}
     void main(){
@@ -66,6 +66,24 @@ function skyFragment(forEnv) {
       float sunDisc = smoothstep(0.9992, 0.9997, s) * ${forEnv ? '2.2' : '4.5'} * (1.0 - fogCover);
       col += uSunC * sunDisc;
 
+      ${forEnv ? '' : `// Events: a clear night with a moon where the sun was, and the clouds of a storm
+      float open = smoothstep(-0.02, 0.14, d.y);
+      if (uNight > 0.0) {
+        vec3 night = mix(vec3(0.030, 0.050, 0.105), vec3(0.006, 0.012, 0.036), smoothstep(0.0, 0.7, y));
+        vec2 sp = d.xz / (y + 0.35) * 70.0, cell = floor(sp); float star = h2(cell);
+        night += vec3(0.9, 0.95, 1.1) * step(0.965, star) * smoothstep(0.30, 0.0, length(fract(sp) - 0.5 + (h2(cell + 7.0) - 0.5) * 0.5)) * (0.55 + 0.45 * sin(uTime * 2.2 + star * 900.0)) * smoothstep(0.02, 0.25, d.y);
+        float veil = smoothstep(0.5, 0.8, fbm(d.xz / (y + 0.16) * 0.85 + uTime * 0.006)); night = mix(night, vec3(0.045, 0.06, 0.10), veil * 0.7);
+        vec3 mt = normalize(cross(uSun, vec3(0.0, 1.0, 0.0))), mb = cross(mt, uSun); float disc = smoothstep(0.99905, 0.99925, s);
+        night += vec3(0.75, 0.85, 1.1) * (pow(s, 900.0) * 0.35 + pow(s, 40.0) * 0.06) + disc * vec3(1.15, 1.18, 1.25) * (0.72 + 0.5 * vn(vec2(dot(d, mt), dot(d, mb)) * 95.0));
+        col = mix(col, mix(uFog, night, open), uNight);
+      }
+      if (uStorm > 0.0) {
+        vec2 p = d.xz / (y + 0.22); float a = fbm(p * 0.7 + vec2(uTime * 0.045, uTime * 0.02)), b = fbm(p * 1.9 - vec2(uTime * 0.03, 0.0) + a);
+        vec3 dark = mix(vec3(0.075, 0.085, 0.105), vec3(0.27, 0.30, 0.35), smoothstep(0.3, 0.75, a * 0.65 + b * 0.35));
+        dark += uFlash * vec3(0.8, 0.88, 1.1) * (0.35 + b);
+        col = mix(col, mix(uFog, dark, open), uStorm);
+      }`}
+
       // Thick fog event completely swallows the sky dome in uniform mist
       col = mix(col, uFog, fogCover);
 
@@ -84,7 +102,7 @@ export function createSky(env, fogUniforms) {
     uFog: fogUniforms ? fogUniforms.uFogColor : { value: new THREE.Color(env.fog[0]) },
     uSun: { value: new THREE.Vector3(...env.sun).normalize() },
     uSunC: { value: new THREE.Color(env.sunColor) },
-    uTime: { value: 0 },
+    uTime: { value: 0 }, uStorm: { value: 0 }, uNight: { value: 0 }, uFlash: { value: 0 },
     uFogEvent: fogUniforms ? fogUniforms.uFogEvent : { value: 0 },
   };
   const mat = new THREE.ShaderMaterial({
@@ -1026,5 +1044,5 @@ export function createHorizon(map, fogUniforms) {
   });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false; mesh.renderOrder = -9;
-  return { mesh, dispose() { geo.dispose(); mat.dispose(); } };
+  return { mesh, tints: ['uSunC', 'uTop', 'uTint'].map((k) => mat.uniforms[k].value), dispose() { geo.dispose(); mat.dispose(); } };
 }

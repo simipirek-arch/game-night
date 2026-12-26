@@ -155,6 +155,22 @@ const EFFECTS = {
   lose: [[[{ wave: 'saw', f: [233, 225], dur: 0.35, lp: 1100, decay: 1 }, { wave: 'saw', f: [220, 210], at: 0.4, dur: 0.35, lp: 1100, decay: 1 }, { wave: 'saw', f: [207, 196], at: 0.8, dur: 0.35, lp: 1100, decay: 1 }, { wave: 'saw', f: [196, 130], at: 1.2, dur: 0.9, lp: 900, decay: 1, vib: [6, 0.04] }]], 0.55],
   down: [[[{ wave: 'saw', f: [330, 90], dur: 0.7, lp: 900, decay: 0.5 }, { at: 0.55, lp: 500, dur: 0.2, gain: 1 }]], 0.6],
   revive: [[[tone(440, 0, 0.14), tone(554, 0.09, 0.14), tone(659, 0.18, 0.14), tone(880, 0.27, 0.45)]], 0.5],
+  // --- random events ---
+  thunder: [[
+    [{ hp: 1500, dur: 0.12, gain: 1.1, drive: 3, attack: 0.0004 }, { at: 0.05, bp: [[2600, 500], 0.8], dur: 0.35, am: [31, 0.8], gain: 1, drive: 2.5 }, thud(92, 24, 1.1, 1.5), { at: 0.08, lp: 420, dur: 2.6, am: [6.5, 0.7], gain: 1.5, decay: 1.1, drive: 2 }],
+    [{ hp: 1200, dur: 0.09, gain: 1, drive: 3, attack: 0.0004 }, { at: 0.12, hp: 900, dur: 0.16, gain: 0.8, drive: 3 }, thud(80, 22, 1.3, 1.4), { at: 0.1, lp: 360, dur: 3, am: [5, 0.75], gain: 1.6, decay: 1.3, drive: 2 }],
+  ], 0.95],
+  thunder_far: [[
+    [{ lp: 210, dur: 3.2, am: [4.2, 0.75], gain: 1.4, attack: 0.25, decay: 1.5, drive: 2 }, { wave: 'sine', f: [52, 28], dur: 2.4, gain: 0.7, attack: 0.3 }],
+    [{ lp: 170, dur: 3.6, am: [3.1, 0.8], gain: 1.4, attack: 0.4, decay: 1.7, drive: 2 }, { at: 0.9, lp: 260, dur: 1.8, am: [6, 0.7], gain: 0.8, attack: 0.2, decay: 0.8 }],
+  ], 0.7],
+  crackle: [[[{ hp: 3200, dur: 2.3, am: [27, 1], gain: 0.7, attack: 0.5, decay: 3 }, { wave: 'saw', f: [90, 260], dur: 2.3, lp: 1600, am: [50, 0.9], gain: 0.5, attack: 0.7, decay: 3 }, ...[0.2, 0.55, 0.8, 1.1, 1.3, 1.5, 1.7, 1.85, 2, 2.1].map((at) => clickAt(at, 3600, 1.2))]], 0.6],
+  sparkle: [[
+    [[2093, 0], [2637, 0.07], [3136, 0.14], [4186, 0.22]].map(([f, at]) => tone(f, at, 0.28, 0.7, 'sine')),
+    [[3136, 0], [2637, 0.08], [3520, 0.16], [4699, 0.25]].map(([f, at]) => tone(f, at, 0.28, 0.7, 'sine')),
+  ], 0.34],
+  plane: [[[{ wave: 'saw', f: [104, 78], dur: 7, lp: 700, am: [23, 0.55], gain: 1, attack: 2.6, decay: 3.2, drive: 2 }, { wave: 'saw', f: [157, 117], dur: 7, lp: 900, am: [19, 0.5], gain: 0.5, attack: 2.8, decay: 3 }, { lp: 520, dur: 7, gain: 0.5, attack: 3, decay: 3 }]], 0.7],
+  crate_open: [[[thud(150, 60, 0.18, 1), { bp: [1500, 2], dur: 0.12, gain: 0.8, drive: 2 }, { wave: 'saw', f: [210, 420], at: 0.1, dur: 0.22, lp: 1700, am: [38, 0.6], gain: 0.4 }, tone(784, 0.32, 0.16), tone(1175, 0.44, 0.4)]], 0.6],
   tick: [[[tone(1800, 0, 0.04, 1, 'sine')]], 0.35],
   click: [[[clickAt(0, 2200)]], 0.3],
 
@@ -387,6 +403,18 @@ export function sawLoop(rate) {
   return normalize(seamless(out, rate, 0.08), 0.65);
 }
 
+/** Six seconds of rain, blizzard or night, without a seam. */
+export function weatherLoop(kind, rate) {
+  const random = seeded(kind === 'rain' ? 61 : kind === 'night' ? 63 : 62), length = Math.floor(rate * 6), noise = () => Float32Array.from({ length }, () => random() * 2 - 1), out = new Float32Array(length);
+  if (kind === 'night') { // crickets, two of them, and a little air
+    const air = filter(noise(), rate, 'lp', () => 260, 0.8);
+    for (let i = 0; i < length; i++) { const t = i / rate, a = (t * 1.5) % 1, b = (t * 1.1666667 + 0.4) % 1; out[i] = air[i] * 0.5 + (a < 0.3 ? 0.13 * Math.sin(TAU * 4300 * t) * Math.max(0, Math.sin(TAU * 30 * t)) * Math.sin(Math.PI * a / 0.3) : 0) + (b < 0.24 ? 0.08 * Math.sin(TAU * 3900 * t) * Math.max(0, Math.sin(TAU * 25 * t)) * Math.sin(Math.PI * b / 0.24) : 0); }
+    return normalize(seamless(out, rate), 0.35);
+  }
+  const wind = filter(noise(), rate, 'lp', (t) => 420 + 260 * Math.sin((TAU * t) / 6) + (kind === 'blizzard' ? 260 : 0), 1.1), drops = filter(noise(), rate, 'hp', () => (kind === 'rain' ? 1700 : 3800), 0.7);
+  for (let i = 0; i < length; i++) out[i] = wind[i] * (kind === 'rain' ? 0.7 : 1.5) * (0.7 + 0.3 * Math.sin(TAU * i / rate / 3)) + drops[i] * (kind === 'rain' ? 0.42 : 0.08);
+  return normalize(seamless(out, rate), 0.6);
+}
 /** Seamless lub-dub low-HP heartbeat cycle (0.9 s). */
 export function heartbeatLoop(rate) {
   const len = Math.floor(rate * 0.9);

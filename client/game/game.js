@@ -1,7 +1,7 @@
 // One running match on this client: local player, camera, weapons, sending state and drawing the rest.
 import * as THREE from 'three';
 import { createWorld } from '../../shared/world.js';
-import { ANIMALS, EVENTS, F, FFA_MODE, GADGETS, HUNTER, LOADOUT, MODES, MOUNTED, NET_HZ, TRUCK, UPGRADES, WEAPONS } from '../../shared/defs.js';
+import { ANIMALS, F, FFA_MODE, GADGETS, HUNTER, LOADOUT, MODES, MOUNTED, NET_HZ, TRUCK, UPGRADES, WEAPONS } from '../../shared/defs.js';
 import { createActors, strideLength } from './actors.js';
 import { createArms } from './arms.js';
 import { createAnimalState, endBurrow, resetAnimal, startAbility, startSpecial, stepAnimal, stopDash } from './animal.js';
@@ -10,6 +10,7 @@ import { createCarcasses, createProjectiles } from './objects.js';
 import { createDelay } from './history.js';
 import { createEvents } from './events.js';
 import { createGadgets } from './gadgets.js';
+import { createHappenings } from './happenings.js';
 import { createTruckGear } from './truckGear.js';
 import { createHunterState, leanOffset, resetHunter, stepHunter } from './player.js';
 import { createInteract } from './interact.js';
@@ -104,7 +105,7 @@ export function createGame(ctx) {
   const screenFx = { hurt: 0, speed: 0, scope: 0, slow: 0, down: 0, underwater: 0 };
   const spot = new THREE.Vector3(), listener = [0, 0, 0];
   const setting = (key, fallback) => ui.settings[key] ?? fallback;
-  let crouchOn = false, aimOn = false, stopIn = 0, hitStop = 0, hurt = 0, lastTs = 0, killer = null, killcamSeen = false, chooseAt = 0, eventShown;
+  let crouchOn = false, aimOn = false, stopIn = 0, hitStop = 0, hurt = 0, lastTs = 0, killer = null, killcamSeen = false, chooseAt = 0;
 
   const rules = () => MODES[R?.mode] ?? MODES.teams;
   /** May I hurt this actor? In a solo mode everybody but me is an enemy. */
@@ -196,7 +197,8 @@ export function createGame(ctx) {
     dispose,
   };
   const arms = game.arms = createArms(game, { ...ctx, viewModel, relock });
-  const events = Object.assign(createEvents(game, ctx), arms.events);
+  const happen = game.happen = createHappenings({ map, scene, camera, mapView, fx, actors, vehicle, audio, ui, net, mods, state: game });
+  const events = Object.assign(createEvents(game, ctx), arms.events, happen.events);
   const run = (e) => events[e.t]?.(e);
   game.onEvents = (list) => { for (const e of list) if (WITH_PICTURE.has(e.t) && e.id !== net.id) wait(lastTs, e); else run(e); };
   function onShots(ts, list) { for (const e of list) if (e.id !== net.id) wait(ts, e); }
@@ -221,7 +223,7 @@ export function createGame(ctx) {
     vehicle.setOwner(R.truck.owner === net.id);
     const ground = zone.sync(R);
     if (ground) moveZone(ground, before);
-    if (R.event?.id !== eventShown) { eventShown = R.event?.id; announceEvent(); }
+    happen.sync(R, me);
     if (!me) return;
 
     if (!was || was.role !== me.role || was.species !== me.species) changeBody(was);
@@ -322,17 +324,6 @@ export function createGame(ctx) {
     if (m.c?.length) carcasses.snapshot(m.c);
   }
 
-  /** Something special about this round. A map view without setEvent gets a plain fog. */
-  let clearFog = null;
-  function announceEvent() {
-    if (mapView.setEvent) mapView.setEvent(eventShown ?? null);
-    else if (scene.fog) {
-      clearFog ??= [scene.fog.near, scene.fog.far];
-      const thick = eventShown === 'fog';
-      scene.fog.near = thick ? 4 : clearFog[0]; scene.fog.far = thick ? EVENTS.fog.far : clearFog[1];
-    }
-  }
-
   // ---- Menus --------------------------------------------------------------------------------------------------
 
   const shopDistance = () => Math.hypot(body.p[0] - map.shop.x, body.p[2] - map.shop.z);
@@ -406,6 +397,7 @@ export function createGame(ctx) {
 
     let use = interact.find(me, R, feet, body.yaw);
     if (gadgets.riding || me.seat == null && !use.hold && (!use.press || use.press.a === 'drop')) use = gadgets.find(me, feet) ?? use;
+    if (!gadgets.riding) use = happen.find(me, feet) ?? use;
     prompt = me.seat != null && time - seatedAt > EXIT_HINT ? null : use.prompt;
     if (take('KeyF') && use.press) { if (use.press.a === 'zip') grabRope(); else if (use.press.a === 'letgo') gadgets.letGo(body, true); else net.send({ t: 'act', ...use.press }); if (use.press.a === 'pickup' || use.press.a === 'steal') audio.play('pickup'); }
     if (use.hold && input.held('KeyF')) startHold(use.hold);
@@ -568,7 +560,7 @@ export function createGame(ctx) {
         driver.throttle = active ? keys.forward : 0; driver.steer = active ? -keys.right : 0; driver.handbrake = active && keys.jump;
         drive = driver;
       }
-      vehicle.step(drive, STEP, R.truck.up.engine, gear.nitro);
+      vehicle.step(drive, STEP, R.truck.up.engine, gear.nitro, happen.grip);
       gadgets.truck(vehicle.sim);
     }
     const pose = vehicle.own ? vehicle.sim : vehicle.view;
@@ -643,7 +635,7 @@ export function createGame(ctx) {
     while (accumulator >= STEP) { step(active); accumulator -= STEP; }
     const alpha = accumulator / STEP;
     vehicle.update(dt, alpha, R?.truck, camera.position);
-    actors.revealed = me?.role === 'animal' && time < revealUntil && (rules().solo ? isFoe : true);
+    actors.revealed = me?.role === 'animal' && time < revealUntil && (rules().solo ? isFoe : true) || happen.smells && happen.scent;
     const renderTime = net.now() - delay.value;
     actors.update(dt, renderTime, time, camera.position);
     runLater(renderTime);
@@ -660,7 +652,7 @@ export function createGame(ctx) {
     if (viewModel.group.visible && me.role === 'hunter' && me.seat == null) aimCamera(); // the recoil of this frame's shot is seen in this frame
     shooting.update(dt, body.v);
     carcasses.update(dt, net.id, camera, game.alive && !(chase && me.seat === 0));
-    fx.update(dt);
+    fx.update(dt); happen.update(dt, time);
     mapView.update(dt, camera, time);
     listener[0] = camera.position.x; listener[1] = camera.position.y; listener[2] = camera.position.z;
     audio.setListener(listener, camera.rotation.y);
@@ -868,6 +860,7 @@ export function createGame(ctx) {
     }
     if (!isHunter && game.alive) for (const b of zone.burrows(feet)) mark('burrow', b.x, b.z, b.name);
     if (vehicle.ready && me.seat == null) mark('truck', vehicle.view.p[0], vehicle.view.p[2]);
+    happen.marks(mark);
     const reveal = !isHunter && time < revealUntil;
     for (const a of actors.list.values()) {
       if (a.visible && !a.self && (a.id === wantedOne.id && time < wantedOne.until || reveal && (rules().solo ? a.id < 100 : a.kind === 'hunter'))) { mark('hunter', a.pos[0], a.pos[2], a.name); continue; }
@@ -897,7 +890,7 @@ export function createGame(ctx) {
     if (ui.map?.open) drawMap(isHunter);
   }
 
-  const mapState = { me: { x: 0, z: 0, yaw: 0 }, zone: null, shop: map.shop, truck: { x: 0, z: 0 }, mates: [], burrows: null };
+  const mapState = { me: { x: 0, z: 0, yaw: 0 }, zone: null, shop: map.shop, truck: { x: 0, z: 0 }, mates: [], burrows: null, things: [] };
   function drawMap(isHunter) {
     const s = mapState;
     s.me.x = camera.position.x; s.me.z = camera.position.z; s.me.yaw = camera.rotation.y;
@@ -905,6 +898,7 @@ export function createGame(ctx) {
     s.truck.x = vehicle.view.p[0]; s.truck.z = vehicle.view.p[2];
     s.mates.length = 0;
     for (const a of actors.list.values()) if (a.team === me.team && a.visible && !a.self && a.id < 100) s.mates.push({ x: a.pos[0], z: a.pos[2], yaw: a.pos[3] ?? 0, name: a.name, down: a.st === 'down' });
+    s.things.length = 0; happen.marks((kind, x, z) => s.things.push({ kind, x, z }));
     ui.map.draw(performance.now(), s);
   }
   /** Progress of a held action from the server. */
@@ -950,7 +944,7 @@ export function createGame(ctx) {
     renderer.onResize = null;
     killcam.stop(); later.length = 0; ui.map?.show(false); arms.clear();
     renderer.setFx?.(NO_FX); audio.heartbeat?.(0); audio.setMusic?.(null);
-    gadgets.dispose(); gear.dispose();
+    gadgets.dispose(); gear.dispose(); happen.dispose();
     moods.clear(); actors.clear(); carcasses.clear(); projectiles.clear(); vehicle.dispose(); mapView.dispose();
     audio.setAmbient(null);
     fx.dispose();
