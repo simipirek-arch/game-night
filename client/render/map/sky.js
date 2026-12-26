@@ -80,7 +80,7 @@ function skyFragment(forEnv) {
       if (uStorm > 0.0) {
         vec2 p = d.xz / (y + 0.22); float a = fbm(p * 0.7 + vec2(uTime * 0.045, uTime * 0.02)), b = fbm(p * 1.9 - vec2(uTime * 0.03, 0.0) + a);
         vec3 dark = mix(vec3(0.075, 0.085, 0.105), vec3(0.27, 0.30, 0.35), smoothstep(0.3, 0.75, a * 0.65 + b * 0.35));
-        dark += uFlash * vec3(0.8, 0.88, 1.1) * (0.35 + b);
+        dark += uFlash * vec3(0.5, 0.56, 0.7) * (0.35 + b);
         col = mix(col, mix(uFog, dark, open), uStorm);
       }`}
 

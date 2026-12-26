@@ -22,7 +22,7 @@ function crate() {
   for (const x of [-0.6, 0.6]) for (const z of [-0.6, 0.6]) b.box(0.16, 1.05, 0.16, S, [x, 0.52, z]);
   for (const y of [0.1, 0.94]) for (const s of [-0.62, 0.62]) b.box(1.36, 0.13, 0.13, S, [0, y, s]).box(0.13, 0.13, 1.36, S, [s, y, 0]);
   b.box(1.4, 0.06, 0.24, 0xe6b422, [0, 1.0, 0]).box(0.24, 0.06, 1.4, 0xe6b422, [0, 1.005, 0]);
-  for (const s of [-1, 1]) b.box(0.5, 0.3, 0.02, 0xf1ead2, [0, 0.55, s * 0.66]).box(0.34, 0.07, 0.03, 0xb3261b, [0, 0.55, s * 0.665]).box(0.07, 0.22, 0.03, 0xb3261b, [0, 0.55, s * 0.665]);
+  for (const s of [-1, 1]) b.box(0.5, 0.3, 0.02, 0xf1ead2, [0, 0.55, s * 0.66]).box(0.07, 0.15, 0.03, 0xb3261b, [0, 0.59, s * 0.665]).box(0.07, 0.05, 0.03, 0xb3261b, [0, 0.46, s * 0.665]);
   b.tube(0.06, 0.06, 0.34, 0xd0281e, [0.5, 1.17, 0.5]);
   return b.build();
 }
@@ -105,8 +105,8 @@ export function createHappeningView(scene, map, fx) {
   eyeGeo.setAttribute('position', new THREE.BufferAttribute(eyeAt, 3).setUsage(THREE.DynamicDrawUsage)); eyeGeo.setAttribute('aCol', new THREE.BufferAttribute(eyeCol, 4).setUsage(THREE.DynamicDrawUsage));
   const eyeMat = own(new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uH: { value: 700 } },
-    vertexShader: 'attribute vec4 aCol; uniform float uH; varying vec3 vC; void main(){ vec4 mv = viewMatrix * vec4(position, 1.); float d = -mv.z; vC = aCol.rgb * smoothstep(95., 45., d); mv.z += .28; gl_Position = projectionMatrix * mv; gl_PointSize = clamp(aCol.a * uH / max(d, .3), 2.2, 90.); }',
-    fragmentShader: `varying vec3 vC; void main(){ float r = length(gl_PointCoord - .5) * 2.; if (r > 1.) discard; gl_FragColor = vec4(vC * (smoothstep(.45, .25, r) * 1.6 + pow(1. - r, 3.) * .7), 1.);
+    vertexShader: 'attribute vec4 aCol; uniform float uH; varying vec3 vC; void main(){ vec4 mv = viewMatrix * vec4(position, 1.); float d = -mv.z; vC = aCol.rgb * smoothstep(95., 45., d); mv.z += .5; gl_Position = projectionMatrix * mv; gl_PointSize = clamp(aCol.a * uH / max(d, .3), 3.2, 90.); }',
+    fragmentShader: `varying vec3 vC; void main(){ float r = length(gl_PointCoord - .5) * 2.; if (r > 1.) discard; gl_FragColor = vec4(vC * (smoothstep(.45, .25, r) * 2.2 + pow(1. - r, 2.) * 1.1), 1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
     }`,
@@ -123,6 +123,9 @@ export function createHappeningView(scene, map, fx) {
 
   group.traverse((o) => { if (o !== group && o.isMesh && o.material !== solid) o.castShadow = o.receiveShadow = false; });
   scene.add(group);
+  // Until the match runs everything is shown, so that loading draws and thereby compiles it once.
+  const parts = [...group.children]; let warm = true;
+  group.traverse((o) => { o.visible = true; o.frustumCulled = false; });
 
   const near = (p, camera, r) => Math.hypot(p.x - camera.position.x, p.z - camera.position.z) < r;
   function smoke(p, hex, size, life, rise, alpha = 0.8) {
@@ -139,6 +142,8 @@ export function createHappeningView(scene, map, fx) {
   }
 
   return {
+    /** Before anything else is called in a match: hides what was shown for the compiler. */
+    begin() { if (warm) { warm = false; for (const o of parts) o.visible = false; } },
     /** list = R.drops, now = clock of the server. */
     drops(list, now, dt, camera) {
       for (const s of drops) if (s.d && !list?.some((d) => d.id === s.d.id)) { s.d = null; s.g.visible = false; }
@@ -153,7 +158,7 @@ export function createHappeningView(scene, map, fx) {
         s.g.visible = t >= 0;
         if (!s.g.visible) continue;
         const h = (1 - k) * AIRDROP.height * (1 - 0.12 * Math.sin(k * PI)), swing = Math.sin(now / 620) * 0.13 * (1 - k * k);
-        s.g.position.set(x + Math.sin(now / 900) * 2 * (1 - k), y + h, z);
+        s.g.position.set(x + Math.sin(now / 900) * 2 * (1 - k), y + h - 0.08, z);
         s.g.rotation.set(swing, d.yaw, swing * 0.7);
         s.box.visible = !(d.by && after > 0) || now % 240 < 150;
         s.canopy.visible = after < 1.4; s.canopy.scale.set(Math.min(1, t * 1.4) * (1 + Math.max(0, after) * 0.35), Math.min(1, t * 1.4) * Math.max(0.03, 1 - Math.max(0, after) * 0.75), Math.min(1, t * 1.4) * (1 + Math.max(0, after) * 0.35));
@@ -169,14 +174,14 @@ export function createHappeningView(scene, map, fx) {
     },
     unring(id) { for (const r of rings) if (r.id === id || id === undefined) { r.id = null; r.g.visible = false; } },
     /** Lightning down to p; far ones are only light. */
-    bolt(p, width = 0.16) {
+    bolt(p, width = 0.1) {
       let n = 0;
       const a = boltPos.array, quad = (x0, y0, z0, x1, y1, z1, w) => { if (n + 18 > a.length) return; for (const v of [[x0 - w, y0, z0], [x0 + w, y0, z0], [x1 + w, y1, z1], [x0 - w, y0, z0], [x1 + w, y1, z1], [x1 - w, y1, z1], [x0, y0, z0 - w], [x0, y0, z0 + w], [x1, y1, z1 + w], [x0, y0, z0 - w], [x1, y1, z1 + w], [x1, y1, z1 - w]]) { if (n + 3 > a.length) return; a[n++] = v[0]; a[n++] = v[1]; a[n++] = v[2]; } };
       const H = 95, S = 22; let x = p[0], y = p[1], z = p[2];
       for (let i = 1; i <= S; i++) {
         const j = width * 22 * (0.35 + i / S), nx = p[0] + (Math.random() - 0.5) * j + i * width * 3, ny = p[1] + H * i / S, nz = p[2] + (Math.random() - 0.5) * j;
         quad(x, y, z, nx, ny, nz, width * (0.6 + i / S));
-        if (i % 5 === 3) { let [bx, by, bz] = [nx, ny, nz]; for (let b = 0; b < 4; b++) { const cx = bx + (Math.random() - 0.2) * 5, cy = by - 3 - Math.random() * 3, cz = bz + (Math.random() - 0.5) * 6; quad(bx, by, bz, cx, cy, cz, width * 0.4); [bx, by, bz] = [cx, cy, cz]; } }
+        if (i > 6 && i % 5 === 3) { let [bx, by, bz] = [nx, ny, nz]; for (let b = 0; b < 4; b++) { const cx = bx + (Math.random() - 0.2) * 5, cy = by - 3 - Math.random() * 3, cz = bz + (Math.random() - 0.5) * 6; quad(bx, by, bz, cx, cy, cz, width * 0.4); [bx, by, bz] = [cx, cy, cz]; } }
         [x, y, z] = [nx, ny, nz];
       }
       a.fill(0, n); boltPos.needsUpdate = true; boltGeo.setDrawRange(0, n / 3); boltLeft = 0.3; boltMesh.visible = true;

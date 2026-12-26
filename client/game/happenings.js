@@ -25,6 +25,7 @@ export function createHappenings({ map, scene, camera, mapView, fx, actors, vehi
   /** News from the server. */
   const events = {
     bolt(e) {
+      view.begin();
       view.ring(e.id, e.p, e.time, time);
       audio.play('crackle', { pos: e.p, vol: 0.9 });
       if (me?.st === 'alive' && me.seat == null && from(e.p) < EVENTS.storm.radius + 2.2) ui.toast('Sem uhodí blesk, uteč z kruhu!', 'error');
@@ -75,7 +76,7 @@ export function createHappenings({ map, scene, camera, mapView, fx, actors, vehi
           const dx = camera.position.x - p[0], dz = camera.position.z - p[2], l = Math.hypot(dx, dz) || 1, face = (-sin * dx - cos * dz) / l;
           if (face < 0.15) continue;
           const h = a.spec.height, g = GLOW[a.species] ?? GLOW.wolf, k = Math.min(1, (face - 0.15) * 2) * amount, w = h * 0.075;
-          for (const s of [-w, w]) view.light(p[0] - sin * h * 0.18 + cos * s, p[1], p[2] - cos * h * 0.18 - sin * s, g[0] * k, g[1] * k, g[2] * k, 0.035 + h * 0.035);
+          for (const s of [-w, w]) view.light(p[0] - sin * h * 0.18 + cos * s, p[1], p[2] - cos * h * 0.18 - sin * s, g[0] * k, g[1] * k, g[2] * k, 0.09 + h * 0.06);
         }
       }
     }
@@ -91,6 +92,7 @@ export function createHappenings({ map, scene, camera, mapView, fx, actors, vehi
     get smells() { return weather === 'night' && me?.role === 'animal'; },
     /** New state of the server. */
     sync(next, player) {
+      view.begin();
       const first = R === null, over = R && (R.round !== next.round || R.half !== next.half);
       R = next; me = player;
       if (over) { view.unring(); gold = null; later.length = 0; }
@@ -117,7 +119,7 @@ export function createHappenings({ map, scene, camera, mapView, fx, actors, vehi
       if (gold) mark('gold', gold[0], gold[2], 'zlatá kachna');
     },
     update(dt, now) {
-      time = now;
+      time = now; view.begin();
       for (let i = later.length - 1; i >= 0; i--) if (later[i].at <= time) later.splice(i, 1)[0].run();
       camera.updateMatrixWorld();
       view.drops(R?.drops, net.now(), dt, camera);

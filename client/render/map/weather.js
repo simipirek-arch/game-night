@@ -26,7 +26,7 @@ function roofTexture(map) {
 }
 
 function createRain(map, snow) {
-  const most = COUNT.ultra, geo = new THREE.InstancedBufferGeometry(), at = new Float32Array(most * 4);
+  const most = COUNT.ultra * 1.5, geo = new THREE.InstancedBufferGeometry(), at = new Float32Array(most * 4);
   for (let i = 0; i < at.length; i++) at[i] = Math.random();
   geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, 0, 0, 1, 0, 0, 1, 1, 0, -1, 1, 0]), 3));
   geo.setIndex([0, 1, 2, 0, 2, 3]);
@@ -46,7 +46,7 @@ function createRain(map, snow) {
         float open = step(texture2D(uRoofs, w.xz / (2. * uHalf) + .5).r, w.y) * step(aAt.w * .96, uAmount);
         vA = open * smoothstep(.7, 2.4, d) * smoothstep(B * .5, B * .3, d) * uAmount;
         vC = vec2(position.x, position.y);
-        w += side * position.x * ${snow ? '(.018 + .02 * aAt.x)' : '.0055 * (1. + d * .09)'} - dir * position.y * ${snow ? '(.07 + .06 * aAt.y)' : '(.55 + .35 * aAt.y)'};
+        w += side * position.x * ${snow ? '(.022 + .026 * aAt.x)' : '.0055 * (1. + d * .09)'} - dir * position.y * ${snow ? '(.07 + .06 * aAt.y)' : '(.55 + .35 * aAt.y)'};
         gl_Position = vA > 0. ? projectionMatrix * viewMatrix * vec4(w, 1.) : vec4(0., 0., 9., 1.);
       }`,
     fragmentShader: `
@@ -58,8 +58,8 @@ function createRain(map, snow) {
       }`,
   });
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.name = 'rain'; mesh.frustumCulled = false; mesh.renderOrder = 6; mesh.visible = false;
-  return { mesh, u: mat.uniforms, setQuality(q) { geo.instanceCount = COUNT[q] ?? COUNT.high; }, dispose() { roofs.dispose(); geo.dispose(); mat.dispose(); } };
+  mesh.name = 'rain'; mesh.frustumCulled = false; mesh.renderOrder = 6; // shown until the first update, so that loading compiles it
+  return { mesh, u: mat.uniforms, setQuality(q) { geo.instanceCount = Math.round((COUNT[q] ?? COUNT.high) * (snow ? 1.5 : 1)); }, dispose() { roofs.dispose(); geo.dispose(); mat.dispose(); } };
 }
 
 /** tints = colours of shaders that paint with the light of the day by themselves (leaves, water, far hills). */
@@ -68,19 +68,19 @@ export function createWeather({ map, scene, look, sky, sun, hemi, fill, heightFo
   const base = { sun: sun.light.intensity, sunColor: sun.light.color.clone(), hemi: hemi.intensity, fill: fill.intensity, env: scene.environmentIntensity, lamps: H.uLitGain.value, tints: tints.map((c) => c.clone()), godColor: scene.userData.sunColor.clone() };
   const fogs = { storm: new THREE.Color(LOOK.storm.fog[0]), night: new THREE.Color(LOOK.night.fog[0]) };
   if (look.snow) fogs.storm.set(0x8d97a6);
-  let kind = null, vision = 0, seen = 0, flash = 0, settled = true;
+  let kind = null, vision = 0, seen = 0, flash = 0, settled = false;
 
   function apply() {
-    const { storm: s, night: n } = share, mix = (key) => (1 + (LOOK.storm[key] - 1) * s) * (1 + (LOOK.night[key] - 1) * n), glare = flash * flash, see = 1 + seen * n * 0.9;
+    const { storm: s, night: n } = share, mix = (key) => (1 + (LOOK.storm[key] - 1) * s) * (1 + (LOOK.night[key] - 1) * n), glare = flash * flash, see = 1 + seen * n * 1.4;
     sun.light.intensity = base.sun * mix('sun');
     sun.light.color.copy(base.sunColor).lerp(STORM_LIGHT, s).lerp(MOON, n);
-    hemi.intensity = base.hemi * mix('sky') * see + glare * 2.4;
+    hemi.intensity = base.hemi * mix('sky') * see + glare * 1.3;
     fill.intensity = base.fill * mix('sky') * see;
     scene.environmentIntensity = base.env * mix('env') * see;
     H.uLitGain.value = base.lamps * mix('lamps');
     tints.forEach((c, i) => { const b = base.tints[i]; c.setRGB(...['r', 'g', 'b'].map((k, j) => b[k] * (1 + (LOOK.storm.tint[j] - 1) * s) * (1 + (LOOK.night.tint[j] - 1) * n))); });
     scene.userData.sunColor.copy(base.godColor).multiplyScalar((1 - 0.85 * s) * (1 - 0.8 * n));
-    heightFog.setMood([[fogs.storm, LOOK.storm.fog[1] * s], [fogs.night, LOOK.night.fog[1] * n]], mix('near'), mix('far'), (1 - s) * (1 - 0.8 * n), glare * 0.5);
+    heightFog.setMood([[fogs.storm, LOOK.storm.fog[1] * s], [fogs.night, LOOK.night.fog[1] * n]], mix('near'), mix('far'), (1 - s) * (1 - 0.8 * n), glare * 0.3);
     U.uStorm.value = s; U.uNight.value = n; U.uFlash.value = glare;
     rain.u.uAmount.value = s; rain.u.uFlash.value = glare; rain.mesh.visible = s > 0;
   }
