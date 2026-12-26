@@ -2,6 +2,7 @@
 // automatic quality and dynamic resolution (autoQuality.js decides, this file carries it out), and gameplay screen FX.
 import * as THREE from 'three';
 import { createPostPipeline } from '../render/post/index.js';
+import { createFramePacing } from './framePacing.js';
 import { LADDER, createQualityControl, describeGpu, fixedLadder } from './autoQuality.js';
 
 const LEVELS = {
@@ -40,6 +41,8 @@ export function createRenderer(canvas) {
 
   const post = createPostPipeline(gl);
   const qualityListeners = new Set();
+  const pacing = createFramePacing(gl.getContext());
+  let blank = true; // a new size empties the canvas: the next picture must not be left out
 
   const gpu = readGpu(gl);
 
@@ -156,16 +159,24 @@ export function createRenderer(canvas) {
       post.precompile();
     },
 
-    /** Renders the scene using the active quality level's post-processing pipeline. */
-    render(scene, camera, dt = 0) {
+    /**
+     * Renders the scene using the active quality level's post-processing pipeline. Leaves the picture out while the
+     * graphics card is behind (framePacing.js), unless must is set; the last one stays on the screen then.
+     */
+    render(scene, camera, dt = 0, must = false) {
+      const since = pacing.begin(dt, must || blank);
+      if (since < 0) return;
       if (drawn?.scene !== scene) drawn = { scene, camera };
-      post.render(scene, camera, dt);
+      blank = false;
+      post.render(scene, camera, since);
+      pacing.end();
     },
 
-    /** Call once per drawn frame, pause = nobody is hunting. Makes the picture cheaper or better, see autoQuality.js. */
+    /** Call once per animation frame before render(); only drawn frames count. pause = nobody is hunting. Makes the picture cheaper or better, see autoQuality.js. */
     measure(dt, pause = false) {
-      if (coming) return;
-      const next = control.feed(dt, pause);
+      const took = pacing.measure(dt);
+      if (coming || !took) return;
+      const next = control.feed(took, pause);
       if (!next) return;
       changeTo(next);
       remember();
@@ -175,12 +186,14 @@ export function createRenderer(canvas) {
     /** The match is gone: nothing of it is kept or compiled any more. */
     release() {
       drawn = null;
+      pacing.reset();
       if (coming) { coming = null; const { tier, share } = control.state; applyTier(tier, share); }
     },
 
     dispose() {
       window.removeEventListener('resize', resize);
       qualityListeners.clear();
+      pacing.reset();
       warmTarget.dispose();
       post.dispose();
       gl.dispose();
@@ -196,6 +209,7 @@ export function createRenderer(canvas) {
     const pr = baseRatio() * scale;
     gl.setPixelRatio(pr);
     gl.setSize(window.innerWidth, window.innerHeight, false);
+    blank = true;
     post.setSize(Math.round(window.innerWidth * pr), Math.round(window.innerHeight * pr));
     r.onResize?.(window.innerWidth / window.innerHeight);
   }

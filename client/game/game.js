@@ -639,7 +639,8 @@ export function createGame(ctx) {
 
   // ---- Frame --------------------------------------------------------------------------------------------------
 
-  function frame(rawDt, draw) {
+  /** must = draw even if the graphics card is behind, see renderer.render(). */
+  function frame(rawDt, draw, must = false) {
     const dt = Math.min(rawDt, MAX_FRAME);
     time += dt;
     const active = !menuOpen() && input.active();
@@ -688,7 +689,7 @@ export function createGame(ctx) {
     if (pace.due(dt)) sendState();
     updateScreenFx(dt);
     if (!draw) return;
-    if (renderer.render) renderer.render(scene, camera, dt); else renderer.gl.render(scene, camera);
+    if (renderer.render) renderer.render(scene, camera, dt, must); else renderer.gl.render(scene, camera);
   }
 
   function updateScreenFx(dt) {

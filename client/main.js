@@ -229,7 +229,7 @@ const ROUND = 8, ROUND_MS = 500;
 function lookRound(g) {
   if (document.hidden) return;
   const { yaw, pitch } = g.body, from = performance.now();
-  for (let i = 1; i <= ROUND && performance.now() - from < ROUND_MS; i++) { g.look(yaw + i * Math.PI * 2 / ROUND, 0); g.frame(1 / 60, true); }
+  for (let i = 1; i <= ROUND && performance.now() - from < ROUND_MS; i++) { g.look(yaw + i * Math.PI * 2 / ROUND, 0); g.frame(1 / 60, true, true); }
   g.look(yaw, pitch);
 }
 
