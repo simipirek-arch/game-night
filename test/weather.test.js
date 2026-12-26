@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { createHeightFog } from '../client/render/map/fog.js';
 import { createWeather } from '../client/render/map/weather.js';
+import { createWorld } from '../shared/world.js';
+import { buildMap } from '../shared/maps/index.js';
 import { stepTruck, createTruckState, setTruckPose } from '../client/game/truck.js';
 
 function setup(snow = false) {
@@ -53,7 +55,12 @@ test('drops know the roofs', () => {
 });
 
 test('a wet road takes a part of the grip', () => {
-  const world = { heightAt: () => 0, groundAt: () => 0, raycast: () => null, moveBox: null };
-  const slide = (grip) => { const s = createTruckState(); setTruckPose(s, { p: [0, 0, 0], yaw: 0, pitch: 0, roll: 0 }, [6, 0, 0]); s.ground = true; try { stepTruck(s, { throttle: 0, steer: 0, handbrake: false }, 1 / 60, world, { engine: 0, grip }, () => {}); } catch { /* only the velocity counts */ } return Math.abs(s.slip); };
-  assert.ok(slide(0.85) > slide(1));
+  const map = buildMap('city'), world = createWorld(map), { x, z } = map.shop, noop = () => {};
+  const slide = (grip) => {
+    const s = createTruckState(), run = (n) => { for (let i = 0; i < n; i++) stepTruck(s, { throttle: 0, steer: 0, handbrake: false }, 1 / 120, world, { engine: 0, grip }, noop); };
+    setTruckPose(s, { p: [x, map.heightAt(x, z) + 0.05, z], yaw: 0, pitch: 0, roll: 0 }); run(60);
+    s.v[0] = 4; run(12);
+    return Math.abs(s.slip);
+  };
+  assert.ok(slide(0.85) > slide(1) * 1.02);
 });

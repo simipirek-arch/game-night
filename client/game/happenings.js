@@ -75,8 +75,8 @@ export function createHappenings({ map, scene, camera, mapView, fx, actors, vehi
         } else { // eyes throw the light back only at those they look at
           const dx = camera.position.x - p[0], dz = camera.position.z - p[2], l = Math.hypot(dx, dz) || 1, face = (-sin * dx - cos * dz) / l;
           if (face < 0.15) continue;
-          const h = a.spec.height, g = GLOW[a.species] ?? GLOW.wolf, k = Math.min(1, (face - 0.15) * 2) * amount, w = h * 0.075;
-          for (const s of [-w, w]) view.light(p[0] - sin * h * 0.18 + cos * s, p[1], p[2] - cos * h * 0.18 - sin * s, g[0] * k, g[1] * k, g[2] * k, 0.09 + h * 0.06);
+          const g = GLOW[a.species] ?? GLOW.wolf, k = Math.min(1, (face - 0.15) * 2) * amount, size = 0.11 + a.spec.height * 0.05, bones = a.model.bones;
+          for (const lid of [bones?.lidR, bones?.lidL]) if (lid) { const e = lid.matrixWorld.elements; view.light(e[12], e[13], e[14], g[0] * k, g[1] * k, g[2] * k, size); }
         }
       }
     }

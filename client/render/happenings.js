@@ -105,7 +105,7 @@ export function createHappeningView(scene, map, fx) {
   eyeGeo.setAttribute('position', new THREE.BufferAttribute(eyeAt, 3).setUsage(THREE.DynamicDrawUsage)); eyeGeo.setAttribute('aCol', new THREE.BufferAttribute(eyeCol, 4).setUsage(THREE.DynamicDrawUsage));
   const eyeMat = own(new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { uH: { value: 700 } },
-    vertexShader: 'attribute vec4 aCol; uniform float uH; varying vec3 vC; void main(){ vec4 mv = viewMatrix * vec4(position, 1.); float d = -mv.z; vC = aCol.rgb * smoothstep(95., 45., d); mv.z += .5; gl_Position = projectionMatrix * mv; gl_PointSize = clamp(aCol.a * uH / max(d, .3), 3.2, 90.); }',
+    vertexShader: 'attribute vec4 aCol; uniform float uH; varying vec3 vC; void main(){ vec4 mv = viewMatrix * vec4(position, 1.); float d = -mv.z; vC = aCol.rgb * smoothstep(95., 45., d); mv.z += .16; gl_Position = projectionMatrix * mv; gl_PointSize = clamp(aCol.a * uH / max(d, .3), 3.2, 90.); }',
     fragmentShader: `varying vec3 vC; void main(){ float r = length(gl_PointCoord - .5) * 2.; if (r > 1.) discard; gl_FragColor = vec4(vC * (smoothstep(.45, .25, r) * 2.2 + pow(1. - r, 2.) * 1.1), 1.);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
