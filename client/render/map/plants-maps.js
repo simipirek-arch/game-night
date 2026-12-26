@@ -31,6 +31,15 @@ function crown(m, r, [x, y, z], R, sy, n, size, cell, low, high) {
   }
 }
 const limb = (m, a, b, r0, r1, c, seg = 6) => m.tube('leaf', a, b, r0, r1, seg, c, { caps: false });
+/** Dark flecks in the white bark of the birch: thin slivers that lie on the trunk made by `broad` (h 5, rad 0.17). */
+function birch(m, r) {
+  if (m.lean) return;
+  for (let i = 0; i < 26; i++) {
+    const y = 0.15 + r() * 4, low = y < 2.75, t = low ? y / 2.75 : (y - 2.75) / 2.25, q = (low ? 0.196 - 0.06 * t : 0.136 - 0.068 * t) + 0.003, ox = low ? 0 : 0.1 * t, oz = low ? 0 : 0.05 * t, a = r() * 6.283, w = 0.35 + r() * 0.75, h = 0.012 + r() * 0.03;
+    const P = (e, d) => [ox + Math.cos(e) * q, y + d, oz - Math.sin(e) * q], N = [Math.cos(a), 0.2, -Math.sin(a)];
+    m.poly('leaf', [P(a - w, 0), P(a, -h), P(a + w, 0), P(a, h)], null, [0.045, 0.038, 0.032], [N, N, N, N]);
+  }
+}
 /** Broadleaved tree: trunk, boughs and a crown at the end of each. */
 function broad(m, r, { h, rad, bark, boughs, R, low, high, cards, size = 1.9, cell = BROAD, sy = 0.72, spread = 1.9 }) {
   limb(m, [0, 0, 0], [0, h * 0.55, 0], rad * 1.15, rad * 0.8, bark, 8); limb(m, [0, h * 0.55, 0], [0.1, h, 0.05], rad * 0.8, rad * 0.4, bark, 7);
@@ -45,7 +54,7 @@ function blades(m, r, n, h, w, lean, c0, c1, spread = 0.32) {
 
 const BUILD = {
   autumn: (m, r) => broad(m, r, { h: 4.2, rad: 0.28, bark: 0x5c4636, boughs: 4, R: 1.85, low: 0x9c3a16, high: 0xf0982e, cards: 30 }),
-  gold: (m, r) => { broad(m, r, { h: 5, rad: 0.17, bark: 0xd8d2c4, boughs: 3, R: 1.5, low: 0xb58a1c, high: 0xf7d650, cards: 30, size: 1.5, sy: 1.15, spread: 1.1 }); for (let i = 0; i < 7; i++) m.tube('leaf', [0, 0.5 + i * 0.6, 0], [0, 0.56 + i * 0.6, 0], 0.2 - i * 0.008, 0.2 - i * 0.008, 7, 0x3a342e, { caps: false }); },
+  gold: (m, r) => { broad(m, r, { h: 5, rad: 0.17, bark: 0xd8d2c4, boughs: 3, R: 1.5, low: 0xb58a1c, high: 0xf7d650, cards: 30, size: 1.5, sy: 1.15, spread: 1.1 }); birch(m, r); },
   oak: (m, r) => broad(m, r, { h: 4.4, rad: 0.42, bark: 0x4f4032, boughs: 5, R: 2.15, low: 0x55601f, high: 0xb9a53c, cards: 28, size: 2.1, spread: 2.5 }),
   pine(m, r) { limb(m, [0, 0, 0], [0.5, 4, 0.1], 0.28, 0.2, 0x7a5a44, 7); limb(m, [0.5, 4, 0.1], [0.3, 7.6, 0], 0.2, 0.09, 0x96694a, 6); for (const [x, y, z, R] of [[0.3, 8, 0, 1.6], [1.7, 6.9, 0.5, 1.2], [-1.2, 7.2, -0.5, 1.2], [0.2, 6.6, -1.4, 1]]) { limb(m, [0.4, 5.6, 0], [x, y - 0.2, z], 0.09, 0.05, 0x96694a, 4); crown(m, r, [x, y, z], R, 0.45, 26, 1.5, FINE, 0x2c4a2c, 0x86a457); } },
   mangrove(m, r) {

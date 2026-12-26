@@ -42,7 +42,9 @@ export async function createMapView(map, scene, { quality = 'high', renderer = n
     sunDir: scene.userData.sunDir,
     sunColor: scene.userData.sunColor,
     fogEvent: scene.userData.fogEvent,
+    ground: scene.userData.ground,
   };
+  scene.userData.ground = { heightAt: map.heightAt, typeAt: map.groundType, snow: !!look.snow }; // for dust and footprints
 
   // Atmospheric height fog with Mie sun scattering + dense 'fog' weather event
   const heightFog = own(createHeightFog(map, scene));
@@ -297,6 +299,7 @@ export async function createMapView(map, scene, { quality = 'high', renderer = n
       scene.userData.sunDir = previous.sunDir;
       scene.userData.sunColor = previous.sunColor;
       scene.userData.fogEvent = previous.fogEvent;
+      scene.userData.ground = previous.ground;
     },
   };
   view.setQuality(quality);

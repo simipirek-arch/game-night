@@ -208,7 +208,12 @@ const REFLECTION = `
 #endif
 #if defined(RE_IndirectDiffuse)
 { // light caught in fur and cloth at grazing angles
-  float rim = pow(1.0 - clamp(dot(geometryViewDir, geometryNormal), 0.0, 1.0), 3.0);
+  float facing_ = 1.0 - clamp(dot(geometryViewDir, geometryNormal), 0.0, 1.0), rim = pow(facing_, 3.0);
+  #ifndef VIEW_MODEL // seen from outside: a bright edge from the sky and a floor of light set the body off against dark woods and doorways
+    vec3 sky_ = irradiance * RECIPROCAL_PI;
+    reflectedLight.indirectDiffuse += smoothstep(0.0, 0.3, sFuzz) * smoothstep(0.55, 0.95, facing_) * (0.55 + 0.45 * inverseTransformDirection(geometryNormal, viewMatrix).y) * (sky_ * 0.38 + 0.05) * (0.35 + material.diffuseColor);
+    reflectedLight.indirectDiffuse += material.diffuseColor * max(0.0, 0.34 - dot(sky_, vec3(0.3333)));
+  #endif
   #ifdef VIEW_MODEL // what the player holds stays readable with the sun in front of him
     reflectedLight.indirectDiffuse += material.diffuseColor * max(0.0, 0.5 - dot(irradiance, vec3(0.3333)) * RECIPROCAL_PI) * (0.62 + 0.3 * geometryNormal.y);
   #endif
@@ -257,7 +262,7 @@ const standard = (params, options) => patch(new THREE.MeshStandardMaterial({ ver
 export const bodyMaterial = standard();
 export const furMaterial = standard({}, { shell: true });
 /** Swapped in for a few frames after a hit; same program as bodyMaterial. */
-const FLASH = { emissive: 0xff5a4a, emissiveIntensity: 0.9 };
+const FLASH = { emissive: 0xff5038, emissiveIntensity: 0.5 }; // the form stays visible under it
 export const flashMaterial = standard(FLASH);
 export const furFlashMaterial = standard(FLASH, { shell: true });
 /** Boar with a thick skin: glowing bronze, seen from afar. The view version is for the boar itself. */
