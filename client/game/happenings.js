@@ -123,7 +123,8 @@ export function createHappenings({ map, scene, camera, mapView, fx, actors, vehi
       for (let i = later.length - 1; i >= 0; i--) if (later[i].at <= time) later.splice(i, 1)[0].run();
       camera.updateMatrixWorld();
       view.drops(R?.drops, net.now(), dt, camera);
-      for (const d of R?.drops ?? []) if (net.now() - d.at > (AIRDROP.plane - 3.4) * 1000 && net.now() < d.land && !heard.has(d.id)) { heard.add(d.id); audio.play('plane', { pos: [d.p[0], d.p[1] + 40, d.p[2]], vol: 1 }); }
+      for (const d of R?.drops ?? []) if (net.now() - d.at > (AIRDROP.plane - 3.4) * 1000 && net.now() < d.land && !heard.has(d.at)) { heard.add(d.at); // the numbers of the crates start again in every round
+        audio.play('plane', { pos: [d.p[0], d.p[1] + 40, d.p[2]], vol: 1 }); }
       if (weather === 'storm' && (farBolt -= dt) < 0) {
         farBolt = 5 + Math.random() * 8;
         const a = Math.random() * 6.283, d = 160 + Math.random() * 260, p = [camera.position.x + Math.cos(a) * d, 0, camera.position.z + Math.sin(a) * d];

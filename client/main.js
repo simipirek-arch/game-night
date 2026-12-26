@@ -189,11 +189,24 @@ async function load(msg) {
   game = next; gameMatch = msg.match;
   pendingGame = null;
   for (const m of mine.queue) route(m);
+  lookRound(game);
   ui.loading?.(1, '');
   ui.screen('game');
   renderer.settle(4);
   input.clearPresses(); // mouse movement from the lobby must not turn the view
   if (!game.menuOpen) input.lock();
+}
+
+/**
+ * A few whole pictures in all directions behind the loading screen: whatever the graphics driver leaves for the first real use happens here and not when
+ * somebody first turns his head. A slow machine draws fewer of them.
+ */
+const ROUND = 8, ROUND_MS = 500;
+function lookRound(g) {
+  if (document.hidden) return;
+  const { yaw, pitch } = g.body, from = performance.now();
+  for (let i = 1; i <= ROUND && performance.now() - from < ROUND_MS; i++) { g.look(yaw + i * Math.PI * 2 / ROUND, 0); g.frame(1 / 60, true); }
+  g.look(yaw, pitch);
 }
 
 function route(m) {

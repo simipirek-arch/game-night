@@ -523,6 +523,9 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0 0.35em; border: 0.1rem
 .toasts .toast-good { background: var(--moss); }
 
 .banner { position: absolute; left: 50%; top: 22%; transform: translateX(-50%) rotate(-1.2deg); max-width: 56rem; width: max-content; text-align: center; padding: 0.5rem 2.6rem 0.7rem; background: var(--wood); border: 0.2rem solid var(--cream); outline: 0.3rem solid var(--wood); box-shadow: 0.6rem 0.6rem 0 rgb(0 0 0 / 0.5); }
+/* Below the event, the task and the compass. */
+.game:has(.round-event:not([hidden])) .banner { top: max(22%, 13.2rem); }
+.game:has(.banner:not([hidden])) .place { visibility: hidden; }
 .banner-title { font: 3rem/1.1 var(--display); text-transform: uppercase; color: var(--sun); text-shadow: var(--drop); }
 .banner-sub { font-size: 1.05rem; }
 .banner.show { animation: stamp 0.35s cubic-bezier(0.2, 1.6, 0.4, 1); }

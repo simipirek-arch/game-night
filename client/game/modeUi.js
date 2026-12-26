@@ -27,6 +27,10 @@ const CSS = `
 .gm-stats { display: flex; flex-wrap: wrap; gap: 0.6rem; } .gm-stats div { background: var(--wood-2); border-radius: 0.3rem; padding: 0.35rem 0.9rem; } .gm-stats b { display: block; font: 1.6rem/1.1 var(--display); color: var(--sun); }
 .gm-foot { display: flex; align-items: center; gap: 1rem; justify-content: space-between; }
 .gm-pick { position: absolute; left: 50%; top: 19%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 0.3rem; z-index: 5; text-shadow: var(--outline); } .gm-pick .btn.on { background: var(--sun); color: var(--ink); }
+.gm-label b { color: var(--sun); }
+/* The banner under whatever is at the top just now. */
+#ui.gm-on:has(.gm-goal:not([hidden])) .banner { top: max(22%, 12.6rem); } #ui.gm-on:has(.gm-boss:not([hidden])) .banner { top: max(22%, 15.8rem); } #ui.gm-on:has(.gm-pick:not([hidden])) .banner { top: max(22%, 14.4rem); }
+#ui.gm-on:has(.gm-pick:not([hidden])):has(.banner:not([hidden])) .species h2 { visibility: hidden; }
 `;
 const clock = (s) => { const n = Math.max(0, Math.ceil(s)); return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`; };
 const own = (mode) => mode === 'ffa' || mode === 'coop';
@@ -47,7 +51,7 @@ export function installModes(ui, root, { emit, myId, host }) {
   root.append(layer);
 
   const { hud, scoreboard, matchEnd, species, lobby, screen } = ui;
-  let phaseKey = '', rankKey = '', boardKey = '', endsAt = 0, mode = 'teams', last = null, countdown = null;
+  let labelKey = '', phaseKey = '', rankKey = '', boardKey = '', endsAt = 0, mode = 'teams', last = null, countdown = null;
   function setMode(next) {
     mode = next;
     root.classList.toggle('gm-on', own(next));
@@ -121,6 +125,7 @@ export function installModes(ui, root, { emit, myId, host }) {
       return R.phase === 'live' ? [R.wave.name, R.wave.desc] : null;
     }
     if (R.phase === 'prep') return ['Všichni proti všem', `Vyber si, za koho budeš (N). Lovec za ${FFA_MODE.points.hunterKill}, zvíře za ${FFA_MODE.points.animalKill} body.${R.zone ? ` Loví se: ${R.zone.name}, mapa je na M.` : ''}`];
+    if (R.phase === 'live' && R.event) return [`Boj začal: ${R.event.name}!`, R.event.desc];
     return R.phase === 'live' ? ['Boj začal!', me.role === 'hunter' ? 'Střílej všechno, co se hýbe. Úlovky nos do výkupu.' : 'Zabíjej lovce i zvěř a žer úlovky.'] : null;
   }
   ui.hud = (state) => {
@@ -136,7 +141,8 @@ export function installModes(ui, root, { emit, myId, host }) {
   };
   function paint(R, me) {
     setShown(top, R.phase !== 'matchEnd');
-    setText(label, R.label ?? '');
+    const next = `${R.label ?? ''}|${R.event?.name ?? ''}`; // the event of the round has no pill of its own here
+    if (next !== labelKey) { labelKey = next; label.replaceChildren(R.label ?? '', ...(R.event?.name ? [' · ', el('b', null, R.event.name)] : [])); }
     const o = R.objective;
     setShown(goal, !!o && R.phase !== 'matchEnd');
     if (o) { setText(goalText, o.text); setText(goalCount, o.need ? `${o.have} / ${o.need}` : ''); }
