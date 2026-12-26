@@ -17,7 +17,7 @@ export function plate(m, p, ctx) {
   const water = p.mat === 'plain' && blueish(p.c), ice = water && ctx.city, H = (x, z) => ctx.heightAt(p.x + x, p.z + z) - p.y, r = rng((Math.round(p.x * 7 + p.z * 31 + p.sx * 3) >>> 0) + 5);
   const lum = ((p.c >> 16) & 255) - (p.c & 255), sand = p.mat === 'plain' && !water && lum > 45, pool = water && !ice && Math.max(p.sx, p.sz) < 12 && p.y - ctx.heightAt(p.x, p.z) > 0.035;
   const inner = p.y - ctx.heightAt(p.x, p.z) > 0.012;
-  const mat = water ? 'ice' : sand ? 'plain' : p.mat === 'plain' ? 'concrete' : p.mat, W = p.sx / 2, D = p.sz / 2, y = p.sy + (p.sx % 1) * 0.008; // crossing floors must not flicker
+  const mat = water ? (ice ? 'ice' : 'pond') : sand ? 'plain' : p.mat === 'plain' ? 'concrete' : p.mat, W = p.sx / 2, D = p.sz / 2, y = p.sy + (p.sx % 1) * 0.008; // crossing floors must not flicker
   if ((!water && !sand && p.mat === 'plain' && ctx.roofed(p.x, p.z)) || p.y - ctx.heightAt(p.x, p.z) > 0.2) { m.box(mat, 0, 0, 0, p.sx, y, p.sz, shade(p.c, 0.8)); return; }
   const gt = ctx.groundType(p.x + W + 1.5, p.z), soil = PALETTES[ctx.id]?.[gt] ?? GROUND[ctx.id] ?? 0x8a8060;
   const reach = pool ? 0 : ice ? 0.7 : water ? 1.3 : sand ? 1.7 : p.mat === 'moss' ? 1.1 : 0.55, ph = [r() * 6, r() * 6, r() * 6];

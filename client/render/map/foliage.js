@@ -6,6 +6,7 @@ import { CELL, SNOWY, leafAtlas } from './textures.js';
 import { patchHeightFog } from './fog.js';
 import { lookOf } from './looks.js';
 import { rubble } from './rocks.js';
+import { roofRaster } from './props.js';
 import { groundCover } from './litter.js';
 import { createGrass, createInstances, plantLods } from './instances.js';
 
@@ -95,7 +96,19 @@ fir(m, r) {
     for (let i = 0; i < rows; i++) {
       // Rows of boughs that hang down and carry snow at their tips; a dark cone keeps the tree closed
       const t = i / (rows - 1), y = 1.15 + 5.35 * t ** 0.94, R = 2.15 * (1 - t) ** 0.86 + 0.2, n = Math.max(5, Math.round(10 - t * 5)), a0 = i * 1.9 + r();
-      if (i % 2 === 0) { const k = m.lean ? 6 : 8, q = R * 0.62, h = 1.7 - t * 0.5, c = shade(0x1c3f2e, 0.4 + t * 0.2), w = shade(0x2a5a42, 0.7 + t * 0.3); for (let j = 0; j < k; j++) { const a = (j / k) * 6.283, b = ((j + 1) / k) * 6.283; m.poly('leaf', [[Math.cos(a) * q, y - 0.42, -Math.sin(a) * q], [Math.cos(b) * q, y - 0.42, -Math.sin(b) * q], [0, y + h, 0]], SOLID, [c, c, w]); } }
+      if (i % 2 === 0) {
+        const k = m.lean ? 6 : 9, h = 1.7 - t * 0.5, U = CELL.bough, ring = (j, q, d) => { const a = (j / k) * 6.283; return [Math.cos(a) * q, y - d, -Math.sin(a) * q]; };
+        if (m.lean) { const q = R * 0.62, c = shade(0x24513a, 0.5 + t * 0.2), w = shade(0x2a5a42, 0.7 + t * 0.3); for (let j = 0; j < k; j++) m.poly('leaf', [ring(j, q, 0.42), ring(j + 1, q, 0.42), [0, y + h, 0]], SOLID, [c, c, w]); }
+        else { // from near: a slim core and around it two skirts of hanging twigs, so that one looks into needles and not at a cone
+          const c = shade(0x1c3f2e, 0.42), w = shade(0x234a37, 0.6); for (let j = 0; j < k; j++) m.poly('leaf', [ring(j, R * 0.3, 0.3), ring(j + 1, R * 0.3, 0.3), [0, y + h, 0]], SOLID, [c, c, w]);
+          m.strip = true;
+          for (const [q, up, down, g] of [[0.6, 0.62, 0.62, 0.62], [0.78, 0.34, 0.95, 0.86]]) for (let j = 0; j < k; j++) {
+            const e = j + r() * 0.3, A = shade(0x23523a, g * (0.62 + r() * 0.2)), B = mix(shade(0x3a7a54, g * (0.95 + r() * 0.35)), WHITE, 0.05 + r() * 0.16), P = [ring(e, R * q * 0.45, -up), ring(e + 1.25, R * q * 0.45, -up), ring(e + 1.25, R * q, down * (0.7 + r() * 0.3)), ring(e, R * q, down * (0.7 + r() * 0.3))], a = ((e + 0.6) / k) * 6.283, N = [Math.cos(a) * 0.75, 0.62, -Math.sin(a) * 0.75];
+            m.poly('leaf', P, [[U[0], U[1]], [U[2], U[1]], [U[2], U[3]], [U[0], U[3]]], [A, A, B, B], [N, N, N, N]);
+          }
+          m.strip = false;
+        }
+      }
       for (let j = 0; j < n; j++) bough(m, r, y + (r() - 0.5) * 0.24, a0 + ((j + (r() - 0.5) * 0.5) / n) * 6.283, R * (0.86 + r() * 0.26), 0.62 + R * 0.2, 0.34 + r() * 0.2, green(i), 0.35 + r() * 0.4);
     }
     // Between them shorter green ones without snow, only seen from near
@@ -220,8 +233,12 @@ function createRockMaterial(tex, look) {
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, { uRockMap: { value: tex.map }, uRockNrm: { value: tex.normalMap }, uMacroNoise: { value: tex.macroNoise } });
     s.vertexShader = s.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 vRP, vRN, vRX, vRZ;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vRP, vRN, vRX, vRZ; varying float vRoof;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
+        vRoof = 0.;
+        #ifdef USE_INSTANCING_COLOR // 4 on top of the red marks a stone under a roof
+          vRoof = step(2.5, instanceColor.r); vColor.r *= 1. - 4. * vRoof / max(instanceColor.r, .001);
+        #endif
         #ifdef USE_INSTANCING
           vec3 rs = vec3(length(instanceMatrix[0].xyz), length(instanceMatrix[1].xyz), length(instanceMatrix[2].xyz));
           vRP = position * rs + vec3(instanceMatrix[3].x * .37, 0., instanceMatrix[3].z * .53);
@@ -230,14 +247,14 @@ function createRockMaterial(tex, look) {
           vRZ = normalize((modelViewMatrix * vec4(instanceMatrix[2].xyz, 0.)).xyz);
         #endif`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform sampler2D uRockMap, uRockNrm, uMacroNoise;\nvarying vec3 vRP, vRN, vRX, vRZ;')
+      .replace('#include <common>', '#include <common>\nuniform sampler2D uRockMap, uRockNrm, uMacroNoise;\nvarying vec3 vRP, vRN, vRX, vRZ; varying float vRoof;')
       .replace('#include <color_fragment>', `#include <color_fragment>
         vec3 rn = normalize(vRN), rw = pow(abs(rn), vec3(5.)); rw /= rw.x + rw.y + rw.z;
         vec2 rx = vRP.zy * .3, ry = vRP.xz * .3, rz = vRP.xy * .3;
         vec3 rt = texture2D(uRockMap, rx).rgb * rw.x + texture2D(uRockMap, ry).rgb * rw.y + texture2D(uRockMap, rz).rgb * rw.z;
         float rm = texture2D(uMacroNoise, (vRP.xz + vRP.y) * .06).r, rm2 = texture2D(uMacroNoise, vRP.xz * .21 + .3).r;
         diffuseColor.rgb *= rt * mix(1.7, 2.4, rm);
-        float grown = smoothstep(${snow ? '.42, .7' : '.5, .92'}, rn.y + (rm2 - .5) * ${snow ? '.3' : '.7'} + (rt.g - .5) * .35);
+        float grown = smoothstep(${snow ? '.42, .7' : '.5, .92'}, rn.y + (rm2 - .5) * ${snow ? '.3' : '.7'} + (rt.g - .5) * .35) * (1. - vRoof);
         diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(${top.slice(0, 3)}), vec3(${top.slice(3)}), rm2) * (.75 + rt.g * .5), grown * ${snow ? '.96' : '.85'});`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
         {
@@ -378,8 +395,10 @@ export function createFoliage(map, fogUniforms = null, rockTextures = null) {
     }
   }
 
+  // Slabs of rock overhead count as a roof too, whatever their height
+  const slabs = bare ? map.colliders.filter((c) => c.min && c.max[0] - c.min[0] > 2.5 && c.max[2] - c.min[2] > 2.5) : [], underRock = (p) => slabs.some((c) => p.x > c.min[0] && p.x < c.max[0] && p.z > c.min[2] && p.z < c.max[2] && c.min[1] > p.y + 1.2 && c.min[1] < p.y + 14);
   const M = new THREE.Matrix4(), Qt = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), S = new THREE.Vector3(), col = new THREE.Color();
-  const instances = createInstances(map.half);
+  const instances = createInstances(map.half), roofed = bare ? roofRaster(map) : () => false;
   for (const [key, list] of groups) {
     const [kind, v] = key.split(':'), stone = kind === 'stone', isRock = kind === 'rock' || stone, flat = GRASSY.has(kind), low = LOW.has(kind);
     const lods = isRock ? [rockGeometry(40 + +v, stone)] : plantLods(BUILD[kind], () => rng(100 + +v * 17 + kind.length));
@@ -389,7 +408,7 @@ export function createFoliage(map, fogUniforms = null, rockTextures = null) {
         Qt.setFromAxisAngle(Y, p.ry); P.set(p.x, p.y, p.z); if (isRock) S.set(p.r, p.h, p.r); else S.setScalar(p.s);
         if (isRock) (Array.isArray(p.c) ? col.setRGB(...p.c).multiplyScalar(1.15) : col.set(p.c ?? (bare ? 0x9a9ca3 : 0x948e76))).multiplyScalar(0.88 + r() * 0.24);
         else { const b = 0.88 + r() * 0.24, t = p.tint ?? (flat && look.grass || [1, 1, 1]); col.setRGB(b * (0.94 + r() * 0.14) * t[0], b * t[1], b * (0.91 + r() * 0.12) * t[2]); }
-        return { matrix: M.compose(P, Qt, S).toArray(), color: [col.r, col.g, col.b], x: p.x, z: p.z };
+        return { matrix: M.compose(P, Qt, S).toArray(), color: [col.r + (isRock && (roofed(p.x, p.z) || underRock(p)) ? 4 : 0), col.g, col.b], x: p.x, z: p.z };
       }),
     });
   }

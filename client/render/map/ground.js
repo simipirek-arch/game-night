@@ -416,6 +416,11 @@ export function createGround(map, { size, aniso, fogUniforms = null }) {
         float snowK = uIsCity * gMask.b, packed = snowK * soil;
         float driftH = texture2D(uWear, vec2(vGPos.x * 0.034 + vGPos.z * 0.012, vGPos.z * 0.055)).b;
         diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.80, 0.87, 0.97), vec3(1.0, 0.995, 0.98), smoothstep(0.25, 0.75, driftH * 0.45 + big * 0.35 + blot * 0.2)), snowK);
+        // Ridges that the wind has cut across its way (sastrugi) with blue lee sides, and a crust in other whites
+        vec2 sw = vec2(vGPos.x * 0.92 + vGPos.z * 0.39, vGPos.z * 0.92 - vGPos.x * 0.39); sw.x += (blot - 0.5) * 2.4 + (big - 0.5) * 5.0;
+        float windy = snowK * (1.0 - soil) * smoothstep(0.28, 0.5, big * 0.55 + driftH * 0.45), sastr = texture2D(uWear, vec2(sw.x * 0.155, sw.y * 0.026)).b, sFade = 1.0 - smoothstep(16.0, 60.0, gCamDist);
+        diffuseColor.rgb *= mix(vec3(1.0), mix(vec3(0.60, 0.72, 0.92), vec3(1.06, 1.045, 1.01), smoothstep(0.36, 0.58, sastr)), windy * (0.4 + 0.6 * sFade));
+        diffuseColor.rgb *= mix(vec3(1.0), vec3(0.72, 0.775, 0.86), snowK * (0.5 + 0.5 * smoothstep(0.4, 0.62, blot2 * 0.6 + big * 0.4)));
         diffuseColor.rgb *= 1.0 - packed * (0.10 + 0.16 * smoothstep(0.5, 0.62, blot2));
         // Sand, leaves' dust or snow gathers along the edges of hard ground and in its blots
         float rim = (asp + gMask.g * 0.6) * (1.0 - smoothstep(0.62, 0.98, gMore.a + (blot2 - 0.5) * 0.5));
@@ -456,6 +461,8 @@ export function createGround(map, { size, aniso, fogUniforms = null }) {
         gMapN.xy = mix(gMapN.xy, vec2(grain * 0.35 * gFine) + vec2(-crack, crack) * 0.2, own * 0.85);
         vec2 dUv = vec2(vGPos.x * 0.034 + vGPos.z * 0.012, vGPos.z * 0.055);
         gMapN.xy += snowK * (1.0 - soil) * vec2(texture2D(uWear, dUv - e2.xy).b - texture2D(uWear, dUv + e2.xy).b, texture2D(uWear, dUv + e2.yx).b - texture2D(uWear, dUv - e2.yx).b) * 0.3;
+        vec2 sUv = vec2(sw.x * 0.155, sw.y * 0.026), sg = vec2(texture2D(uWear, sUv - e2.xy).b - texture2D(uWear, sUv + e2.xy).b, texture2D(uWear, sUv + e2.yx).b - texture2D(uWear, sUv - e2.yx).b);
+        gMapN.xy += windy * sFade * 2.2 * vec2(sg.x * 0.92 - sg.y * 0.07, sg.y * 0.17 - sg.x * 0.39);
         gMapN.xy *= 1.0 - gPuddle * 0.92;
         vec3 gT = normalize(vTanX - normal * dot(normal, vTanX));
         vec3 gB = cross(gT, normal); // +z, where the texture's v grows
@@ -463,10 +470,11 @@ export function createGround(map, { size, aniso, fogUniforms = null }) {
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         if (uIsCity > 0.5 && gMask.b > 0.2) {
           vec3 vw = gToCam / max(gCamDist, 0.001);
-          float hSpark = fract(sin(dot(floor(vGPos.xz * 14.0), vec2(127.1, 311.7))) * 43758.5453);
-          float vSpark = fract(sin(dot(floor(vGPos.xz * 14.0 + floor(vw.xz * 10.0)), vec2(269.5, 183.3))) * 43758.5453);
-          float glint = smoothstep(0.975, 0.999, hSpark * vSpark) * gMask.b * smoothstep(26.0, 2.0, gCamDist);
-          totalEmissiveRadiance += vec3(1.1, 1.15, 1.3) * glint * 0.7;
+          float hSpark = fract(sin(dot(floor(vGPos.xz * 26.0), vec2(127.1, 311.7))) * 43758.5453);
+          float vSpark = fract(sin(dot(floor(vGPos.xz * 26.0) + floor(vw.xz * 9.0), vec2(269.5, 183.3))) * 43758.5453);
+          vec2 fSpark = fract(vGPos.xz * 26.0) - 0.5; // a grain in its cell, not the whole cell
+          float glint = smoothstep(0.93, 0.99, hSpark * vSpark) * gMask.b * smoothstep(20.0, 2.0, gCamDist) * smoothstep(0.24, 0.06, length(fSpark));
+          totalEmissiveRadiance += vec3(1.1, 1.15, 1.3) * glint * 1.6;
         }`);
   };
   mat.customProgramCacheKey = () => 'ground-pbr';
@@ -488,7 +496,7 @@ export function createGround(map, { size, aniso, fogUniforms = null }) {
 
 // ---- Upgraded Water (Point 4) ---------------------------------------------------------------------------------
 
-const WATER_NOISE = `
+export const WATER_NOISE = `
   float h2(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
   float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f); return mix(mix(h2(i), h2(i+vec2(1.,0.)), f.x), mix(h2(i+vec2(0.,1.)), h2(i+vec2(1.,1.)), f.x), f.y); }
   float fbmW(vec2 p){ return vn(p) * 0.55 + vn(p * 2.13 + 7.1) * 0.30 + vn(p * 4.47 - 3.3) * 0.15; }
