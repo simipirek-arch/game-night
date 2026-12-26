@@ -512,6 +512,7 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0 0.35em; border: 0.1rem
 
 .toasts { position: absolute; left: 50%; bottom: 13.8rem; z-index: 5; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 0.3rem; }
 /* Out of the way of the shops and the animal picker */
+:root:has(.lobby:not([hidden])) .toasts { left: 20%; bottom: 7.5rem; } /* over the empty places of the teams, not over the settings */
 :root:has(.modal:not([hidden]), .species:not([hidden])) .toasts { bottom: 0.25rem; }
 .toasts li { max-width: 40rem; padding: 0.35rem 1rem; text-align: center; background: var(--cream); color: var(--ink); border: 0.16rem solid var(--line); border-radius: 0.3rem; box-shadow: var(--drop); }
 .toasts .toast-error { background: var(--rust); color: #fff; }

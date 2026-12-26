@@ -142,7 +142,7 @@ export function createVehicle({ scene, models, world, fx, audio }) {
     if (!info) return;
     const near = Math.hypot(t.view.p[0] - camPos.x, t.view.p[2] - camPos.z) < 90;
     const running = !t.flipped && (info.seats[0] != null || Math.abs(t.speed) > 1.5);
-    audio.engine(running && near, Math.abs(t.speed), t.view.p);
+    audio.engine(running && near && !t.silent, Math.abs(t.speed), t.view.p);
     if (near && dt > 0) wheels(dt);
     if (!near || smokeIn > 0) return;
     const pct = info.hp / info.maxHp;

@@ -244,6 +244,7 @@ export function createGame(ctx) {
     if (was && was.st !== 'dead' && me.st === 'dead') showKiller();
     if (me.st === 'alive' && was && was.st !== 'alive') { spectated = null; if (R.phase !== 'prep') openSpecies(false); }
     arms.sync();
+    vehicle.silent = R.phase === 'matchEnd'; // no engine under the result
     if (before?.phase !== R.phase) changePhase(before);
     // Overlays of the other role could not be closed with their own key.
     if (!canPick()) openSpecies(false);
@@ -289,7 +290,7 @@ export function createGame(ctx) {
     } else if (R.phase === 'live') { placedAt = time; openSpecies(false); audio.play('round_start'); relock(); }
     else if (R.phase === 'roundEnd' || R.phase === 'halftime') { if (before) audio.play('round_end'); }
     else if (R.phase === 'matchEnd') {
-      input.unlock();
+      input.unlock(); arms.clear();
       ui.matchEnd(R, net.id);
       audio.play((R.end ? R.end.won === false || R.end.winners.length > 0 && !R.end.winners.includes(net.id) : R.winner && R.winner !== me.team) ? 'lose' : 'win');
     }
