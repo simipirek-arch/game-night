@@ -146,6 +146,8 @@ export function createTown(k, { top = SNOW } = {}) {
         const end = v ? b - w : b;
         for (const g of holes) {
           if (g.p - g.hw < from || g.p + g.hw > end) continue;
+          const q = { n: 0, w: 1, s: 2, e: 3 }[side], out = side === 'n' ? z0 : side === 's' ? z1 : side === 'w' ? x0 : x1;
+          k.prop('opening', v ? out : g.p, y, v ? g.p : out, q * PI / 2, { kind: g.y0 > y ? 'window' : 'door', w: g.hw * 2, y0: g.y0 - y, y1: g.y1 - y, c, mat }); // its frame, only to look at
           piece(from, g.p - g.hw, y, wallTop);
           piece(g.p - g.hw, g.p + g.hw, g.y1, wallTop);
           piece(g.p - g.hw, g.p + g.hw, y, g.y0);

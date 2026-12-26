@@ -5,6 +5,7 @@ import { MAP_PROPS } from './props-maps.js';
 import { LANDMARK_PROPS } from './landmarks.js';
 import { CAR_PROPS } from './cars.js';
 import { SHOP_PROPS } from './shopkit.js';
+import { FRONT_PROPS, drawFronts } from './fronts.js';
 import { isPlate, isPond, plate } from './plates.js';
 
 let snowy = true; // set by buildProps: snow lies on everything
@@ -112,7 +113,7 @@ function drift(m, p, ctx, r, side) {
 const PROPS = {
   box(m, p, ctx) {
     if (isPlate(p)) { plate(m, p, ctx); return; }
-    m.box(p.mat, 0, 0, 0, p.sx, p.sy, p.sz, p.c, { top: p.top, seed: p.seed, bottom: p.y > 0.4 });
+    m.box(p.mat, 0, 0, 0, p.sx, p.sy, p.sz, p.c, { top: p.top, seed: p.seed, bottom: p.y > 0.4, floor: p.trim && p.mat === 'house' && p.y > ctx.heightAt(p.x, p.z) + 2 });
     const r = rng((Math.round(p.x * 13 + p.z * 29 + p.sx * 7) >>> 0) + 1);
 
     if (!p.trim && !p.far) dressWall(m, p, ctx, r);
@@ -131,7 +132,7 @@ const PROPS = {
         band(0, 0.48, 0.07, base);
         band(p.sy - 0.34, 0.14, 0.10, shade(pale, 0.92));
         band(p.sy - 0.20, 0.20, 0.22, pale, true);
-        if (p.mat === 'house' && p.sy > 5) band(3.02, 0.14, 0.10, pale, true);
+        if (p.mat === 'house' && p.sy > 6.3) band(3.02, 0.14, 0.10, pale, true);
         if (p.mat === 'house' && p.sy > 8.5) band(6.22, 0.12, 0.08, pale);
 
         // Metal eaves gutters & corner downspouts (skip distant perimeter blocks to save tris)
@@ -198,7 +199,7 @@ const PROPS = {
         }
 
         // Street-level Czech posters on select city facades
-        if (!p.far && ctx.city && (p.mat === 'house' || p.mat === 'plaster') && p.y < 0.2 && p.sx >= 6 && r() < 0.55) {
+        if (!p.far && ctx.city && !ctx.fronts?.houses.has(p) && (p.mat === 'house' || p.mat === 'plaster') && p.y < 0.2 && p.sx >= 6 && r() < 0.55) {
           const pIdx = Math.floor(r() * 6);
           const ox = (r() - 0.5) * (p.sx - 2.6);
           poster(m, ox, 1.05, p.sz / 2 + 0.035, 0.72, 1.02, 'z+', pIdx);
@@ -614,7 +615,7 @@ function buildCables(m, map) {
 }
 
 /** Every file with props registers here; f(mesher, prop, ctx) by the type of the prop, the first one that knows it wins. */
-const REGISTRIES = [CAR_PROPS, PROPS, MAP_PROPS, LANDMARK_PROPS, SHOP_PROPS];
+const REGISTRIES = [CAR_PROPS, PROPS, MAP_PROPS, LANDMARK_PROPS, SHOP_PROPS, FRONT_PROPS];
 const builderOf = (type) => { for (const set of REGISTRIES) if (set[type]) return set[type]; return null; };
 
 /** (x, z) => does something hang over this place, at most 9 m above the ground? In whole metres. */
@@ -641,6 +642,7 @@ export async function buildProps(m, map, ctx, breathe = null) {
     f(m, p, ctx);
     if (breathe && performance.now() - since > 12) { await breathe(); since = performance.now(); }
   }
+  if (ctx.fronts) await drawFronts(m, ctx.fronts, ctx.frontRects, snowy, breathe);
   if (ctx.city) buildCables(m, map);
   m.at();
 }
