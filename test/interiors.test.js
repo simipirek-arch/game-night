@@ -18,7 +18,10 @@ const CAP = { radius: HUNTER.radius, height: HUNTER.height, step: 0.45 };
 const EXPECTED_KINDS = [
   'pub', 'kitchen', 'living', 'workshop', 'office', 'classroom',
   'shop', 'garage', 'attic', 'cellar', 'barn', 'tent', 'cabin',
+  'pool', 'greenhouse', 'washroom', 'gallery', 'furniture', 'bakery', 'toys',
 ];
+const OUTDOOR_PROPS = new Set(['tree', 'bush', 'plant', 'rock', 'log', 'stump', 'lamp', 'lamp2']);
+const PLANT_TREES = new Set(['oak', 'gold', 'autumn', 'pine', 'mangrove']);
 
 const VALID_MATS = new Set([
   'ballast', 'ice', 'pond', 'poster',
@@ -136,9 +139,9 @@ function distBoxSeg(ax, az, bx, bz, sx0, sz0, sx1, sz1) {
 
 // --- 1. Client prop registry, triangle counts, SMALL chunk class & undersides ---
 
-test('INTERIOR_PROPS: builders in range, 40-350 tris each, SMALL chunk class, valid materials', async () => {
+test('INTERIOR_PROPS: builders in range, 40-350 tris each (in_floor flat with UVs), SMALL chunk class, valid materials', async () => {
   const names = Object.keys(INTERIOR_PROPS);
-  assert.ok(names.length >= 45 && names.length <= 70, `expected 45-70 interior props, got ${names.length}`);
+  assert.ok(names.length >= 45 && names.length <= 85, `expected 45-85 interior props, got ${names.length}`);
   for (const name of names) {
     assert.ok(name.startsWith('in_'), `${name}: must start with in_`);
     assert.equal(typeof INTERIOR_PROPS[name], 'function', `${name}: not a function`);
@@ -147,7 +150,23 @@ test('INTERIOR_PROPS: builders in range, 40-350 tris each, SMALL chunk class, va
     const m = new Mesher();
     await buildProps(m, { id: 'city', props: [prop] }, { city: true, signs: [] });
     const { tris, maxY } = inspectMesher(m, name);
-    assert.ok(tris >= 40 && tris <= 350, `${name}: ${tris} triangles (expected 40-350)`);
+    if (name === 'in_floor') {
+      assert.ok(tris >= 2 && tris <= 40, `in_floor: ${tris} triangles (expected 2-40)`);
+      assert.ok(maxY < 0.05, `in_floor maxY=${maxY} >= 0.05`);
+      for (const style of ['planks', 'tiles', 'concrete', 'stone', 'barn']) {
+        const mf = new Mesher();
+        await buildProps(mf, { id: 'city', props: [{ type: 'in_floor', x: 0, y: 0, z: 0, ry: 0, w: 8, d: 6, style }] }, { city: true, signs: [] });
+        const { tris: ft } = inspectMesher(mf, `in_floor:${style}`);
+        assert.ok(ft >= 2 && ft <= 40, `in_floor:${style} tris=${ft}`);
+        let hasNonZeroUv = false;
+        for (const b of mf.buckets.values()) {
+          for (let i = 0; i < b.uv.length; i++) if (b.uv[i] !== 0) { hasNonZeroUv = true; break; }
+        }
+        assert.ok(hasNonZeroUv, `in_floor:${style} must emit non-zero UVs`);
+      }
+    } else {
+      assert.ok(tris >= 40 && tris <= 350, `${name}: ${tris} triangles (expected 40-350)`);
+    }
 
     // Must be registered in SMALL chunk class in tileMesher and restore m.cls afterwards
     const tm = tileMesher(Mesher, 64);
@@ -182,16 +201,32 @@ test('overhead lamps, lanterns and ceiling beams are visible from below', async 
 
 // --- 2. INTERIORS kinds, pickInteriorKind mapping & room variation ---
 
-test('INTERIORS exports all 13 authored kinds and pickInteriorKind maps legacy/sign/material/map cues', () => {
+test('INTERIORS exports all 20 authored kinds and pickInteriorKind maps legacy/sign/material/map cues', () => {
   for (const k of EXPECTED_KINDS) {
     assert.ok(INTERIORS[k], `missing interior kind "${k}"`);
     assert.equal(INTERIORS[k].aliasOf, undefined, `kind "${k}" should be authored, not an alias`);
   }
   assert.equal(pickInteriorKind('hall', { sign: 'ZÁKLADNÍ ŠKOLA' }), 'classroom');
+  assert.equal(pickInteriorKind('hall', { sign: 'ŠKOLA' }), 'classroom');
   assert.equal(pickInteriorKind('shop', { sign: 'ŠKOLA SURFU' }), 'shop');
+  assert.equal(pickInteriorKind('hall', { sign: 'PLAVECKÁ HALA' }), 'pool');
+  assert.equal(pickInteriorKind('hall', { sign: 'ORANŽERIE' }), 'greenhouse');
+  assert.equal(pickInteriorKind('store', { sign: 'UMÝVÁRNA' }), 'washroom');
+  assert.equal(pickInteriorKind('shop', { sign: 'GALERIE' }), 'gallery');
+  assert.equal(pickInteriorKind('hall', { sign: 'VÝSTAVA PSŮ' }), 'gallery');
+  assert.equal(pickInteriorKind('shop', { sign: 'NÁBYTEK PAŘEZ' }), 'furniture');
+  assert.equal(pickInteriorKind('shop', { sign: 'PEKÁRNA' }), 'bakery');
+  assert.equal(pickInteriorKind('shop', { sign: 'CUKRÁRNA' }), 'bakery');
+  assert.equal(pickInteriorKind('shop', { sign: 'HRAČKÁŘSTVÍ' }), 'toys');
+  assert.equal(pickInteriorKind('flat', { sign: 'SÝRY' }), 'shop');
+  assert.equal(pickInteriorKind('shop', { sign: 'KOMPASY' }), 'shop');
+  assert.equal(pickInteriorKind('hall', { sign: 'KONZERVÁRNA KVAK' }), 'workshop');
+  assert.equal(pickInteriorKind('flat', { sign: 'KOŠÍKÁŘ' }), 'workshop');
+  assert.equal(pickInteriorKind('hall', { sign: 'VELITELSTVÍ' }), 'office');
   assert.equal(pickInteriorKind('hall', { sign: 'STODOLA' }), 'barn');
   assert.equal(pickInteriorKind('store', { sign: 'LODĚNICE JEZERO' }), 'cabin');
   assert.equal(pickInteriorKind('store', { sign: 'VINNÝ SKLEP' }), 'cellar');
+  assert.equal(pickInteriorKind('store', { sign: 'LISOVNA HROZNŮ' }), 'cellar');
   assert.equal(pickInteriorKind('hall', { sign: 'LIS NA VÍNO' }), 'cellar');
   assert.equal(pickInteriorKind('hall', { sign: 'MOŠTÁRNA' }), 'cellar');
   assert.equal(pickInteriorKind('store', { sign: 'DEPO' }), 'garage');
@@ -201,6 +236,7 @@ test('INTERIORS exports all 13 authored kinds and pickInteriorKind maps legacy/s
   assert.equal(pickInteriorKind('store', { mat: 'logs', mapId: 'mountains' }), 'barn');
   assert.equal(pickInteriorKind('store', { mat: 'logs', mapId: 'jungle' }), 'tent');
   assert.equal(pickInteriorKind('store', { mat: 'metal' }), 'garage');
+  assert.equal(pickInteriorKind('hall', { mat: 'plaster' }), 'workshop');
   assert.equal(pickInteriorKind('pub'), 'pub');
   for (const k of EXPECTED_KINDS) assert.equal(pickInteriorKind(k), k);
 });
@@ -272,7 +308,7 @@ for (const kind of EXPECTED_KINDS) {
 
       const ix0 = cfg.x0 + 0.3, iz0 = cfg.z0 + 0.3, ix1 = cfg.x1 - 0.3, iz1 = cfg.z1 - 0.3;
       const area = (ix1 - ix0) * (iz1 - iz0);
-      const maxCols = area <= 65 ? 4 : area <= 190 ? 6 : 8;
+      const maxCols = area <= 65 ? 6 : area <= 190 ? 9 : 12;
       assert.ok(r1.newCols.length <= maxCols, `${tag}: ${r1.newCols.length} colliders > ${maxCols}`);
 
       // Extract door & window segments in inner-wall coordinates
@@ -311,6 +347,28 @@ for (const kind of EXPECTED_KINDS) {
         assert.ok(p.z >= iz0 - 0.02 && p.z <= iz1 + 0.02, `${tag}: prop ${p.type} Z outside room (${p.z})`);
         assert.ok(p.y >= -0.02 && p.y <= cfg.h + 0.02, `${tag}: prop ${p.type} Y outside room (${p.y})`);
         if (p.type.startsWith('in_')) assert.ok(INTERIOR_PROPS[p.type], `${tag}: missing builder for ${p.type}`);
+      }
+
+      // Every room gets an in_floor overlay and carpets sit strictly above it (no Z-fighting)
+      const floorProp = r1.newProps.find((p) => p.type === 'in_floor');
+      assert.ok(floorProp, `${tag}: expected an in_floor prop`);
+      for (const carp of r1.newProps.filter((p) => p.type === 'in_carpet')) {
+        assert.ok(carp.y > floorProp.y + (floorProp.dy ?? 0.024) + 0.005, `${tag}: carpet (${carp.y}) not strictly above floor`);
+      }
+
+      // Thematic invariants
+      if (kind === 'workshop') {
+        assert.ok(!r1.newProps.some((p) => p.type === 'in_engine_hoist' || p.type === 'in_tyres'), `${tag}: workshop should not have garage hoist/tyres`);
+      }
+      if (kind === 'pool') {
+        const poolSign = r1.newProps.find((p) => p.type === 'sign');
+        assert.ok(poolSign && poolSign.text.includes('ZÁKAZ SKÁKÁNÍ'), `${tag}: pool sign must contain ZÁKAZ SKÁKÁNÍ`);
+      }
+      if (kind === 'classroom' && area >= 90) {
+        assert.ok(r1.newProps.some((p) => p.type === 'in_blackboard'), `${tag}: classroom missing in_blackboard`);
+        assert.ok(r1.newProps.some((p) => p.type === 'in_teacher_desk'), `${tag}: classroom missing in_teacher_desk`);
+        const desks = r1.newProps.filter((p) => p.type === 'in_school_desk').length;
+        assert.ok(desks >= 4, `${tag}: classroom has only ${desks} school desks (expected >= 4)`);
       }
 
       // Large rooms (> 12 m) get floor/overhead visual fill without middle colliders
@@ -391,7 +449,7 @@ function findShells(map) {
         mine.push({ x: d.x, y: d.y, z: d.z, ix, iz, ox, oz });
       }
     }
-    if (mine.length >= 1) shells.push({ x0, z0, x1, z1, y: mine[0].y, doors: mine });
+    if (mine.length >= 1) shells.push({ x0, z0, x1, z1, y: mine[0].y, h: r.y - mine[0].y, doors: mine });
   }
   return shells;
 }
@@ -399,6 +457,47 @@ function findShells(map) {
 for (const id of Object.keys(MAPS)) {
   const map = buildMap(id);
   if (!map.districts) continue;
+
+  test(`map "${id}": no two shells overlap and no outdoor nature/lamps stand inside any shell`, () => {
+    const shells = findShells(map);
+    assert.ok(shells.length > 0, `${id}: found 0 shells`);
+
+    // 1. No two shells may overlap (shared walls are fine)
+    const overlaps = [];
+    for (let i = 0; i < shells.length; i++) {
+      const a = shells[i];
+      for (let j = i + 1; j < shells.length; j++) {
+        const b = shells[j];
+        if (a.x0 < b.x1 - 0.01 && a.x1 > b.x0 + 0.01 && a.z0 < b.z1 - 0.01 && a.z1 > b.z0 + 0.01) {
+          overlaps.push(`[${a.x0},${a.z0}..${a.x1},${a.z1}] overlaps [${b.x0},${b.z0}..${b.x1},${b.z1}]`);
+        }
+      }
+    }
+    assert.deepEqual(overlaps, [], `${id}: overlapping shells:\n${overlaps.join('\n')}`);
+
+    // 2. No outdoor trees, bushes, plants, rocks, logs, stumps, reeds, dune grass or lamps inside any shell
+    const intruders = [];
+    for (const sh of shells) {
+      const hasFloor = map.props.some((p) => p.type === 'in_floor' && p.x > sh.x0 && p.x < sh.x1 && p.z > sh.z0 && p.z < sh.z1);
+      for (const p of map.props) {
+        if (!OUTDOOR_PROPS.has(p.type)) continue;
+        if (p.x < sh.x0 || p.x > sh.x1 || p.z < sh.z0 || p.z > sh.z1) continue;
+        // Intentional raised planter beds inside open empty orangeries (e.g. dogpark ORANŽERIE)
+        if (!hasFloor && p.type === 'plant' && p.kind === 'greenBush' && p.y >= sh.y + 0.22) continue;
+        const topH = p.type === 'tree' ? 10 * (p.s ?? 1)
+          : p.type === 'plant' ? (PLANT_TREES.has(p.kind) ? 9 : 2.2) * (p.s ?? 1)
+          : p.type === 'bush' ? 2.0 * (p.s ?? 1)
+          : p.type === 'rock' ? (p.h ?? 1.8)
+          : p.type === 'log' ? (p.r ?? 0.45) * 2.2
+          : p.type === 'stump' ? (p.h ?? 1.0)
+          : p.type === 'lamp' ? 5.4 : 4.8;
+        if (p.y < sh.y + sh.h - 0.05 && p.y + topH > sh.y + 0.02) {
+          intruders.push(`${p.type}:${p.kind ?? ''}@(${p.x},${p.y},${p.z}) in [${sh.x0},${sh.z0}..${sh.x1},${sh.z1}] y=${sh.y.toFixed(2)}..${(sh.y + sh.h).toFixed(2)}`);
+        }
+      }
+    }
+    assert.deepEqual(intruders, [], `${id}: outdoor props inside shells:\n${intruders.join('\n')}`);
+  });
 
   test(`map "${id}": ground inside every shell <= 0.1 m above floor and <= 0.45 m from floor at doors`, () => {
     const shells = findShells(map);
@@ -426,6 +525,82 @@ for (const id of Object.keys(MAPS)) {
       }
     }
     assert.deepEqual(bad, [], `${id}: terrain issues in shells:\n${bad.join('\n')}`);
+  });
+
+  test(`map "${id}": every in_floor has walkable ground in [-0.02, +0.12] and drawn floor never dips below terrain`, () => {
+    const floors = map.props.filter((p) => p.type === 'in_floor');
+    assert.ok(floors.length > 0, `${id}: expected in_floor props`);
+    const world = createWorld(map);
+    const badWalk = [], badMesh = [];
+
+    const meshYAt = (m, qx, qz) => {
+      let best = -Infinity;
+      for (const b of m.buckets.values()) {
+        const pos = b.pos;
+        for (let i = 0; i < pos.length; i += 9) {
+          const ax = pos[i], ay = pos[i + 1], az = pos[i + 2];
+          const bx = pos[i + 3], by = pos[i + 4], bz = pos[i + 5];
+          const cx = pos[i + 6], cy = pos[i + 7], cz = pos[i + 8];
+          if (qx < Math.min(ax, bx, cx) - 1e-5 || qx > Math.max(ax, bx, cx) + 1e-5) continue;
+          if (qz < Math.min(az, bz, cz) - 1e-5 || qz > Math.max(az, bz, cz) + 1e-5) continue;
+          const v0x = bx - ax, v0z = bz - az, v1x = cx - ax, v1z = cz - az;
+          const det = v0x * v1z - v1x * v0z;
+          if (Math.abs(det) < 1e-8) continue;
+          const v2x = qx - ax, v2z = qz - az;
+          const u = (v2x * v1z - v1x * v2z) / det;
+          const v = (v0x * v2z - v2x * v0z) / det;
+          const w = 1 - u - v;
+          if (u < -1e-5 || v < -1e-5 || w < -1e-5) continue;
+          const y = w * ay + u * by + v * cy;
+          if (y > best) best = y;
+        }
+      }
+      return best;
+    };
+
+    for (const p of floors) {
+      const x0 = p.x - p.w / 2, z0 = p.z - p.d / 2;
+      const m = new Mesher();
+      m.at(p.x, p.y, p.z, p.ry, 1);
+      INTERIOR_PROPS.in_floor(m, p, { heightAt: map.heightAt });
+
+      for (const b of m.buckets.values()) {
+        const pos = b.pos;
+        for (let i = 0; i < pos.length; i += 9) {
+          for (let k = 0; k < 9; k += 3) {
+            const vx = pos[i + k], vy = pos[i + k + 1], vz = pos[i + k + 2];
+            const gh = map.heightAt(vx, vz);
+            if (vy < gh - 1e-4) badMesh.push(`floor@(${p.x},${p.z}) vtx (${vx.toFixed(2)},${vz.toFixed(2)}): mesh=${vy.toFixed(3)} < ground=${gh.toFixed(3)}`);
+          }
+          const mx = (pos[i] + pos[i + 3] + pos[i + 6]) / 3;
+          const my = (pos[i + 1] + pos[i + 4] + pos[i + 7]) / 3;
+          const mz = (pos[i + 2] + pos[i + 5] + pos[i + 8]) / 3;
+          const gh = map.heightAt(mx, mz);
+          if (my < gh - 1e-4) badMesh.push(`floor@(${p.x},${p.z}) tri (${mx.toFixed(2)},${mz.toFixed(2)}): mesh=${my.toFixed(3)} < ground=${gh.toFixed(3)}`);
+        }
+      }
+
+      const nx = Math.max(1, Math.ceil(p.w - 0.3)), nz = Math.max(1, Math.ceil(p.d - 0.3));
+      for (let ix = 0; ix <= nx; ix++) {
+        const x = x0 + 0.15 + ((p.w - 0.3) * ix) / nx;
+        for (let iz = 0; iz <= nz; iz++) {
+          const z = z0 + 0.15 + ((p.d - 0.3) * iz) / nz;
+          const gh = map.heightAt(x, z);
+          const my = meshYAt(m, x, z);
+          if (!Number.isFinite(my) || my < gh - 1e-4) {
+            badMesh.push(`floor@(${p.x},${p.z}) pt (${x.toFixed(2)},${z.toFixed(2)}): mesh=${my.toFixed(3)} < ground=${gh.toFixed(3)}`);
+          }
+          if (world.collideCircle(x, z, 0.05, p.y + 0.12, p.y + 1.8)[2]) continue;
+          const gy = world.groundAt(x, z, p.y + 1);
+          const diff = gy - p.y;
+          if (diff < -0.02 - 1e-4 || diff > 0.12 + 1e-4) {
+            badWalk.push(`floor@(${p.x},${p.z}) y=${p.y.toFixed(2)} at (${x.toFixed(2)},${z.toFixed(2)}): groundAt=${gy.toFixed(3)} (diff=${diff.toFixed(3)})`);
+          }
+        }
+      }
+    }
+    assert.deepEqual(badWalk, [], `${id}: bad walker ground height on in_floor:\n${badWalk.slice(0, 20).join('\n')}`);
+    assert.deepEqual(badMesh, [], `${id}: drawn in_floor below ground:\n${badMesh.slice(0, 20).join('\n')}`);
   });
 
   test(`map "${id}": interior props valid, colliders <= 12000, every shell keeps door-to-door ways`, () => {

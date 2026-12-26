@@ -264,9 +264,9 @@ function vineyards({ k, p, t, s, TOP, field }) {
   { const y = TOP, x0 = -214, z0 = -204, x1 = -202, z1 = -186; t.shell(x0, z0, x1, z1, { y, h: 4.6, c: WHITE, roof: 3.8, ridge: 'z', roofC: 0xa65a3e, doors: [['n', -207, 2.4], ['e', -193], ['s', -207]], inside: 'empty' });
     k.box(x0 + 4, y + 4.9, z0 - 0.2, x0 + 8, y + 12, z0 + 3.8, 'plaster', WHITE); k.prop('lm_spire', x0 + 6, y + 12, z0 + 1.8, 0, { w: 4.4, h: 6, c: 0x4f8a7a }); k.prop('lm_bell', x0 + 6, y + 10.4, z0 - 0.5, 0, { r: 0.7, h: 1.2 });
     for (const z of [-199, -196, -193]) for (const x of [-211.4, -204.6]) if (!(z === -193 && x > -206)) k.box(x - 1.2, y, z - 0.3, x + 1.2, y + 0.5, z + 0.3, 'wood', WOOD); p.thing('lm_furniture', -208, -188.4, 0, [2.8, 1.15, 1], 'wood', { kind: 'altar', c: 0x8f2424 }, y); }
-  s.lookout(-208, -172, 1, 4.8, { roof: 0xa65a3e }); for (const [x, z] of [[-196, -204], [-160, -195.6], [-132, -204], [-150, -212.6], [-128, -213]]) if (k.free(x, z, 0.7)) p.lamp(x, z);
+  s.lookout(-208, -172, 1, 4.8, { roof: 0xa65a3e }); for (const [x, z] of [[-196, -204], [-160, -195.6], [-132, -204], [-150, -212.6]]) if (k.free(x, z, 0.7)) p.lamp(x, z);
   // Wine cellar dug into the lowest step, barrels, press, carts
-  t.shell(-134, -218, -124, -204, { y: TOP, h: 3.2, c: STONE, mat: 'stone', roof: 2.6, roofC: 0x6d5a4c, doors: [['n', -127], ['w', -211]], windows: false, inside: 'store', sign: ['e', 'VINNÝ SKLEP', '#5a1f3a', '#ffe7a8'] });
+  t.shell(-132, -218, -124, -204, { y: TOP - 0.05, h: 3.2, c: STONE, mat: 'stone', roof: 2.6, ridge: 'x', roofC: 0x6d5a4c, doors: [['n', -127], ['w', -209]], windows: false, inside: 'store', sign: ['e', 'VINNÝ SKLEP', '#5a1f3a', '#ffe7a8'] });
   for (const [x, z] of [[-194, -196], [-192.6, -196.6], [-194.4, -194.6], [-138, -200], [-137, -200.8], [-214, -178], [-212.8, -178.6]]) k.barrel(x, z, 0x7a4a2a); for (const [x, z] of [[-199, -218], [-200.4, -218], [-140, -198]]) k.crate(x, z, 1.3);
   k.car(-196, -214, 0, 0x4d6b57); k.car(-206, -216, 1, 0xf0dca6, true); k.bench(-200, -196, 1); table(p, k, -130, -198, RED); table(p, k, -124, -198, 0);
   // Below: press house, orchard, stone huts

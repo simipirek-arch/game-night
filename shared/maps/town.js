@@ -7,17 +7,20 @@ import { fitShop } from './shopkit.js';
 import { createParts } from './parts.js';
 import { PLACES } from './places.js';
 import { LANDMARKS } from './lots.js';
-import { INTERIORS, furnishRoom, pickInteriorKind } from './interiors.js';
+import { INTERIORS, floorOf, furnishRoom, pickInteriorKind } from './interiors.js';
 
 const PI = Math.PI;
 const SNOW = ['plain', 0xf4f8ff];
 const odd = (v) => Math.floor(v / 2) * 2 + 1;
 const DOOR = 1.7, DOOR_H = 2.4, WALL = 0.3;
 const FURNITURE = new Set(['shop', 'flat', 'store', 'pub', 'hall', 'empty', ...Object.keys(INTERIORS)]);
+const OUTDOOR_PROPS = new Set(['tree', 'bush', 'plant', 'rock', 'log', 'stump', 'lamp', 'lamp2']);
+const PLANT_TREES = new Set(['oak', 'gold', 'autumn', 'pine', 'mangrove']);
+const SHELL_CELL = 32;
 
 /** opt.top = what lies on roofs and walls: snow by default, null for bare. */
 export function createTown(k, { top = SNOW } = {}) {
-  const parts = createParts(k), roads = [], pendingRooms = [], lit = top ? { top } : {};
+  const parts = createParts(k), roads = [], shells = [], pendingRooms = [], lit = top ? { top } : {};
   const map = { districts: [], shops: [], burrows: [], lots: [] };
   const turn = (x, z, q, lx, lz) => { const c = [1, 0, -1, 0][q & 3], s = [0, 1, 0, -1][q & 3]; return [x + lx * c + lz * s, z - lx * s + lz * c]; };
   const area = (x, z, q, lx0, lz0, lx1, lz1) => { const a = turn(x, z, q, lx0, lz0), b = turn(x, z, q, lx1, lz1); return [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1])]; };
@@ -163,7 +166,8 @@ export function createTown(k, { top = SNOW } = {}) {
       let a = wallTop + deck;
       if (up) { house(x0, z0, x1, z1, up, roof, ridge, o.upC ?? c, { y: a, mat: o.upMat, roofC: o.roofC }); a += up; } else if (roof) gable(x0, z0, x1, z1, a, roof, ridge, c, o.roofC);
       else parapet(x0, z0, x1, z1, a, c, o.rim);
-      if (inside !== 'empty') furnish(x0 + w, z0 + w, x1 - w, z1 - w, y, inside, h, { doors: placedDoors, windows: placedWindows, open, sign: o.sign?.[1], mat });
+      shells.push({ x0, z0, x1, z1, y, h, open, empty: inside === 'empty', hasFloor: !!o.floor });
+      if (inside !== 'empty') furnish(x0 + w, z0 + w, x1 - w, z1 - w, y, inside, h, { doors: placedDoors, windows: placedWindows, open, sign: o.sign?.[1], mat, hasFloor: !!o.floor });
       if (o.sign) { const [side, text, bg, fg] = o.sign, m = { n: [(x0 + x1) / 2, z0 - 0.06, 0], s: [(x0 + x1) / 2, z1 + 0.06, 2], w: [x0 - 0.06, (z0 + z1) / 2, 1], e: [x1 + 0.06, (z0 + z1) / 2, 3] }[side]; k.sign(m[0], y + h - 0.1, m[1], m[2], Math.min(8, (side === 'n' || side === 's' ? x1 - x0 : z1 - z0) * 0.7), 0.75, text, bg ?? '#23456b', fg ?? '#fff4d8'); }
       if (o.stairs) t.stairs(x0, z0, x1, z1, o.stairs, a - y, y);
       return a;
@@ -247,18 +251,192 @@ export function createTown(k, { top = SNOW } = {}) {
     /** Everything that depends on the finished map: spread it into the result of build(). core = {hunters, animals, wildlife} of the middle. */
     finish(id, core) {
       const more = PLACES[id] ?? {};
-      if (pendingRooms.length) {
-        const avoidPool = [];
-        for (const p of k.keep) avoidPool.push({ x: p.x, z: p.z, r: 1.25 });
-        for (const [px, pz] of [...(more.animals ?? []), ...(more.wildlife ?? [])]) avoidPool.push({ x: px, z: pz, r: 1.25 });
-        for (const pts of Object.values(more.gadgets ?? {})) for (const [px, pz] of pts) avoidPool.push({ x: px, z: pz, r: 1.65 });
-        for (const room of pendingRooms.splice(0)) {
-          const avoid = avoidPool.filter((p) => p.x >= room.x0 - 2 && p.x <= room.x1 + 2 && p.z >= room.z0 - 2 && p.z <= room.z1 + 2);
-          furnishRoom(k, {
-            ...room,
-            kind: pickInteriorKind(room.kind, { sign: room.sign, mat: room.mat, mapId: id, x0: room.x0, z0: room.z0, x1: room.x1, z1: room.z1 }),
-            avoid,
-          });
+      const rooms = pendingRooms.splice(0);
+      if (shells.length) {
+        const cellKey = (gx, gz) => ((gx + 2048) << 12) | (gz + 2048);
+        const addRect = (grid, item, x0, z0, x1, z1) => {
+          const gx0 = Math.floor(x0 / SHELL_CELL), gx1 = Math.floor(x1 / SHELL_CELL);
+          const gz0 = Math.floor(z0 / SHELL_CELL), gz1 = Math.floor(z1 / SHELL_CELL);
+          for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
+            const key = cellKey(gx, gz);
+            let list = grid.get(key);
+            if (!list) grid.set(key, list = []);
+            list.push(item);
+          }
+        };
+        const shellGrid = new Map();
+        for (let i = 0; i < shells.length; i++) {
+          const sh = shells[i];
+          addRect(shellGrid, sh, sh.x0, sh.z0, sh.x1, sh.z1);
+        }
+        const roomGrid = new Map();
+        for (let i = 0; i < rooms.length; i++) {
+          const r = rooms[i];
+          r.existingCols = [];
+          r.avoid = [];
+          r._stamp = 0;
+          addRect(roomGrid, r, r.x0 - 2, r.z0 - 2, r.x1 + 2, r.z1 + 2);
+        }
+
+        // 1. Single pass over k.props: remove outdoor nature/lamps inside shells (floor..ceiling, incl. trunks from below)
+        const removedCols = [];
+        let wp = 0;
+        for (let i = 0; i < k.props.length; i++) {
+          const p = k.props[i];
+          let drop = false;
+          if (OUTDOOR_PROPS.has(p.type)) {
+            const list = shellGrid.get(cellKey(Math.floor(p.x / SHELL_CELL), Math.floor(p.z / SHELL_CELL)));
+            if (list) {
+              const topH = p.type === 'tree' ? 10 * (p.s ?? 1)
+                : p.type === 'plant' ? (PLANT_TREES.has(p.kind) ? 9 : 2.2) * (p.s ?? 1)
+                : p.type === 'bush' ? 2.0 * (p.s ?? 1)
+                : p.type === 'rock' ? (p.h ?? 1.8)
+                : p.type === 'log' ? (p.r ?? 0.45) * 2.2
+                : p.type === 'stump' ? (p.h ?? 1.0)
+                : p.type === 'lamp' ? 5.4 : 4.8;
+              for (let j = 0; j < list.length; j++) {
+                const sh = list[j];
+                if (p.x < sh.x0 || p.x > sh.x1 || p.z < sh.z0 || p.z > sh.z1) continue;
+                // Keep intentional raised planter beds inside open empty orangeries (e.g. dogpark ORANŽERIE)
+                if (p.type === 'plant' && sh.open && sh.empty && p.y >= sh.y + 0.22) continue;
+                if (p.y < sh.y + sh.h - 0.05 && p.y + topH > sh.y + 0.02) { drop = true; break; }
+              }
+            }
+          }
+          if (drop) {
+            if (p.type === 'tree' || (p.type === 'plant' && PLANT_TREES.has(p.kind))) {
+              removedCols.push({ t: 'cyl', tag: 'wood', x: p.x, z: p.z, y0: p.y, epsY: 0.25, used: false });
+            } else if (p.type === 'rock') {
+              removedCols.push({ t: 'cyl', tag: 'stone', x: p.x, z: p.z, y0: p.y, r: p.r, epsY: 0.25, used: false });
+            } else if (p.type === 'lamp' || p.type === 'lamp2') {
+              removedCols.push({ t: 'cyl', tag: 'metal', x: p.x, z: p.z, y0: p.y, maxR: 0.18, epsY: 0.25, used: false });
+            } else if (p.type === 'log') {
+              removedCols.push({ t: 'box', tag: 'wood', x: p.x, z: p.z, y0: p.y, epsY: 0.50, used: false });
+            } else if (p.type === 'stump') {
+              removedCols.push({ t: 'any', tag: 'wood', x: p.x, z: p.z, y0: p.y, epsY: 0.35, used: false });
+            }
+          } else {
+            k.props[wp++] = p;
+          }
+        }
+        k.props.length = wp;
+
+        // 2. Single pass over k.colliders: drop exact colliders of removed outdoor props & bucket surviving room colliders
+        let wc = 0, stamp = 1;
+        for (let i = 0; i < k.colliders.length; i++) {
+          const c = k.colliders[i];
+          const isCyl = c.t === 'cyl';
+          const ax = isCyl ? c.x - c.r : c.min ? c.min[0] : 0;
+          const bx = isCyl ? c.x + c.r : c.max ? c.max[0] : 0;
+          const az = isCyl ? c.z - c.r : c.min ? c.min[2] : 0;
+          const bz = isCyl ? c.z + c.r : c.max ? c.max[2] : 0;
+          const cy0 = isCyl ? c.y0 : c.min ? c.min[1] : 0;
+          const cy1 = isCyl ? c.y1 : c.max ? c.max[1] : 0;
+          let dropCol = false;
+          if (removedCols.length) {
+            const mx = (ax + bx) * 0.5, mz = (az + bz) * 0.5;
+            for (let j = 0; j < removedCols.length; j++) {
+              const m = removedCols[j];
+              if (m.used || c.tag !== m.tag) continue;
+              if (m.t === 'cyl') {
+                if (isCyl && Math.abs(c.x - m.x) < 0.08 && Math.abs(c.z - m.z) < 0.08 && Math.abs(cy0 - m.y0) <= m.epsY
+                  && (m.r == null || Math.abs(c.r - m.r) < 0.08) && (m.maxR == null || c.r <= m.maxR)) {
+                  m.used = true; dropCol = true; break;
+                }
+              } else if (m.t === 'box') {
+                if (!isCyl && c.min && Math.abs(mx - m.x) < 0.12 && Math.abs(mz - m.z) < 0.12 && Math.abs(cy0 - m.y0) <= m.epsY) {
+                  m.used = true; dropCol = true; break;
+                }
+              } else if (Math.abs(mx - m.x) < 0.15 && Math.abs(mz - m.z) < 0.15 && Math.abs(cy0 - m.y0) <= m.epsY) {
+                m.used = true; dropCol = true; break;
+              }
+            }
+          }
+          if (dropCol) continue;
+          k.colliders[wc++] = c;
+          if (rooms.length && (isCyl || (c.min && c.max))) {
+            const gx0 = Math.floor(ax / SHELL_CELL), gx1 = Math.floor(bx / SHELL_CELL);
+            const gz0 = Math.floor(az / SHELL_CELL), gz1 = Math.floor(bz / SHELL_CELL);
+            stamp++;
+            for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
+              const list = roomGrid.get(cellKey(gx, gz));
+              if (!list) continue;
+              for (let j = 0; j < list.length; j++) {
+                const r = list[j];
+                if (r._stamp === stamp) continue;
+                r._stamp = stamp;
+                if (cy1 <= r.y + 0.08 || cy0 >= r.y + r.h - 0.08) continue;
+                if (bx <= r.x0 + 0.05 || ax >= r.x1 - 0.05 || bz <= r.z0 + 0.05 || az >= r.z1 - 0.05) continue;
+                r.existingCols.push([ax, az, bx, bz]);
+              }
+            }
+          }
+        }
+        k.colliders.length = wc;
+
+        // 2b. Lay a single solid foundation box under shells where terrain dips below floor (after scatter, before furnishing)
+        for (let i = 0; i < shells.length; i++) {
+          const sh = shells[i];
+          const ix0 = sh.x0 + WALL, ix1 = sh.x1 - WALL, iz0 = sh.z0 + WALL, iz1 = sh.z1 - WALL;
+          if (ix1 <= ix0 || iz1 <= iz0) continue;
+          const fy = Math.round(sh.y * 100) / 100;
+          const nx = Math.max(2, Math.ceil(ix1 - ix0)), nz = Math.max(2, Math.ceil(iz1 - iz0));
+          let minIn = Infinity, maxIn = -Infinity;
+          for (let ix = 0; ix <= nx; ix++) {
+            const sx = ix0 + ((ix1 - ix0) * ix) / nx;
+            for (let iz = 0; iz <= nz; iz++) {
+              const gh = k.h(sx, iz0 + ((iz1 - iz0) * iz) / nz);
+              if (gh < minIn) minIn = gh;
+              if (gh > maxIn) maxIn = gh;
+            }
+          }
+          sh.maxOver = Math.max(0, maxIn - fy);
+          const hasInFloor = !sh.empty || (!sh.open && !!top);
+          const dipLimit = hasInFloor ? 0.015 : 0.20;
+          if (minIn < fy - dipLimit) {
+            const minOut = Math.min(k.h(sh.x0, sh.z0), k.h(sh.x1, sh.z0), k.h(sh.x0, sh.z1), k.h(sh.x1, sh.z1));
+            const baseY = Math.min(minIn, minOut, sh.y) - 0.6;
+            k.box(sh.x0, baseY, sh.z0, sh.x1, sh.y, sh.z1, 'stone', 0x8d867c);
+          }
+        }
+
+        // 3. Bucket avoid points (spawns, keeps, gadgets) into rooms in a single pass
+        if (rooms.length) {
+          const addAvoid = (px, pz, rad) => {
+            const list = roomGrid.get(cellKey(Math.floor(px / SHELL_CELL), Math.floor(pz / SHELL_CELL)));
+            if (!list) return;
+            for (let j = 0; j < list.length; j++) {
+              const r = list[j];
+              if (px >= r.x0 - 2 && px <= r.x1 + 2 && pz >= r.z0 - 2 && pz <= r.z1 + 2) r.avoid.push({ x: px, z: pz, r: rad });
+            }
+          };
+          for (let i = 0; i < k.keep.length; i++) addAvoid(k.keep[i].x, k.keep[i].z, 1.25);
+          for (const [px, pz] of [...(more.animals ?? []), ...(more.wildlife ?? [])]) addAvoid(px, pz, 1.25);
+          for (const pts of Object.values(more.gadgets ?? {})) for (const [px, pz] of pts) addAvoid(px, pz, 1.65);
+
+          for (let i = 0; i < rooms.length; i++) {
+            const room = rooms[i];
+            const kind = pickInteriorKind(room.kind, { sign: room.sign, mat: room.mat, mapId: id, x0: room.x0, z0: room.z0, x1: room.x1, z1: room.z1 });
+            if (!room.hasFloor) {
+              const fl = floorOf(kind);
+              k.rect(room.x0 - WALL, room.z0 - WALL, room.x1 + WALL, room.z1 + WALL, fl.ground[0], { c: fl.ground[1] });
+            }
+            furnishRoom(k, { ...room, kind, existingCols: room.existingCols, avoid: room.avoid });
+          }
+        }
+
+        // Closed empty shells on snowy maps also get a thin stone floor overlay so no snow shows inside
+        if (top) {
+          for (let i = 0; i < shells.length; i++) {
+            const sh = shells[i];
+            if (!sh.empty || sh.open) continue;
+            const W = sh.x1 - sh.x0 - WALL * 2, D = sh.z1 - sh.z0 - WALL * 2;
+            if (W > 2 && D > 2) {
+              const opt = { w: W, d: D, style: 'stone', c: 0x9b958b, dy: sh.maxOver > 0.005 ? 0.028 : 0.024 };
+              if (sh.maxOver > 0.005) opt.grid = true;
+              k.prop('in_floor', (sh.x0 + sh.x1) / 2, sh.y, (sh.z0 + sh.z1) / 2, 0, opt);
+            }
+          }
         }
       }
       const spots = (list = [], yaw) => list.map(([x, z], i) => (yaw ? { x, z, yaw: Math.atan2(x - near(x, z).x, z - near(x, z).z) + (i % 3 - 1) * 0.4 } : { x, z }));
@@ -304,6 +482,7 @@ export function createTown(k, { top = SNOW } = {}) {
       open: meta.open ?? '',
       sign: meta.sign,
       mat: meta.mat,
+      hasFloor: !!meta.hasFloor,
     });
   }
   /** Railway embankment with goods wagons that never leave: a wall of earth 3 m high and a train on it. */
