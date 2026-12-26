@@ -24,7 +24,7 @@ export function createReplay({ scene, models, world, fx, audio, rig, camera, vie
   const slow = Object.assign(Object.create(audio), { play: (name, o) => audio.play(name, { ...o, rate: PITCH, through: true }), engine() {}, saw() {}, heartbeat() {} });
   let kept = null, saving = null;      // the moment in `clip`, the one that waits for its last frames
   let next = null, plan = null, m = null, done = null; // waiting {m, at, end}, running plan and moment, what to do afterwards
-  let stage = null, time = 0, frame = 0, event = 0, cut = 0, spin = 0, info = null, endsAt = 0;
+  let stage = null, time = 0, frame = 0, event = 0, cut = 0, spin = 0, info = null, endsAt = 0, rides = false;
   const clock = { t: 0, speed: 1 }, row = new Array(9).fill(0), tr = new Array(9).fill(0);
   const killer = [0, 0, 0], victim = [0, 0, 0], eye = [0, 0, 0], look = [0, 0, 0], d = [0, 0, 0];
   const NO_SPEED = [0, 0, 0], NO_SHAKE = { x: 0, y: 0, r: 0 }, NOBODY = [];
@@ -164,9 +164,10 @@ export function createReplay({ scene, models, world, fx, audio, rig, camera, vie
       return !!r;
     };
     const known = of(m.by, killer);
+    if (exact) rides = known && metaSeat(row[8]) != null;
     if (m.k === 'flip' || m.k === 'sale') { // the truck, or the shop, is what matters
       if (exact) { let i = 0; while (i < clip.count - 1 && clip.time(i) < t) i++; clip.truck(i, tr); }
-      const p = exact ? tr : stage.vehicle.view.p, near = !known || Math.hypot(p[0] - killer[0], p[2] - killer[2]) < 25 || m.k === 'flip';
+      const p = exact ? tr : stage.vehicle.view.p, near = !known || m.k === 'flip' || rides;
       for (let i = 0; i < 3; i++) victim[i] = near ? p[i] + (i === 1 ? 1.2 : 0) : killer[i];
       if (!known) for (let i = 0; i < 3; i++) killer[i] = victim[i];
       return;
