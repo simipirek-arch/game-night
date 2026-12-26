@@ -625,6 +625,26 @@ function createFakeRoomGlassMaterial(macroNoise) {
   return mat;
 }
 
+/** Same-sized RGBA images (S x S) as the layers of one texture; first row = v 0. Colours are plain numbers, not sRGB. */
+export function layerTexture(images, S, { mips = false, aniso = 1 } = {}) {
+  const t = new THREE.DataArrayTexture(joinLayers(images), S, S, images.length);
+  t.format = THREE.RGBAFormat;
+  t.generateMipmaps = mips; t.minFilter = mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.magFilter = THREE.LinearFilter;
+  t.anisotropy = aniso; t.needsUpdate = true;
+  return t;
+}
+export function joinLayers(images) {
+  const out = new Uint8Array(images[0].length * images.length);
+  images.forEach((d, i) => out.set(d, i * d.length));
+  return out;
+}
+/** Array textures cannot be flipped while they are uploaded, so the rows of a drawn picture are turned round here. */
+export function flipRows(d, S) {
+  const w = S * 4, out = new Uint8Array(d.length);
+  for (let y = 0; y < S; y++) out.set(d.subarray(y * w, y * w + w), (S - 1 - y) * w);
+  return out;
+}
+
 /**
  * Builds only the procedural PBR materials needed by `used` (a Set of bucket names), cutting load time and VRAM.
  */
@@ -700,7 +720,8 @@ export function createMaterials(maxAniso, used = null, look = {}) {
 }
 
 /**
- * Procedural PBR detail textures for terrain surfaces (only builds the 3 maps needed by the active map).
+ * Procedural PBR detail textures for terrain surfaces, one layer per surface (a, b, c and, where the map has it, d).
+ * All normals share one array texture and all colours another: Direct3D offers a shader only 16 textures.
  * Uses willReadFrequently canvases and single getImageData readback per canvas for fast load times.
  */
 export function createGroundDetailMaps(maxAniso, kind) {
@@ -714,22 +735,14 @@ export function createGroundDetailMaps(maxAniso, kind) {
     const aDat = ag.getImageData(0, 0, S, S).data;
     const hDat = hg.getImageData(0, 0, S, S).data;
     const rDat = rg.getImageData(0, 0, S, S).data;
-    const normal = heightDataToNormal(hDat, S, strength, maxAniso);
+    const normal = heightDataToNormal(hDat, S, strength, maxAniso).image.data; // never uploaded by itself
     const packed = new Uint8Array(S * S * 4);
     // Colour relative to the average (128 = as painted) and the roughness, like the photos that come later
     for (let i = 0; i < S * S; i++) {
       packed[i * 4] = packed[i * 4 + 1] = packed[i * 4 + 2] = 128 + (aDat[i * 4] - 128) * 0.52;
       packed[i * 4 + 3] = rDat[i * 4];
     }
-    const info = new THREE.DataTexture(packed, S, S, THREE.RGBAFormat);
-    info.wrapS = info.wrapT = THREE.RepeatWrapping;
-    info.flipY = true;
-    info.generateMipmaps = true;
-    info.minFilter = THREE.LinearMipmapLinearFilter;
-    info.magFilter = THREE.LinearFilter;
-    info.anisotropy = maxAniso;
-    info.needsUpdate = true;
-    return { normal, info, tile: { value: tile } };
+    return { normal, info: packed, tile };
   };
 
   // Sharp-jointed flat-topped cobblestones (clear joints nearby, no wavy rounded domes at grazing angles!)
@@ -752,7 +765,11 @@ export function createGroundDetailMaps(maxAniso, kind) {
     speckle(h, 900, N, rr, { lo: 165, hi: 225, a: 0.14, min: 1, max: 2 });
   }, 1.9);
 
-  const bundle = (a, b, c, d = a) => ({ a, b, c, d, dispose() { for (const k of new Set([a, b, c, d])) { k.normal.dispose(); k.info.dispose(); } } });
+  const bundle = (...layers) => {
+    const stack = (key) => { const t = layerTexture(layers.map((l) => flipRows(l[key], S)), S, { mips: true, aniso: maxAniso }); t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
+    const normal = stack('normal'), info = stack('info');
+    return { normal, info, tiles: ['a', 'b', 'c', 'd'].map((_, i) => ({ value: (layers[i] ?? layers[0]).tile })), dispose() { normal.dispose(); info.dispose(); } };
+  };
   const snowMap = () => pack((g, h, ro, N, rr) => {
       g.fillStyle = grey(134); g.fillRect(0, 0, N, N);
       h.fillStyle = grey(128); h.fillRect(0, 0, N, N);

@@ -2,7 +2,7 @@
 // of the drawn ones; without a connection the drawn ones simply stay. Colours are taken out of the photos: the map tints them.
 import * as THREE from 'three';
 import { TEXTURES } from '../../assets/manifest.js';
-import { canvas } from './textures.js';
+import { canvas, flipRows, joinLayers } from './textures.js';
 import { SCALE } from './mesh.js';
 
 /** material of the merged props -> photo, how much of its own colours stays, contrast, strength of the relief */
@@ -77,18 +77,56 @@ export async function photoWalls(mats, gone) {
   }));
 }
 
-/** The same for the layers of the ground: details = {a, b, c, d}, each {normal, info, tile: {value}} from createGroundDetailMaps. */
+/** One layer of the ground in twice the size, tiling as before. */
+function doubled(src, S) {
+  const N = S * 2, out = new Uint8Array(N * N * 4), m = S - 1;
+  for (let y = 0; y < N; y++) {
+    const y0 = ((y - 1) >> 1 & m) * S, y1 = (((y - 1) >> 1) + 1 & m) * S, v = y & 1 ? 1 : 3; // in quarters: 3 and 1 of the neighbours
+    for (let x = 0; x < N; x++) {
+      const x0 = (x - 1) >> 1 & m, x1 = ((x - 1) >> 1) + 1 & m, u = x & 1 ? 1 : 3, o = (y * N + x) * 4;
+      const a = (y0 + x0) * 4, b = (y0 + x1) * 4, c = (y1 + x0) * 4, d = (y1 + x1) * 4;
+      for (let k = 0; k < 4; k++) out[o + k] = ((src[a + k] * (4 - u) + src[b + k] * u) * (4 - v) + (src[c + k] * (4 - u) + src[d + k] * u) * v + 8) >> 4;
+    }
+  }
+  return out;
+}
+
+/**
+ * The same for the ground: details = {normal, info, tiles} from createGroundDetailMaps, the layers a, b, c, d in this order.
+ * All layers of an array texture have one size, so they change together, once every photo is there or has failed.
+ */
 export async function photoGround(details, kind, gone) {
+  const from = details.info.image.width, depth = details.info.image.depth, normals = [], infos = [], tiles = [];
+  let failed = null;
   await Promise.all(Object.entries(GROUNDS[kind]).map(async ([layer, [photo, chroma, contrast]]) => {
-    const [albedo, normal, arm] = await filesOf(photo);
+    try {
+      const [albedo, normal, arm] = await filesOf(photo), i = 'abcd'.indexOf(layer);
+      await pause();
+      if (gone()) return;
+      const colour = neutral(pixels(albedo), [128, 128, 128], chroma, contrast), rough = pixels(arm).data;
+      for (let k = 3; k < colour.data.length; k += 4) colour.data[k] = rough[k - 2]; // alpha = roughness
+      infos[i] = flipRows(colour.data, S); normals[i] = flipRows(pixels(normal).data, S);
+      tiles[i] = 1 / TEXTURES[photo].tile[0];
+    } catch (e) { failed = e; }
+  }));
+  if (tiles.length && !gone()) {
+    const done = [[details.normal, normals], [details.info, infos]];
+    for (const [texture, layers] of done) for (let i = 0; i < depth; i++) if (!layers[i]) { // no photo of this one
+      await pause();
+      const bytes = from * from * 4;
+      layers[i] = texture.image.data.subarray(i * bytes, (i + 1) * bytes);
+      for (let s = from; s < S; s *= 2) layers[i] = doubled(layers[i], s);
+    }
     await pause();
     if (gone()) return;
-    const colour = neutral(pixels(albedo), [128, 128, 128], chroma, contrast), rough = pixels(arm).data, t = details[layer];
-    for (let i = 3; i < colour.data.length; i += 4) colour.data[i] = rough[i - 2]; // alpha = roughness
-    put(t.normal, pixels(normal));
-    put(t.info, colour);
-    t.tile.value = 1 / TEXTURES[photo].tile[0];
-  }));
+    for (const [texture, layers] of done) {
+      texture.image = { data: joinLayers(layers), width: S, height: S, depth };
+      texture.dispose(); // another size: a new one on the GPU
+      texture.needsUpdate = true;
+    }
+    tiles.forEach((v, i) => { details.tiles[i].value = v; });
+  }
+  if (failed) throw failed;
 }
 
 /** Fetches what the kind of map needs ahead of time. */

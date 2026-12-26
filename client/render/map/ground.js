@@ -2,7 +2,7 @@
 // and upgraded Water (animated flow normals, Fresnel, depth tint, caustics, organic broken shore foam, waterfall).
 import * as THREE from 'three';
 import { rng } from '../../../shared/rng.js';
-import { canvas, css, texture, noiseTexture, createGroundDetailMaps } from './textures.js';
+import { canvas, css, texture, noiseTexture, layerTexture, createGroundDetailMaps } from './textures.js';
 import { patchHeightFog } from './fog.js';
 import { lookOf } from './looks.js';
 import { createTerrain } from './terrain.js';
@@ -243,7 +243,7 @@ function paintGround(map, N) {
 }
 
 /**
- * Encodes groundType(x, z) into a smooth RGBA mask texture for per-surface PBR detail.
+ * Encodes groundType(x, z) into a smooth RGBA mask texture (two layers) for per-surface PBR detail.
  * In jungle, cobbles (G) are restricted strictly to paved temple/ruins circles; steep 'stone' banks use natural rock (A)!
  */
 function buildGroundTypeMask(map) {
@@ -294,8 +294,7 @@ function buildGroundTypeMask(map) {
     for (let i = 0; i < n * n; i++) { let v = 0; for (let e = -R; e <= R; e++) v += src[Math.min(n * n - 1, Math.max(0, i + e * step))]; hard[i] = v / (2 * R + 1); }
   }
   for (let i = 0; i < n * n; i++) more[i * 4 + 3] = hard[i] * 255;
-  const make = (d) => { const tex = new THREE.DataTexture(d, n, n, THREE.RGBAFormat); tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping; tex.needsUpdate = true; return tex; };
-  return { types: make(data), more: make(more) };
+  return layerTexture([data, more], n);
 }
 
 /** Wear, tileable: R = cracks, G = grain, B = height of ripples in sand or drifts, A = blots. */
@@ -320,7 +319,7 @@ function wearTexture(aniso) {
 export function createGround(map, { size, aniso, fogUniforms = null }) {
   const city = map.id === 'city', snowy = !city && !!map.env.snow, winter = city || snowy; // the shader of the winter maps
   const tex = texture(paintGround(map, size), { repeat: false, aniso });
-  const { types: typeMask, more: typeMask2 } = buildGroundTypeMask(map), wear = wearTexture(aniso), look = lookOf(map), warm = COLORS[map.id];
+  const typeMask = buildGroundTypeMask(map), wear = wearTexture(aniso), look = lookOf(map), warm = COLORS[map.id];
   const details = createGroundDetailMaps(aniso, city ? 'city' : snowy ? 'snow' : 'green');
   const noise = noiseTexture();
 
@@ -335,11 +334,10 @@ export function createGround(map, { size, aniso, fogUniforms = null }) {
   mat.onBeforeCompile = (s) => {
     s.uniforms.uTypeMask = { value: typeMask };
     s.uniforms.uNoise = { value: noise };
-    s.uniforms.uTypeMask2 = { value: typeMask2 }; s.uniforms.uWear = { value: wear };
+    s.uniforms.uWear = { value: wear };
     s.uniforms.uDrift = { value: new THREE.Color(look.snow ? 0xe6edf6 : warm[look.litter ?? 'dirt']) };
-    for (const [k, layer] of [['A', details.a], ['B', details.b], ['C', details.c], ['D', details.d]]) {
-      s.uniforms[`uNrm${k}`] = { value: layer.normal }; s.uniforms[`uInf${k}`] = { value: layer.info }; s.uniforms[`uTile${k}`] = layer.tile;
-    }
+    s.uniforms.uNrm = { value: details.normal }; s.uniforms.uInf = { value: details.info };
+    details.tiles.forEach((tile, i) => { s.uniforms[`uTile${'ABCD'[i]}`] = tile; });
     s.uniforms.uIsCity = { value: winter ? 1.0 : 0.0 };
     s.uniforms.uWet = { value: look.wet ?? 0 };
     s.uniforms.uWaterY = { value: waterY }; s.uniforms.uMud = { value: look.mud ?? 0 }; s.uniforms.uGather = { value: look.gather ?? 0.8 }; s.uniforms.uWobble = { value: 1.7 / (map.half * 2) };
@@ -356,21 +354,23 @@ export function createGround(map, { size, aniso, fogUniforms = null }) {
         varying vec3 vGPos;
         varying vec2 vGUv;
         varying vec3 vTanX;
-        uniform sampler2D uTypeMask, uTypeMask2, uWear;
+        // Direct3D allows 16 textures per shader and three.js takes some of them (test/shaders.test.js counts): put more layers
+        // into these arrays instead of adding samplers. uTypeMask: 0 = kind of ground, 1 = asphalt, sand, soil, edges.
+        uniform sampler2DArray uTypeMask, uNrm, uInf;
+        uniform sampler2D uWear;
         uniform vec3 uDrift;
         uniform sampler2D uNoise;
-        uniform sampler2D uNrmA, uInfA, uNrmB, uInfB, uNrmC, uInfC, uNrmD, uInfD;
         uniform float uTileA, uTileB, uTileC, uTileD;
         uniform float uIsCity, uWet, uWobble, uGather, uMud;
         uniform float uWaterY;`)
       .replace('#include <map_fragment>', `
         // Borders between two kinds of ground waver, except inside the hard ones with their lines
-        vec4 gMore = texture2D(uTypeMask2, vGUv);
+        vec4 gMore = texture(uTypeMask, vec3(vGUv, 1.0));
         vec2 gWob = vec2(texture2D(uNoise, vGPos.xz * 0.19).r - 0.5, texture2D(uNoise, vGPos.zx * 0.19 + 0.4).r - 0.5) + 0.5 * vec2(texture2D(uNoise, vGPos.xz * 0.61).r - 0.5, texture2D(uNoise, vGPos.zx * 0.61).r - 0.5);
         vec2 gUv = vGUv + gWob * uWobble * (1.0 - smoothstep(0.55, 0.95, gMore.a));
         diffuseColor *= texture2D(map, gUv);
-        gMore = texture2D(uTypeMask2, gUv);
-        vec4 gMask = texture2D(uTypeMask, gUv);
+        gMore = texture(uTypeMask, vec3(gUv, 1.0));
+        vec4 gMask = texture(uTypeMask, vec3(gUv, 0.0));
         float wSum = max(gMask.r + gMask.g + gMask.b + gMask.a, 0.001);
         gMask /= wSum;
 
@@ -383,10 +383,10 @@ export function createGround(map, { size, aniso, fogUniforms = null }) {
         float gCamDist = length(gToCam);
 
         // rgb = colour relative to the painted one (0.5 = the same), a = roughness
-        vec4 infA = mix(texture2D(uInfA, uv1 * uTileA), texture2D(uInfA, uv2 * uTileA), antiMix * 0.5);
-        vec4 infB = texture2D(uInfB, cobUv);
-        vec4 infC = mix(texture2D(uInfC, uv1 * uTileC), texture2D(uInfC, uv2 * uTileC), antiMix * 0.5);
-        vec4 infD = mix(texture2D(uInfD, uv1 * uTileD), texture2D(uInfD, uv2 * uTileD), antiMix * 0.5);
+        vec4 infA = mix(texture(uInf, vec3(uv1 * uTileA, 0.0)), texture(uInf, vec3(uv2 * uTileA, 0.0)), antiMix * 0.5);
+        vec4 infB = texture(uInf, vec3(cobUv, 1.0));
+        vec4 infC = mix(texture(uInf, vec3(uv1 * uTileC, 2.0)), texture(uInf, vec3(uv2 * uTileC, 2.0)), antiMix * 0.5);
+        vec4 infD = mix(texture(uInf, vec3(uv1 * uTileD, 3.0)), texture(uInf, vec3(uv2 * uTileD, 3.0)), antiMix * 0.5);
         float dn = texture2D(uNoise, vGPos.xz * 0.073).r * 0.55 + texture2D(uNoise, vGPos.zx * 0.018).r * 0.45;
         // Winter: rock or asphalt, cobbles, snow, dirt. Else: soil, cobbles, grass, banks.
         vec4 gInf = uIsCity > 0.5
@@ -442,10 +442,10 @@ export function createGround(map, { size, aniso, fogUniforms = null }) {
         roughnessFactor = mix(roughnessFactor, roughnessFactor * 0.78, uWet * gMask.g * smoothstep(0.50, 0.78, puddleN));
         roughnessFactor = mix(roughnessFactor, 0.18, gWetBank);`)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        vec3 nA = mix(texture2D(uNrmA, uv1 * uTileA).xyz, texture2D(uNrmA, uv2 * uTileA).xyz, antiMix * 0.5) * 2.0 - 1.0;
-        vec3 nB = texture2D(uNrmB, cobUv).xyz * 2.0 - 1.0;
-        vec3 nC = mix(texture2D(uNrmC, uv1 * uTileC).xyz, texture2D(uNrmC, uv2 * uTileC).xyz, antiMix * 0.5) * 2.0 - 1.0;
-        vec3 nD = mix(texture2D(uNrmD, uv1 * uTileD).xyz, texture2D(uNrmD, uv2 * uTileD).xyz, antiMix * 0.5) * 2.0 - 1.0;
+        vec3 nA = mix(texture(uNrm, vec3(uv1 * uTileA, 0.0)).xyz, texture(uNrm, vec3(uv2 * uTileA, 0.0)).xyz, antiMix * 0.5) * 2.0 - 1.0;
+        vec3 nB = texture(uNrm, vec3(cobUv, 1.0)).xyz * 2.0 - 1.0;
+        vec3 nC = mix(texture(uNrm, vec3(uv1 * uTileC, 2.0)).xyz, texture(uNrm, vec3(uv2 * uTileC, 2.0)).xyz, antiMix * 0.5) * 2.0 - 1.0;
+        vec3 nD = mix(texture(uNrm, vec3(uv1 * uTileD, 3.0)).xyz, texture(uNrm, vec3(uv2 * uTileD, 3.0)).xyz, antiMix * 0.5) * 2.0 - 1.0;
 
         // Weaken cobble normal with distance & grazing angle so squares never shimmer like waves
         float nDistFade = 1.0 - smoothstep(7.0, 30.0, gCamDist);
@@ -487,7 +487,7 @@ export function createGround(map, { size, aniso, fogUniforms = null }) {
       mesh.dispose();
       mat.dispose();
       tex.dispose();
-      typeMask.dispose(); typeMask2.dispose(); wear.dispose();
+      typeMask.dispose(); wear.dispose();
       details.dispose();
       noise.dispose();
     },

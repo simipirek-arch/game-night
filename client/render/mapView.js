@@ -17,6 +17,7 @@ import { photoGround, photoWalls } from './map/photos.js';
 import { createAir, createBackdrop, createBirds, createHorizon, createLampHalos, createSky, createSmoke, createSun, generateSkyEnv } from './map/sky.js';
 import { createHeightFog, patchHeightFog } from './map/fog.js';
 import { createLightmap } from './map/lightmap.js';
+import { createPlainFallback } from './map/plain.js';
 
 const NO_SHADOW = new Set(['sign', 'glow', 'poster', 'ice', 'pond']);
 
@@ -32,6 +33,7 @@ export async function createMapView(map, scene, { quality = 'high', renderer = n
   const activeGL = gl ?? activeRenderer?.gl ?? getActiveGL();
   const resolveQuality = (q) => (q === 'auto' ? (activeRenderer?.quality ?? 'high') : q);
   let resolvedQuality = resolveQuality(quality);
+  updates.push(own(createPlainFallback(activeGL, root)));
 
   const previous = {
     fog: scene.fog,

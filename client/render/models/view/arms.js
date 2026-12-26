@@ -11,11 +11,11 @@ const GLOVE = 0xb98a4a, PALM = 0x8a5f38, SKIN = 0xf0b48e, NAIL = 0xffdcc8, PAD =
 const PADDING = [14, 0.5, 0], WOOL = [16, 0.95, 0];
 
 /** Fingerless leather glove: worn on the knuckles, a darker palm, padded back of the hand; the bare fingers tell the hand from the gun. */
-const glove = (b, prims, s, palm) => b.organic(prims, { cell: 0.0082 }, (p, n, prim, out) => { if (prim.bare) { out.c.setHex(SKIN); out.m = M.skin; out.wear = 0; return; } const inside = palm(n, s); out.c.setHex(prim.pad ? PAD : inside > 0.35 ? PALM : GLOVE); out.m = prim.pad ? PADDING : G.hide; out.wear = prim.pad ? 0.4 : 0.35; });
+const glove = (b, prims, s, palm) => b.organic(prims, { cell: 0.0082 }, (p, n, prim, out) => { if (prim.bare) { out.c.setHex(SKIN); out.m = M.skin; out.wear = 0; return; } const inside = prim.finger ? 0 : palm(n, s); out.c.setHex(prim.pad ? PAD : inside > 0.35 ? PALM : GLOVE); out.m = prim.pad ? PADDING : G.hide; out.wear = prim.pad ? 0.4 : 0.35; });
 const stitches = (b, points) => b.fine(() => { for (let i = 0; i < points.length - 1; i++) { const p = points[i], q = points[i + 1]; for (let k = 0; k < 4; k++) { const at = (t) => p.map((v, j) => v + (q[j] - v) * t); b.path([at(k / 4), at(k / 4 + 0.15)], 0.0007, THREAD, [0, 0, 0], { sharp: true, m: G.cloth }); } } });
 
-function closed(b, name, s) {
-  glove(b, [...fist(name, s, { size: 1.02, thick: 0.0122 }), Object.assign(limb(name, [s * 0.0435, 0.024, 0.02], [s * 0.0435, -0.028, 0.02], 0.0085, 0.0085, { k: 0.003 }), { pad: true })], s, (n) => -n[0] * s);
+function closed(b, name, s, slant) {
+  glove(b, [...fist(name, s, { size: 1.02, thick: 0.0122, slant, wrap: true }), Object.assign(limb(name, [s * 0.0435, 0.024, 0.02], [s * 0.0435, -0.028, 0.02], 0.0085, 0.0085, { k: 0.003 }), { pad: true })], s, (n) => -n[0] * s);
   b.on(name); b.ball([0.0024, 0.0058, 0.0074], NAIL, [-s * 0.0376, 0.0462, -0.0185], { m: M.skin });
   for (let i = 0; i < 4; i++) b.ball([0.0062, 0.0085, 0.0085], PAD, [s * 0.0402, 0.0345 - i * 0.0235, -0.0125], { m: PADDING }); // knuckle guards
   b.fine(() => { for (let i = 0; i < 4; i++) b.box([0.003, 0.0135, 0.012], PAD, [s * 0.0345, 0.034 - i * 0.0235, -0.028], { r: [0, s * 0.42, 0], bevel: 0.0012, m: PADDING }); });
@@ -46,9 +46,9 @@ function forearm(b, name) { // from the wrist at the origin towards +Z
 
 export const armsModel = memo(() => {
   const b = new GunRig();
-  b.bone('handR', 'root', [0, 0, 0]); closed(b, 'handR', 1);
+  b.bone('handR', 'root', [0, 0, 0]); closed(b, 'handR', 1, 0.22);
   b.bone('armR', 'root', [0, 0, 0]); forearm(b, 'armR');
-  b.bone('fistL', 'root', [0, 0, 0]); closed(b, 'fistL', -1);
+  b.bone('fistL', 'root', [0, 0, 0]); closed(b, 'fistL', -1, 0);
   b.bone('remote', 'fistL', [0, 0, 0]); buildRemote(b);
   b.bone('cradleL', 'root', [0, 0, 0]); cradle(b);
   b.bone('armL', 'root', [0, 0, 0]); forearm(b, 'armL');
