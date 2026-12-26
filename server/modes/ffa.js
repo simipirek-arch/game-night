@@ -1,14 +1,22 @@
 // Everybody against everybody: players choose hunter or animal, die, come back and collect points until the time is up.
-import { ANIMALS, ANIMAL_MONEY, BOSS, FFA_MODE } from '../../shared/defs.js';
+import { ANIMALS, ANIMAL_MONEY, BOSS, EVENTS, FFA_MODE } from '../../shared/defs.js';
 import { isAlive, isHunter, nameOf } from '../actors.js';
 import { populate, removeWild } from '../ai.js';
 import { dropCarried, spawnCarcass } from '../carcasses.js';
+import { planEvents, startEvent } from '../events.js';
 import { maxHpOf, refillAmmo, resetEconomy } from '../economy.js';
 import { exitTruck, leaveSeat, resetTruck } from '../truck.js';
 import { hiddenSpot, pointsFor, shareAt, useZone } from '../zones.js';
 import { assists, farSpot, revive, setPhase, settle, spawnAnimalAt } from './common.js';
 
 const T = FFA_MODE, P = T.points;
+/** The match goes from district to district; each stay is like a round of its own for the events. */
+const stages = (g) => (g.zone ? Math.ceil(g.settings.ffaTime / T.zoneTime) : 1);
+const stageTime = (g, n) => Math.min(T.zoneTime, g.settings.ffaTime - n * T.zoneTime);
+function stage(g, n) {
+  for (const w of [...g.wildlife.values()]) if (w.gold) removeWild(g, w);
+  startEvent(g, n, g.zone ? stageTime(g, n) : g.settings.ffaTime);
+}
 const all = (g) => [...g.players.values()];
 const rank = (a, b) => b.pts - a.pts || b.kills - a.kills || a.deaths - b.deaths;
 
@@ -93,6 +101,8 @@ export default {
     useZone(g, 0);
     if (g.zone) resetTruck(g.truck, g.map, g.world);
     g.match = { zone: 0, zoneAt: Infinity, score: { A: 0, B: 0 }, half: 1, round: 1, hunters: null, leader: null, spotAt: Infinity, event: null };
+    g.plan = planEvents(g, stages(g));
+    startEvent(g, 0, stages(g) > 1 ? T.zoneTime : g.settings.ffaTime);
     for (const p of g.players.values()) enter(g, p);
     populate(g);
     g.bossAt = g.now + (T.prepTime + g.settings.ffaTime * (0.4 + g.random() * 0.2)) * 1000; // Brumla visits every match once
@@ -106,6 +116,8 @@ export default {
       if (g.now >= m.zoneAt) { // the hunt moves on, and the shop with it
         m.zoneAt = g.now + T.zoneTime * 1000;
         if (useZone(g, ++m.zone)) g.emit({ t: 'msg', m: `Lov se stěhuje, nový revír: ${g.zone.name}. Výkup je teď tam.` });
+        stage(g, m.zone);
+        if (m.event) g.emit({ t: 'msg', m: `${m.event.name}! ${m.event.desc}` });
       }
       if (g.now >= m.spotAt) {
         m.spotAt = g.now + T.spotEvery * 1000;
@@ -154,12 +166,12 @@ export default {
   bountyOf: (g, p) => (g.match.leader === p.id ? T.bounty : 0),
   onFlip(g, by) { if (!by.wild && !isHunter(by)) score(g, by, 0, ANIMAL_MONEY.truckFlip); },
   onSale(g, c, by) {
-    const share = c.share ?? 1, money = Math.round(ANIMALS[c.s].value * (c.boss ? BOSS.value : 1) * share), pts = pointsFor(g, by?.id ?? 0, c.wild ? P.wildSale : P.sale, share);
+    const share = c.share ?? 1, money = Math.round(ANIMALS[c.s].value * (c.gold ? EVENTS.goldduck.value : c.boss ? BOSS.value : 1) * share), pts = pointsFor(g, by?.id ?? 0, c.wild ? P.wildSale : P.sale, share);
     if (by) { by.sold++; score(g, by, pts, money); }
     g.emit({ t: 'sold', by: by?.id ?? null, money, pts, s: c.s, half: share < 1 || undefined });
   },
   onEaten(g, p, c) {
     p.hp = p.maxHp;
-    score(g, p, c.wild ? P.wildEaten : P.eaten, ANIMAL_MONEY.eaten);
+    score(g, p, c.wild ? P.wildEaten : P.eaten, ANIMAL_MONEY.eaten * (c.gold ? EVENTS.goldduck.value : 1));
   },
 };

@@ -181,8 +181,8 @@ export function installModes(ui, root, { emit, myId, host }) {
     const rows = root.querySelector('.settings-rows');
     if (!rows) return;
     if (!row.parentNode) {
-      // Keeps the row of the bots, which matters in every mode.
-      for (const r of rows.children) if (/bot/i.test(r.textContent)) r.classList.add('gm-keep');
+      // Keeps the rows of the bots and of the events, which matter in every mode.
+      for (const r of rows.children) if (/bot|událost/i.test(r.textContent)) r.classList.add('gm-keep');
       rows.append(row, hint);
     }
     ffaTime = msg.settings.ffaTime ?? FFA_MODE.time;

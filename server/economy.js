@@ -86,6 +86,16 @@ export function sell(g, p, slot) {
   return null;
 }
 
+/** A gun for nothing: into a free slot, else instead of the cheapest one, for which there is the usual half of its price. */
+export function giveGun(g, p, id) {
+  const to = slotFor(p.slots, id), replaced = p.slots[to] ?? undefined;
+  if (replaced) p.money += refundOf(replaced);
+  setSlot(p, to, id);
+  g.dirtyR = true;
+  g.emit({ t: 'bought', id: p.id, kind: 'weapon', item: id, replaced });
+  g.emit({ t: 'ammo', id: p.id, left: { ...p.ammo } });
+}
+
 // --- the animals' black market ---
 
 const armRefund = (id) => Math.round(ANIMAL_WEAPONS[id].price * LOADOUT.refund);
@@ -96,6 +106,13 @@ function setArms(g, p, arms) {
   p.arms = arms;
   if (!arms.includes(armOf(p))) p.w = 0;
   g.dirtyR = true;
+}
+/** The same for the paws. */
+export function giveArm(g, p, id) {
+  const to = armSlotFor(p.arms), replaced = p.arms[to];
+  if (replaced) p.money += armRefund(replaced);
+  setArms(g, p, replaced ? p.arms.with(to, id) : [...p.arms, id]);
+  g.emit({ t: 'bought', id: p.id, kind: 'arm', item: id, replaced });
 }
 /** `buy {kind:'arm'}`. slot = index in P.arms to replace when both are taken; without it the weapon in hand goes, else the cheapest. */
 function buyArm(g, p, id, slot) {

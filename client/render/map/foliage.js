@@ -431,6 +431,7 @@ export function createFoliage(map, fogUniforms = null, rockTextures = null) {
     ])], rng);
   group.add(grass.group);
   return {
+    tints: [sunColor],
     group,
     update(t, camera) { wind.value = t; if (camera) { instances.update(camera); grass.update(camera); } },
     setQuality(q) { instances.setQuality(q); grass.setQuality(q); },

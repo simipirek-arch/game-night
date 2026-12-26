@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 
 import { lookOf } from './looks.js';
+import { TORCH_LIT, TORCH_PARS, torchUniforms } from '../torch.js';
 
 /**
  * Manages scene.fog, scene.background and shared shader uniforms for height fog with sun scattering.
@@ -29,7 +30,10 @@ export function createHeightFog(map, scene) {
     uFogHeightStr: { value: cfg.heightStr },
     uFogSunStr: { value: cfg.sunStr },
     uFogEvent: { value: 0 },
+    uLitGain: { value: 1.5 }, // how much the lamps of the light map matter
+    ...torchUniforms,
   };
+  const baseSun = sunColor.clone(), mood = { colors: [], near: 1, far: 1, sun: 1, flash: 0 };
 
   scene.fog = new THREE.Fog(baseColor.clone(), baseNear, baseFar);
   scene.background = baseColor.clone();
@@ -40,13 +44,17 @@ export function createHeightFog(map, scene) {
 
   function apply(k) {
     currentEvent = k;
-    const near = baseNear + (cfg.thickNear - baseNear) * k;
-    const far = baseFar + (cfg.thickFar - baseFar) * k;
+    const near = baseNear * mood.near + (cfg.thickNear - baseNear * mood.near) * k;
+    const far = baseFar * mood.far + (cfg.thickFar - baseFar * mood.far) * k;
     uniforms.uFogNear.value = near;
     uniforms.uFogFar.value = far;
-    uniforms.uFogColor.value.copy(baseColor).lerp(thickColor, k);
+    uniforms.uFogColor.value.copy(baseColor);
+    for (const [c, share] of mood.colors) if (share) uniforms.uFogColor.value.lerp(c, share);
+    if (mood.flash) uniforms.uFogColor.value.addScalar(mood.flash * 0.5);
+    uniforms.uFogColor.value.lerp(thickColor, k);
+    uniforms.uFogSunColor.value.copy(baseSun).multiplyScalar(mood.sun);
     uniforms.uFogHeightStr.value = cfg.heightStr + (0.95 - cfg.heightStr) * k;
-    uniforms.uFogSunStr.value = cfg.sunStr * (1 - k * 0.92);
+    uniforms.uFogSunStr.value = cfg.sunStr * (1 - k * 0.92) * mood.sun;
     uniforms.uFogEvent.value = k;
 
     // The characters know only this one; it has to swallow them about as fast as the height fog does the map.
@@ -60,6 +68,10 @@ export function createHeightFog(map, scene) {
   return {
     uniforms,
     get event() { return targetEvent > 0.5 ? 'fog' : null; },
+    get amount() { return currentEvent; },
+    /** Storm and night change the ordinary air (weather.js): colors = [[colour, share]], factors of the distances and of the sun. */
+    setMood(colors, near, far, sun, flash) { Object.assign(mood, { colors, near, far, sun, flash }); apply(currentEvent); },
+    jump(k) { apply(k); },
     setEvent(ev) {
       targetEvent = ev === 'fog' ? 1 : 0;
     },
@@ -105,14 +117,15 @@ uniform float uFogSunStr;
 uniform float uFogEvent;
 uniform sampler2D uLit;
 uniform float uLitHalf;
-`;
+uniform float uLitGain;
+${TORCH_PARS}`;
 
 const FRAG_LIT = `
 #ifdef STANDARD
 {
   vec4 lit = texture2D( uLit, vHfWorldPos.xz / ( 2.0 * uLitHalf ) + 0.5 );
   float litD = ( vHfWorldPos.y - ( lit.a * 63.75 - 8.0 ) ) / 3.4;
-  gl_FragColor.rgb += diffuseColor.rgb * lit.rgb * lit.rgb * 1.5 * smoothstep( 1.9, 0.35, abs( litD ) );
+  gl_FragColor.rgb += diffuseColor.rgb * lit.rgb * lit.rgb * uLitGain * smoothstep( 1.9, 0.35, abs( litD ) );
 }
 #endif
 `;
@@ -149,7 +162,7 @@ export function patchHeightFog(material, fogUniforms, tag = 'hf') {
       .replace('#include <fog_vertex>', `#include <fog_vertex>\n${VERT_BODY}`);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${FRAG_PARS}`)
-      .replace('#include <tonemapping_fragment>', `${FRAG_LIT}${FRAG_APPLY}\n#include <tonemapping_fragment>`)
+      .replace('#include <tonemapping_fragment>', `${FRAG_LIT}${TORCH_LIT}${FRAG_APPLY}\n#include <tonemapping_fragment>`)
       .replace('#include <fog_fragment>', '');
   };
   material.customProgramCacheKey = () => cacheKey;

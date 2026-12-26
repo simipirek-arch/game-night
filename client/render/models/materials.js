@@ -1,6 +1,7 @@
 // Shared materials. Every model uses vertex colours plus a `surf` attribute (what the surface is made of), so a few
 // materials cover the whole game. Wood grain, brushed metal, cloth, fur and rust are drawn by the shader from noise.
 import * as THREE from 'three';
+import { TORCH_LIT, TORCH_PARS, torchUniforms } from '../torch.js';
 import { decalTexture, surfaceTexture } from './weapons/skins.js';
 
 /** Colour components above this value mark a glowing (unlit) face, see `glow()` in rig.js. */
@@ -242,11 +243,12 @@ function patch(material, { view = false, shell = false } = {}) {
   if (view) material.defines = { ...material.defines, VIEW_MODEL: '' };
   if (shell) material.defines = { ...material.defines, FUR_SHELL: '' };
   material.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { tSurface: { value: surfaceTexture() }, tDecal: { value: decalTexture() }, uHeat: view ? viewHeat : { value: 0 } });
+    Object.assign(shader.uniforms, { tSurface: { value: surfaceTexture() }, tDecal: { value: decalTexture() }, uHeat: view ? viewHeat : { value: 0 } }, torchUniforms);
     shader.vertexShader = shader.vertexShader.replace('void main() {', VERTEX_HEAD);
     if (shell) shader.vertexShader = shader.vertexShader.replace('#include <begin_vertex>', SHELL_VERTEX);
     if (view) shader.vertexShader = shader.vertexShader.replace('#include <project_vertex>', VIEW_PROJECT);
-    shader.fragmentShader = shader.fragmentShader.replace('void main() {', FRAGMENT_HEAD)
+    shader.fragmentShader = shader.fragmentShader.replace('void main() {', TORCH_PARS + FRAGMENT_HEAD)
+      .replace('#include <opaque_fragment>', `#include <opaque_fragment>${TORCH_LIT}`)
       .replace('#include <color_fragment>', SURFACE)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = sRough;')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = sMetal;')

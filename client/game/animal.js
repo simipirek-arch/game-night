@@ -141,7 +141,7 @@ export function stepAnimal(s, spec, input, dt, world, mods, emit) {
   else if (s.ground) groundMove(v, wish, moving, target, ACCEL, FRICTION, dt);
   else airMove(v, wish, moving, target, AIR_ACCEL, dt);
 
-  if (!s.fly && s.dash !== 'dive') v[1] -= spec.gravity * dt;
+  if (!s.fly && s.dash !== 'dive') v[1] -= spec.gravity * (mods.gravity ?? 1) * dt;
   if (s.ground && v[1] < 0) v[1] = -0.5;
   v[1] = Math.max(v[1], -45);
 

@@ -1,7 +1,7 @@
 // WebAudio playback v2: positional one-shots with distance lowpass, explosion ducking,
 // voice limit, compressor (no clipping), truck engine, chainsaw idle/rev/load loops, heartbeat and playful music loops.
 import { LOUD, MASTER, hearing, loudness, stepLevel } from '../game/samples.js';
-import { renderAll, engineLoop, sawLoop, heartbeatLoop, ambientLoop, ambientEvents, MUSIC_NAMES, SOUND_NAMES } from './sounds.js';
+import { renderAll, engineLoop, sawLoop, heartbeatLoop, ambientLoop, ambientEvents, weatherLoop, MUSIC_NAMES, SOUND_NAMES } from './sounds.js';
 
 const MAX_VOICES = 32;
 const RATE = 24000; // fast synthesis (< 200 ms unlock) while preserving crisp transients up to 12 kHz
@@ -11,7 +11,8 @@ const LEVELS = {
   shot_railgun: 0.3, shot_ducknade: 0.2, shot_crossbow: 0.09, shot_c4: 0.1, shot_mine: 0.1, shot_egg: 0.1, shot_dynamite: 0.1, shot_flamer: 0.09,
   saw_start: 0.13, saw_stop: 0.1, dive: 0.16, tough: 0.16, dig: 0.13, squeak: 0.15, quack: 0.18, oink: 0.18, bite: 0.17, kick: 0.2, stun: 0.16, splash: 0.15,
   hurt: 0.17, down: 0.17, revive: 0.13, low_hp: 0.13, hit: 0.13, headshot: 0.15, kill_confirm: 0.14,
-  round_start: 0.15, round_end: 0.14, win: 0.15, lose: 0.14, buy: 0.11, cash: 0.13, denied: 0.11, pickup: 0.11, land: 0.12, jump: 0.05, slide: 0.07, tick: 0.09,
+  round_start: 0.15, round_end: 0.14, win: 0.15, lose: 0.14, buy: 0.11, cash: 0.13, denied: 0.11, pickup: 0.11, land: 0.12,
+  thunder: 0.4, thunder_far: 0.2, crackle: 0.12, sparkle: 0.09, plane: 0.2, crate_open: 0.16, jump: 0.05, slide: 0.07, tick: 0.09,
 };
 const MAKEUP = 0.846, CLIP_RANGE = 4; // measured for the settings in createLimiter()
 const DUCKING = /^(boom|quake)$/;
@@ -58,6 +59,7 @@ export function createAudio() {
   let listener = { pos: [0, 0, 0], yaw: 0 };
   let ambientId = null;
   let ambient = null; // { source, gain, timer }
+  let weatherId = null, sky = null; // { source, gain }: rain, a snow storm, a night
   let musicId = null;
   let music = null; // { source, gain }
   let motor = null; // { source, gain, panner, rate }
@@ -252,6 +254,21 @@ export function createAudio() {
     if (next) startAmbient();
   }
 
+  function startWeather() {
+    const gain = ctx.createGain();
+    gain.gain.value = 0;
+    gain.gain.setTargetAtTime(weatherId === 'night' ? 0.12 : 0.24, ctx.currentTime, 1);
+    sky = { gain, source: loopSource(toBuffer(weatherLoop(weatherId, RATE)), gain, duckBus) };
+  }
+  /** 'rain' | 'blizzard' | 'night' | null, over the sounds of the place. */
+  function weather(id) {
+    if ((id ?? null) === weatherId) return;
+    weatherId = id ?? null;
+    if (!ctx) return;
+    if (sky) { stopLoop(sky, 0.6); sky = null; }
+    if (weatherId) startWeather();
+  }
+
   function startMusic(id) {
     const variants = bank?.get(id);
     if (!variants?.length) return;
@@ -401,6 +418,7 @@ export function createAudio() {
     if (ctx.state === 'suspended') ctx.resume();
     if (ambientId) startAmbient();
     if (musicId) startMusic(musicId);
+    if (weatherId) startWeather();
   }
 
   return {
@@ -413,6 +431,7 @@ export function createAudio() {
     engine,
     saw,
     heartbeat,
+    weather,
     setAmbient,
     setMusic,
     setListener(pos, yaw) {

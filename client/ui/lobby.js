@@ -1,5 +1,5 @@
 // Lobby: obvious invite CTA, player cards with name-hash avatars, poster map cards, match settings and two-role how-to-play panel.
-import { BOT, MAPS, MODES, TEAM_MODE, TEAM_COLORS, MAX_PLAYERS } from '../../shared/defs.js';
+import { BOT, EVENT_LEVELS, MAPS, MODES, TEAM_MODE, TEAM_COLORS, MAX_PLAYERS } from '../../shared/defs.js';
 import { el, button, setText, setShown, setClass } from './dom.js';
 import { avatarArt, backdrop, mapPreview } from './art.js';
 import { controlsList } from './controls.js';
@@ -9,6 +9,7 @@ const SETTINGS = [
   { key: 'roundTime', label: 'Délka kola', values: [60, 90, 120, 150, 180, 240], format: clock },
   { key: 'roundsPerHalf', label: 'Kol za poločas', values: [1, 2, 3, 4, 5], format: String },
   { key: 'botLevel', label: 'Obtížnost botů', values: Object.keys(BOT.levels), format: (id) => BOT.levels[id].name },
+  { key: 'events', label: 'Náhodné události', values: Object.keys(EVENT_LEVELS), format: (id) => EVENT_LEVELS[id].name, usual: 'some' },
   { key: 'animalLives', label: 'Životy zvěře', values: [1, 2, 3, 4, 5, 6, 8, 10], format: String },
 ];
 
@@ -103,7 +104,7 @@ export function createLobby(emit) {
   const rows = SETTINGS.map((def) => {
     const value = el('output', 'step-value');
     const step = (dir) => () => {
-      const current = def.values.indexOf(data?.settings?.[def.key] ?? TEAM_MODE[def.key] ?? 'normal');
+      const current = def.values.indexOf(data?.settings?.[def.key] ?? TEAM_MODE[def.key] ?? def.usual ?? 'normal');
       const next = dir > 0
         ? def.values[current + 1]
         : def.values[current - 1];
@@ -211,7 +212,7 @@ export function createLobby(emit) {
     modeSelect.value = settings.mode ?? Object.keys(MODES)[0];
     modeSelect.disabled = !isHost;
     for (const row of rows) {
-      const value = settings[row.def.key] ?? TEAM_MODE[row.def.key] ?? 'normal';
+      const value = settings[row.def.key] ?? TEAM_MODE[row.def.key] ?? row.def.usual ?? 'normal';
       setText(row.value, row.def.format(value));
       setShown(row.minus, isHost);
       setShown(row.plus, isHost);

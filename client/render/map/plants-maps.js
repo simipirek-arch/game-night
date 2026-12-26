@@ -78,7 +78,7 @@ const BUILD = {
 const FLAT = new Set(['leaves', 'flowers', 'dune', 'reeds']); // no shadow
 
 export function createMapPlants(map, fogUniforms = null) {
-  const group = new THREE.Group(), groups = new Map(), trash = [], wind = { value: 0 }, instances = createInstances(map.half);
+  const sunColor = new THREE.Color(map.env.sunColor), group = new THREE.Group(), groups = new Map(), trash = [], wind = { value: 0 }, instances = createInstances(map.half);
   for (const p of map.props) if (p.type === 'plant') { const key = `${p.kind}:${p.v || 0}`; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(p); }
   if (groups.size) {
     const tex = atlas(), mat = new THREE.MeshStandardMaterial({ map: tex, alphaTest: 0.45, vertexColors: true, side: THREE.DoubleSide, roughness: 0.78 });
@@ -94,7 +94,7 @@ export function createMapPlants(map, fogUniforms = null) {
           float through = pow(clamp(dot(normalize(vLeafPos - cameraPosition), uSunDir), 0., 1.), 3.);
           reflectedLight.directDiffuse += diffuseColor.rgb * uSunCol * (through * .5 + .13);
           reflectedLight.indirectDiffuse *= 1.45;`);
-      s.uniforms.uSunDir = { value: new THREE.Vector3(...map.env.sun).normalize() }; s.uniforms.uSunCol = { value: new THREE.Color(map.env.sunColor) };
+      s.uniforms.uSunDir = { value: new THREE.Vector3(...map.env.sun).normalize() }; s.uniforms.uSunCol = { value: sunColor };
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vLeafPos;').replace('#include <project_vertex>', '#include <project_vertex>\nvLeafPos = (modelMatrix * instanceMatrix * vec4(transformed, 1.)).xyz;');
     };
     mat.customProgramCacheKey = () => 'map-plants';
@@ -116,6 +116,7 @@ export function createMapPlants(map, fogUniforms = null) {
     group.add(instances.group);
   }
   return {
+    tints: [sunColor],
     group, update(t, camera) { wind.value = t; if (camera) instances.update(camera); },
     setQuality: instances.setQuality,
     dispose() { instances.dispose(); trash.forEach((d) => d.dispose()); },

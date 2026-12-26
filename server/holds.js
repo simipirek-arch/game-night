@@ -1,7 +1,8 @@
-// "Hold F" actions: reviving a mate and righting the truck. The server measures the time.
-import { HUNTER, TRUCK } from '../shared/defs.js';
+// "Hold F" actions: reviving a mate, righting the truck and opening a crate from the sky. The server measures the time.
+import { AIRDROP, HUNTER, TRUCK } from '../shared/defs.js';
 import { r2 } from './protocol.js';
 import { dist, isAlive, isHunter } from './actors.js';
+import { dropToOpen, openDrop } from './events.js';
 import { canUnstick, moveToOpenSpot, rightTruck } from './truck.js';
 
 const REVIVE_RANGE = 3;
@@ -10,6 +11,7 @@ const RIGHT_RANGE = 5;
 const KINDS = {
   revive: {
     time: HUNTER.reviveTime,
+    byId: true,
     target: (g, p, id) => { const t = g.players.get(id); return t && t !== p && t.st === 'down' && t.online && dist(t.pos, p.pos) <= REVIVE_RANGE ? t : null; },
     done(g, p, t) {
       Object.assign(t, { st: 'alive', hp: HUNTER.reviveHp, downUntil: null, downedBy: null, hurtAt: g.now });
@@ -30,6 +32,8 @@ const KINDS = {
     target: (g, p) => (canUnstick(g) && (p.seat === 0 || dist(g.truck.pos, p.pos) <= RIGHT_RANGE) ? g.truck : null),
     done: (g) => moveToOpenSpot(g),
   },
+  /** For animals too, and for both sides at once: the first one has it. */
+  crate: { time: AIRDROP.hold, any: true, byId: true, target: (g, p, id) => dropToOpen(g, p, id), done: (g, p, d) => openDrop(g, p, d) },
 };
 
 export function onHold(g, p, m) {
@@ -37,10 +41,10 @@ export function onHold(g, p, m) {
   const kind = Object.hasOwn(KINDS, String(m.k)) ? KINDS[m.k] : null;
   if (!kind || !canHold(p, kind) || !kind.target(g, p, m.id)) return;
   if (p.hold && p.hold.k === m.k && p.hold.id === (m.id ?? null)) return; // key repeat
-  p.hold = { k: m.k, id: m.k === 'revive' ? m.id : null, time: 0 };
+  p.hold = { k: m.k, id: kind.byId ? m.id : null, time: 0 };
   report(g, p, 0.01);
 }
-const canHold = (p, kind) => isAlive(p) && isHunter(p) && (p.seat === null || (kind.seated && p.seat === 0));
+const canHold = (p, kind) => isAlive(p) && (kind.any || isHunter(p)) && (p.seat === null || (kind.seated && p.seat === 0));
 const report = (g, p, pct) => g.emit({ t: 'hold', id: p.id, k: p.hold.k, pct, target: p.hold.id });
 
 export function cancelHold(g, p) {

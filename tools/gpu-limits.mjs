@@ -24,6 +24,7 @@ import { createRenderer } from './client/game/renderer.js';
 import { addEnvLight } from './client/game/envLight.js';
 import { createMapView } from './client/render/mapView.js';
 import { createFx } from './client/render/fx.js';
+import { createHappeningView } from './client/render/happenings.js';
 import { createGadgetView } from './client/render/gadgets.js';
 import { preload } from './client/render/models/preload.js';
 import { createViewModel } from './client/render/models/view/viewModel.js';
@@ -36,7 +37,8 @@ window.run = async (id, quality) => {
   scene.add(camera);
   const endWarm = R.beginWarm(); await preload(R.gl, scene, camera); endWarm();
   if (map.gadgets?.length) createGadgetView(scene, map.gadgets, map.heightAt);
-  const fx = createFx(scene, camera), hands = createViewModel(); camera.add(hands.group);
+  const fx = createFx(scene, camera); createHappeningView(scene, map, fx); scene.getObjectByName('happenings').traverse((o) => { o.visible = true; o.frustumCulled = false; });
+  const hands = createViewModel(); camera.add(hands.group);
   const p = new THREE.Vector3(0, map.heightAt(0, 0) + 1.6, 0), q = p.clone().add(new THREE.Vector3(3, 0, -6)), up = new THREE.Vector3(0, 1, 0);
   let time = 1;
   const frame = (yaw) => { camera.position.copy(p); camera.rotation.set(-0.25, yaw, 0, 'YXZ'); scene.updateMatrixWorld(); view.update(0.016, camera, time += 0.016); fx.update(0.016); hands.update({ dt: 0.016 }); R.render(scene, camera, 0.016); };
@@ -44,6 +46,7 @@ window.run = async (id, quality) => {
     () => fx.smoke(q), () => fx.dust(q), () => fx.splash(q), () => fx.ring(q, 2), () => fx.trail('x', q), () => fx.explosion(q, 4)]) f();
   view.setEvent('fog');
   WEAPON_IDS.forEach((weapon, i) => { hands.setWeapon(weapon); frame(i * 0.7); });
+  for (const kind of ['storm', 'night']) { view.setWeather({ kind, t: 1, vision: 1 }); view.flash(1); frame(2); frame(4); }
   R.setFx({ hurt: 1, low: 1, scope: 1 }); // whatever of it exists
   const meadow = map.half * 0.5;
   for (let i = 0; i < 6; i++) { p.set(Math.cos(i) * meadow, 0, Math.sin(i) * meadow); p.y = map.heightAt(p.x, p.z) + 1.6; frame(i); }

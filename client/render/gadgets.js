@@ -2,13 +2,14 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { GADGETS } from '../../shared/defs.js';
+import { patchTorch } from './torch.js';
 
 const WOOD = 0x9a6a3c, WOOD_DARK = 0x6b4526, STEEL = 0x8d949b, IRON = 0x4b4f54, RED = 0xc02a1c, RED_DARK = 0x8a1a12, YELLOW = 0xf2b51d, BLACK = 0x1b1b1d, CREAM = 0xefe3c6, HAY = 0xd3ac48, BLUE = 0x2467b5;
 const PI = Math.PI, _c = new THREE.Color(), _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(), _p = new THREE.Vector3(), _s = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), _n = new THREE.Vector3(), _w = new THREE.Quaternion();
 const HIDDEN = new THREE.Matrix4().makeScale(1e-4, 1e-4, 1e-4);
 
 /** Collects coloured pieces into one geometry. */
-class Pieces {
+export class Pieces {
   list = [];
   add(geo, color, [x, y, z] = [0, 0, 0], [rx, ry, rz] = [0, 0, 0], shade = 0) {
     const g = geo.index ? geo.toNonIndexed() : geo;
@@ -197,7 +198,7 @@ const MAKERS = { barrel, crate, trap: () => trap(true), shut: () => trap(false),
 
 /** list = map.gadgets, heightAt = ground, for things that lie on a slope. */
 export function createGadgetView(scene, list, heightAt) {
-  const group = new THREE.Group(), material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.12 });
+  const group = new THREE.Group(), material = patchTorch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.62, metalness: 0.12 }));
   const meshes = {}, slots = [], home = []; // slots[i] = [[mesh, index]...]
   const still = new Pieces();
   function instances(kind, things) {
