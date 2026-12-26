@@ -4,6 +4,9 @@ import { cpSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFi
 import { extname, join, resolve } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { versionOf } from './server/static.js';
+import { writePacks } from './server/pack.js';
+import { MAPS } from './shared/defs.js';
+import { buildMap } from './shared/maps/index.js';
 import { CREDITS } from './client/assets/manifest.js';
 
 /** Assets (relative to client/assets/) that nothing in the game loads; they are left out of dist/. */
@@ -42,6 +45,7 @@ cpSync('client/style.css', 'dist/style.css');
 const dropped = new Set(DROP.map((file) => resolve('client/assets', file)));
 cpSync('client/assets', 'dist/assets', { recursive: true, filter: (from) => !dropped.has(resolve(from)) && !from.endsWith('manifest.js') });
 writeFileSync('dist/credits.html', creditsPage());
+writePacks('dist/maps', Object.keys(MAPS), buildMap); // for the server
 
 for (const name of readdirSync('dist', { recursive: true })) {
   const path = join('dist', name);

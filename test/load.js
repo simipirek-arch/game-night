@@ -14,7 +14,7 @@ const pct = (list, p) => { const s = [...list].sort((a, b) => a - b); return Mat
 const spread = (list) => `p50 ${pct(list, 0.5)}  p95 ${pct(list, 0.95)}  p99 ${pct(list, 0.99)}  max ${pct(list, 1)} ms`;
 
 /** A cgroup with a 100 ms period. Returns {dir, stat()} */
-function limit(cpu) {
+export function limit(cpu) {
   const v1 = existsSync('/sys/fs/cgroup/cpu'), dir = `${v1 ? '/sys/fs/cgroup/cpu' : '/sys/fs/cgroup'}/game-night-load-${process.pid}`;
   mkdirSync(dir);
   if (v1) { writeFileSync(`${dir}/cpu.cfs_period_us`, '100000'); writeFileSync(`${dir}/cpu.cfs_quota_us`, String(Math.round(cpu * 100000))); } else writeFileSync(`${dir}/cpu.max`, `${Math.round(cpu * 100000)} 100000`);

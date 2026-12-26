@@ -14,12 +14,14 @@ const FAR = 60;             // metres from which the regions are asked
 const AHEAD = 5;            // regions
 const MAX_NEW = 60;         // regions looked at for the first time in one search
 
-const FOOT = { radius: RADIUS, head: HEAD, step: STEP, slope: SLOPE };
-const WHEELS = { radius: 1.75, head: 2, step: 0.45, slope: 1.3 }; // the truck is wide and climbs less
+const FOOT = { name: 'foot', radius: RADIUS, head: HEAD, step: STEP, slope: SLOPE };
+const WHEELS = { name: 'truck', radius: 1.75, head: 2, step: 0.45, slope: 1.3 }; // the truck is wide and climbs less
 const grids = new WeakMap(), wide = new WeakMap();
 const cached = (map, world, body) => { if (!map.has(world)) map.set(world, createNav(world, body)); return map.get(world); };
 export const navOf = (world) => cached(grids, world, FOOT);
 export const truckNavOf = (world) => cached(wide, world, WHEELS);
+/** What a map pack stores of both grids. */
+export const gridsOf = (world) => ({ foot: navOf(world).grid(), truck: truckNavOf(world).grid() });
 
 function createNav(world, body) {
   const { map } = world, { half } = map, n = Math.floor(half * 2 / CELL);
@@ -29,6 +31,11 @@ function createNav(world, body) {
   const things = (map.gadgets ?? []).filter((x) => GADGETS[x.type].solid || x.type === 'trap').map((x) => [x.p[0], x.p[2], body.radius + GADGETS[x.type].r + 0.15]); // walked around
   const heap = [], keys = [];
   let run = 0;
+  const known = map.nav?.[body.name]; // found out when the game was built, see server/pack.js
+  if (known) {
+    ys.set(known.ys);
+    for (let k = 0; k < n * n; k++) { const b = known.bits[k]; kind[k] = b & 3; natural[k] = b >> 2 & 1; edges[0][k] = b >> 3 & 3; edges[1][k] = b >> 5 & 3; }
+  }
   const m = Math.ceil(n / REGION), big = !!map.districts, corridor = big ? new Uint32Array(m * m) : null;
   const label = big ? new Uint8Array(n * n) : null, regions = big ? Array(m * m).fill(null) : null; // region -> {nodes: [{r, c, cell, links}], linked: [x, z]}; label = number of the node in it + 1
   const warmth = big ? { list: null, i: 0 } : null;
@@ -252,7 +259,14 @@ function createNav(world, body) {
     if (r % m === m - 1 || r >= m * (m - 1)) survey(r).linked = 3;
     return true;
   }
-  return { clear, path, warm, standable: (x, z) => { const k = standable(x, z); return k < 0 ? null : [at(k / n | 0), at(k % n)]; } };
+  /** Everything about all cells at once. */
+  function grid() {
+    const bits = new Uint8Array(n * n);
+    for (let k = 0; k < n * n; k++) { look(k); if (k < n * (n - 1)) open(k, 0); if (k % n < n - 1) open(k, 1); }
+    for (let k = 0; k < n * n; k++) bits[k] = kind[k] | natural[k] << 2 | edges[0][k] << 3 | edges[1][k] << 5;
+    return { bits, ys };
+  }
+  return { grid, clear, path, warm, standable: (x, z) => { const k = standable(x, z); return k < 0 ? null : [at(k / n | 0), at(k % n)]; } };
 }
 
 const REACHED = 1.3, REPLAN = 5000;

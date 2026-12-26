@@ -1,11 +1,13 @@
 // Entry point: HTTP for the built client, WebSocket at /ws for the game.
 import { createServer } from 'node:http';
 import { randomInt } from 'node:crypto';
+import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { WebSocketServer } from 'ws';
 import { MAPS, NET_HZ } from '../shared/defs.js';
 import { createWorld } from '../shared/world.js';
 import { isObj, takeToken, text } from './protocol.js';
+import { openPacks } from './pack.js';
 import { Room } from './room.js';
 import { loadStatic } from './static.js';
 
@@ -18,21 +20,28 @@ const STATE = 115, QUOTE = 34;         // s, "
 const MAX_MISSED = 3;
 const MSG_RATE = 150, MSG_BURST = 400; // messages per second and socket
 const MAX_DROPPED = 3000;              // messages over the limit before a flooding socket is closed
-const PREBUILD_PAUSE = 700;            // ms
+const PREBUILD_PAUSE = 700;            // ms between two maps that have to be built
+const LOAD_PAUSE = 200, LOAD_AFTER = 600; // the same for maps that are only loaded; before the first one whoever woke the server gets the page
 const PREPARE_AFTER = 400;             // ms after a map was chosen in a lobby: somebody clicking through the list gets only the last one
 const LEFT = 1000;                     // close code of a client whose player pressed "leave"; a reload or a dropout has another one
 const PROXY_IDLE = 120_000;            // keep-alive longer than the hosting proxy's, or it answers 502 now and then
 
 /**
  * Options: port, host, distDir, buildMap (id -> map data; tests inject their own), log,
- * prebuild (build all maps soon after listening, so that `start` does not stall a slow host).
+ * prebuild (get all maps ready soon after listening, so that `start` does not stall a slow host: loaded from the packs of `npm run build`, or built).
  * Resolves to {port, rooms, close()}.
  */
 export async function start({ port = 3000, host = '0.0.0.0', distDir = fileURLToPath(new URL('../dist', import.meta.url)), buildMap, log = console.error, prebuild = false } = {}) {
-  buildMap ??= (await import('../shared/maps/index.js')).buildMap;
+  const packs = buildMap ? null : openPacks(join(distDir, 'maps'), log);
+  const builders = async () => { buildMap = (await import('../shared/maps/index.js')).buildMap; };
+  if (packs && !packs.ready(Object.keys(MAPS))) await builders(); // they are a lot of code: with good packs they are not even loaded
   const worlds = new Map(); // maps never change, so all rooms share one world per map
   const getWorld = (id) => {
-    if (!worlds.has(id)) worlds.set(id, createWorld(buildMap(id)));
+    if (!worlds.has(id)) {
+      const map = packs?.load(id) ?? buildMap?.(id);
+      if (!map) { builders().catch((e) => log('map builders failed', e)); throw new Error('damaged pack'); } // the next attempt builds it
+      worlds.set(id, createWorld(map));
+    }
     return worlds.get(id);
   };
   let prepare = () => {};
@@ -131,27 +140,27 @@ export async function start({ port = 3000, host = '0.0.0.0', distDir = fileURLTo
     http.once('error', reject);
     http.listen(port, host, resolve);
   });
-  // One map at a time with pauses: a build blocks a slow host for a second or two and the page has to be served meanwhile. While somebody hunts,
-  // a map is only built when a lobby has chosen it.
-  const queue = prebuild ? Object.keys(MAPS) : [];
+  // One map at a time with pauses. Loading a pack is quick; a build blocks a slow host for a second or two and the page has to be served meanwhile.
+  // While somebody hunts, a map is only built when a lobby has chosen it.
+  const pause = buildMap ? PREBUILD_PAUSE : LOAD_PAUSE, queue = prebuild ? Object.keys(MAPS) : [];
   let wanted = null, timer = null;
   const work = () => {
     const hunting = [...rooms.values()].some((r) => r.game?.match.phase === 'live');
-    if (!hunting || wanted) {
+    if (!hunting || wanted || !buildMap) {
       const id = wanted ?? queue[0];
       wanted = null;
       if (queue.includes(id)) queue.splice(queue.indexOf(id), 1);
       if (id && !worlds.has(id)) try { getWorld(id); } catch (e) { log(`map ${id} failed`, e); }
     }
-    timer = queue.length || wanted ? setTimeout(work, PREBUILD_PAUSE).unref() : null;
+    timer = queue.length || wanted ? setTimeout(work, pause).unref() : null;
   };
   prepare = (id) => { // chosen in a lobby: next in line
     if (worlds.has(id)) return;
     wanted = id;
     clearTimeout(timer);
-    timer = setTimeout(work, PREPARE_AFTER).unref();
+    timer = setTimeout(work, buildMap ? PREPARE_AFTER : 0).unref();
   };
-  if (prebuild) timer = setTimeout(work, PREBUILD_PAUSE).unref();
+  if (prebuild) timer = setTimeout(work, buildMap ? pause : LOAD_AFTER).unref();
 
   return {
     port: http.address().port,

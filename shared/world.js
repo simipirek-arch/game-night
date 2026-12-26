@@ -52,9 +52,12 @@ export function createWorld(map) {
       for (let j = cell(c.z0); j <= cell(c.z1); j++) grid[i * n + j].push(c);
     }
   }
-  let maxTerrain = -Infinity; // lets upward rays stop early
-  for (let x = -half; x <= half; x += 2) for (let z = -half; z <= half; z += 2) maxTerrain = Math.max(maxTerrain, heightAt(x, z));
-  maxTerrain += 1;
+  let { maxTerrain } = map; // lets upward rays stop early; packed maps know it
+  if (maxTerrain === undefined) {
+    maxTerrain = -Infinity;
+    for (let x = -half; x <= half; x += 2) for (let z = -half; z <= half; z += 2) maxTerrain = Math.max(maxTerrain, heightAt(x, z));
+    maxTerrain += 1;
+  }
 
   let stamp = 0;
   const near = []; // scratch list filled by gather()
@@ -351,7 +354,7 @@ export function createWorld(map) {
     return [px - x, pz - z, hit];
   }
 
-  return { map, groundAt, moveCapsule, raycast, blocked, collideCircle };
+  return { map, maxTerrain, groundAt, moveCapsule, raycast, blocked, collideCircle };
 }
 
 /** Entry distance of a ray into an upright cylinder, or Infinity. Starting inside counts as 0. */
