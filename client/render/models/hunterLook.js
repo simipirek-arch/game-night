@@ -131,17 +131,19 @@ function clothes(b, coat, pants, team, seed) {
   if (seed % 3 === 0) { b.tube(0.058, 0.058, 0.07, 0x9aa2a8, [0.2, 0.19, 0.25], { r: [FLAT, 0, 0], m: M.metal }); b.ring(0.05, 0.004, 0x5a6167, [0.2, 0.25, 0.25], { m: M.metal }); }
   if (seed % 3 === 1) { b.post(0.028, 0.036, 0.13, 0x2d5a34, [0.2, 0.22, 0.25], { m: M.wet }); b.post(0.012, 0.016, 0.055, 0x2d5a34, [0.2, 0.31, 0.25], { m: M.wet }); b.post(0.014, 0.014, 0.02, 0xc8a878, [0.2, 0.343, 0.25]); b.post(0.0367, 0.0372, 0.05, WHITE, [0.2, 0.21, 0.25]); }
   if (seed % 3 === 2) { b.ball([0.05, 0.042, 0.07], 0xe0a81c, [0.02, 0.51, 0.31], { m: M.glossy }); b.ball(0.038, 0xe0a81c, [0.02, 0.575, 0.345], { m: M.glossy }); b.ball([0.022, 0.009, 0.022], 0xd8641c, [0.02, 0.572, 0.385]); b.both((s) => b.ball(0.006, 0x0a0908, [0.02 + s * 0.018, 0.588, 0.375], { m: M.wet })); }
-  // scarf
+  // scarf (own bone so neck cosmetics can hide it cleanly)
+  b.on('neckwear');
   b.ring(0.088, 0.036, 0xa82a22, [0, 0.495, 0.004], { r: [FLAT - 0.12, 0, 0], tubeSeg: 10, m: M.cloth }); b.ring(0.09, 0.03, 0x8f211b, [0, 0.528, 0.0], { r: [FLAT + 0.08, 0.1, 0], tubeSeg: 9, m: M.cloth });
   b.loft([[-0.055, 0.49, -0.115, 0.03, 0.018, 1.2], [-0.075, 0.43, -0.2, 0.036, 0.014, FLAT], [-0.09, 0.34, -0.222, 0.041, 0.011, FLAT], [-0.1, 0.27, -0.222, 0.044, 0.009, FLAT]], 0xa82a22, [0, 0, 0], { seg: 12, m: M.cloth }); for (const y of [0.3, 0.325]) b.box([0.09, 0.011, 0.028], WHITE, [-0.096, y, -0.222], { r: [0, 0, -0.12], m: M.cloth });
   // holster and pouches on the belt
+  b.on('chest');
   b.box([0.05, 0.13, 0.075], 0x54301c, [0.24, -0.01, 0.02], { bevel: 0.018, m: M.leather }); b.box([0.045, 0.085, 0.1], 0x4a3a22, [-0.238, 0.02, -0.01], { bevel: 0.018, m: M.leather });
 }
 
 export const hunterModel = memo((key) => {
   const [teamHex, look] = key.split('|'), seed = Number(look), team = new THREE.Color(teamHex), [coat, pants] = COATS[seed % COATS.length];
   const b = new Rig();
-  b.bone('hips', 'root', [0, HIP, 0]).bone('torso', 'hips', [0, 0.06, 0]).bone('chest', 'torso', [0, 0, 0]).bone('carry', 'chest', [0, 0.68, 0.18]).bone('head', 'torso', [0, 0.55, 0]);
+  b.bone('hips', 'root', [0, HIP, 0]).bone('torso', 'hips', [0, 0.06, 0]).bone('chest', 'torso', [0, 0, 0]).bone('neckwear', 'chest', [0, 0, 0]).bone('carry', 'chest', [0, 0.68, 0.18]).bone('head', 'torso', [0, 0.55, 0]).bone('hat', 'head', [0, 0, 0]).bone('glasses', 'head', [0, 0, 0]);
   b.bone('aim', 'torso', [0, 0.46, 0]).bone('gun', 'aim', [0, 0, 0]);
   b.both((s) => {
     const side = s > 0 ? 'R' : 'L';
@@ -149,7 +151,7 @@ export const hunterModel = memo((key) => {
     b.bone(`thigh${side}`, 'hips', [s * 0.11, -0.03, 0]).bone(`shin${side}`, `thigh${side}`, [0, -THIGH, 0]).bone(`foot${side}`, `shin${side}`, [0, -SHIN, 0]);
   });
   face(b, seed); clothes(b, coat, pants, team, seed);
-  b.on('head'); HATS[HAT_LIST[seed % HAT_LIST.length]](b); GLASSES[GLASS_LIST[(seed + (seed >> 2)) % GLASS_LIST.length]]?.(b);
+  b.on('hat'); HATS[HAT_LIST[seed % HAT_LIST.length]](b); b.on('glasses'); GLASSES[GLASS_LIST[(seed + (seed >> 2)) % GLASS_LIST.length]]?.(b);
   b.both((s) => {
     const side = s > 0 ? 'R' : 'L';
     b.on(`fore${side}`).loft([[0, -0.165, 0, 0.07, 0.07, FLAT], [0, -0.175, 0, 0.078, 0.078, FLAT], [0, -0.2, 0, 0.078, 0.078, FLAT], [0, -0.21, 0, 0.06, 0.06, FLAT]], 0xcbb894, [0, 0, 0], { seg: 16, m: M.fur });
