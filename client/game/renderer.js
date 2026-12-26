@@ -1,7 +1,8 @@
 // WebGL renderer with HDR post-processing, quality levels ('low'|'medium'|'high'|'ultra'|'auto'),
-// GPU + frame-time auto-quality selection, dynamic resolution, and gameplay screen FX.
+// automatic quality and dynamic resolution (autoQuality.js decides, this file carries it out), and gameplay screen FX.
 import * as THREE from 'three';
 import { createPostPipeline } from '../render/post/index.js';
+import { LADDER, createQualityControl, describeGpu, fixedLadder } from './autoQuality.js';
 
 const LEVELS = {
   low:    { ratio: 1.0,  shadows: false },
@@ -9,10 +10,8 @@ const LEVELS = {
   high:   { ratio: 1.25, shadows: true },
   ultra:  { ratio: 1.5,  shadows: true },
 };
-const TIERS = ['low', 'medium', 'high', 'ultra'];
-const MIN_SCALE = 0.6;
-const WINDOW = 2;
-const AUTO_WINDOW = 1.5;
+const SAVED = 'bgn.auto';       // where the automatic quality ended last time, with the name of the GPU
+const READY_MS = 8000;          // a new level waits so long for its shaders
 
 let activeRenderer = null;
 let activeGL = null;
@@ -22,24 +21,14 @@ export const getActiveGL = () => activeGL;
 /** Returns the active renderer wrapper (used by mapView to sync with 'auto' quality updates). */
 export const getActiveRenderer = () => activeRenderer;
 
-/** Estimates an initial quality tier from the GPU renderer string when quality === 'auto'. */
-function detectGpuQuality(gl) {
-  let name = '';
+/** What WebGL says about the graphics card, see describeGpu(). */
+function readGpu(gl) {
   try {
-    const ctx = gl.getContext();
-    const ext = ctx.getExtension('WEBGL_debug_renderer_info');
-    name = (ext ? ctx.getParameter(ext.UNMASKED_RENDERER_WEBGL) : ctx.getParameter(ctx.RENDERER)) || '';
+    const ctx = gl.getContext(), ext = ctx.getExtension('WEBGL_debug_renderer_info');
+    return describeGpu(ctx.getParameter(ext ? ext.UNMASKED_RENDERER_WEBGL : ctx.RENDERER));
   } catch {
-    name = '';
+    return describeGpu('');
   }
-  const s = String(name).toLowerCase();
-  if (!s) return 'medium';
-  if (/swiftshader|llvmpipe|software|microsoft basic|mesa offscreen|lavapipe/.test(s)) return 'low';
-  if (/rtx\s*(30[89]0|40[789]0|50[789]0)|rx\s*(6[89]00|7[89]00|9070)|apple m[34]\s*(pro|max|ultra)/.test(s)) return 'high';
-  if (/rtx|gtx\s*(10[678]0|1660|9[78]0)|rx\s*(5[67]00|6[6789]00|7[6789]00)|arc\s*a[57]|apple m[1234]/.test(s)) return 'high';
-  if (/gtx|mx\s*[12345]50|rx\s*5[5678]0|iris|vega|radeon\(tm\)|adreno\s*[67]|mali-g7/.test(s)) return 'medium';
-  if (/intel.*(uhd|hd)\s*graphics|adreno|mali|powervr/.test(s)) return 'low';
-  return 'medium';
 }
 
 export function createRenderer(canvas) {
@@ -52,24 +41,18 @@ export function createRenderer(canvas) {
   const post = createPostPipeline(gl);
   const qualityListeners = new Set();
 
-  let requestedQuality = 'high';
-  let activeQuality = 'high';
-  let level = LEVELS.high;
-  let scale = 1, time = 0, calm = 0, patience = 2, raised = false;
-  let autoState = 'locked'; // 'calibrating' | 'probeUp' | 'locked'
-  let autoSteps = 0;
-  const times = [];
+  const gpu = readGpu(gl);
 
-  function applyTier(q, resetDyn = true) {
-    const resolved = LEVELS[q] ? q : 'medium';
-    const changed = resolved !== activeQuality;
-    activeQuality = resolved;
-    level = LEVELS[resolved];
+  let requestedQuality = 'high', activeQuality = 'high', level = LEVELS.high, scale = 1;
+  let control = createQualityControl(fixedLadder('high')), coming = null;
+
+  function applyTier(q, share = 1) {
+    const changed = q !== activeQuality;
+    activeQuality = q;
+    level = LEVELS[q];
+    scale = share;
     gl.shadowMap.enabled = level.shadows;
-    post.setQuality(resolved);
-    if (resetDyn) {
-      scale = 1; calm = 0; patience = 2; raised = false; times.length = time = 0;
-    }
+    post.setQuality(q);
     resize();
     if (changed) {
       for (const fn of qualityListeners) fn(activeQuality);
@@ -77,9 +60,69 @@ export function createRenderer(canvas) {
     }
   }
 
+  /** Does the picture of this level go through the post-processing? Its shaders differ from those that draw to the screen. */
+  const drawsDirect = (q) => q === 'low';
+
+  /** Another level in the middle of the game: its shaders are compiled beside the running picture before it is shown. */
+  function changeTo({ tier, share }) {
+    if (tier === activeQuality) { scale = share; resize(); return; }
+    const mine = coming = { tier }, last = drawn;
+    const show = () => { if (coming === mine) { coming = null; control.hold(1.5); applyTier(tier, share); } };
+    if (!last || drawsDirect(tier) === drawsDirect(activeQuality) && LEVELS[tier].shadows === level.shadows) { show(); return; }
+    Promise.race([compileFor(tier, last.scene, last.camera, () => coming !== mine), new Promise((resolve) => setTimeout(resolve, READY_MS))])
+      .catch((e) => console.warn('shaders:', e.message)).then(show);
+  }
+
+  let drawn = null; // {scene, camera} of the last frame
+  const warmTarget = post.createWarmTarget();
+
+  /** compile() for one level: the shaders depend on the target and on whether there are shadows. */
+  function compileWith(tier, objects, camera, scene) {
+    const target = gl.getRenderTarget(), shadows = gl.shadowMap.enabled, sun = scene.userData.sunLight, cast = sun?.castShadow;
+    gl.setRenderTarget(drawsDirect(tier) ? null : warmTarget);
+    gl.shadowMap.enabled = LEVELS[tier].shadows;
+    if (sun) sun.castShadow = LEVELS[tier].shadows;
+    try { return gl.compile(objects, camera, scene); } finally {
+      gl.setRenderTarget(target); gl.shadowMap.enabled = shadows;
+      if (sun) sun.castShadow = cast;
+    }
+  }
+
+  /** A few materials per frame, so that nobody notices; then waits until the driver has finished. */
+  async function compileFor(tier, scene, camera, stale) {
+    const seen = new Set(), list = [], nextFrame = () => new Promise((resolve) => setTimeout(resolve, 16));
+    scene.traverse((o) => {
+      if (!o.material || !(o.isMesh || o.isPoints || o.isLine || o.isSprite)) return;
+      const key = [o.material].flat().map((m) => m.uuid).join() + (o.isSkinnedMesh ? 's' : o.isInstancedMesh ? 'i' : '');
+      if (!seen.has(key)) { seen.add(key); list.push(o); }
+    });
+    for (let i = 0; i < list.length && !stale(); i++) {
+      const o = list[i];
+      compileWith(tier, { traverse: (fn) => fn(o), traverseVisible() {} }, camera, scene);
+      if (i % 2) await nextFrame();
+    }
+    if (!gl.extensions.has('KHR_parallel_shader_compile')) return;
+    while (!stale() && gl.info.programs.some((p) => !p.isReady())) await nextFrame();
+  }
+
+  function remember() {
+    if (requestedQuality !== 'auto') return;
+    try { localStorage.setItem(SAVED, JSON.stringify({ gpu: gpu.name, at: control.state.at })); } catch { /* storage may be blocked */ }
+  }
+  function recall() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SAVED));
+      if (saved?.gpu === gpu.name && LADDER[saved.at]) return saved.at;
+    } catch { /* no or broken entry */ }
+    return gpu.start;
+  }
+
   const r = {
-    gl,
-    fps: 60,
+    gl, gpu,
+    get fps() { return control.fps; },
+    /** 'weak' when even the cheapest picture is not smooth. */
+    get trouble() { return control.trouble; },
+    get auto() { return control.state; },
     get pixelRatio() { return gl.getPixelRatio(); },
     get quality() { return activeQuality; },
     get requestedQuality() { return requestedQuality; },
@@ -90,14 +133,17 @@ export function createRenderer(canvas) {
 
     setQuality(q) {
       requestedQuality = q === 'auto' ? 'auto' : (LEVELS[q] ? q : 'medium');
-      if (requestedQuality === 'auto') {
-        autoState = 'calibrating';
-        autoSteps = 0;
-        applyTier(detectGpuQuality(gl), true);
-      } else {
-        autoState = 'locked';
-        applyTier(requestedQuality, true);
-      }
+      coming = null;
+      control = requestedQuality === 'auto' ? createQualityControl(LADDER, recall()) : createQualityControl(fixedLadder(requestedQuality));
+      const next = control.state;
+      if (drawn) changeTo(next); else applyTier(next.tier, next.share);
+    },
+
+    /** During loading: everything drawn or compiled until the returned function is called gets the shaders of the current level. */
+    beginWarm() {
+      const target = gl.getRenderTarget();
+      gl.setRenderTarget(drawsDirect(activeQuality) ? null : warmTarget);
+      return () => gl.setRenderTarget(target);
     },
 
     /** Drives merged final-pass screen effects (each field 0..1). */
@@ -112,78 +158,36 @@ export function createRenderer(canvas) {
 
     /** Renders the scene using the active quality level's post-processing pipeline. */
     render(scene, camera, dt = 0) {
+      if (drawn?.scene !== scene) drawn = { scene, camera };
       post.render(scene, camera, dt);
     },
 
-    /**
-     * Call once per frame. Handles initial 'auto' quality calibration over the first measured frames,
-     * then lowers dynamic resolution below 55 fps and raises it back after calm windows.
-     */
-    measure(dt) {
-      if (dt > 0.5 || dt <= 0) { times.length = time = 0; return; } // returning from a background tab
-      times.push(dt);
-      time += dt;
-      const win = autoState !== 'locked' ? AUTO_WINDOW : WINDOW;
-      if (time < win) return;
-
-      r.fps = times.length / time;
-      times.sort((a, b) => a - b);
-      const typical = 1 / times[times.length >> 1];
-      times.length = time = 0;
-
-      // Auto-quality calibration over the first 1-2 windows
-      if (autoState !== 'locked') {
-        const idx = TIERS.indexOf(activeQuality);
-        if (autoState === 'probeUp') {
-          if (typical < 55 && idx > 0) applyTier(TIERS[idx - 1], true);
-          autoState = 'locked';
-          return;
-        }
-        if (typical < 50 && idx > 0) {
-          applyTier(TIERS[idx - 1], true);
-          if (++autoSteps >= 2) autoState = 'locked';
-          return;
-        }
-        if (typical > 95 && activeQuality === 'medium') {
-          autoState = 'probeUp';
-          applyTier('high', true);
-          return;
-        }
-        autoState = 'locked';
-        return;
-      }
-
-      // Dynamic resolution scaling (keeps HTML HUD sharp at native resolution)
-      if (typical < 55) {
-        if (raised) patience = Math.min(64, patience * 2);
-        calm = 0; raised = false;
-        applyScale(scale * (typical < 35 ? 0.8 : 0.9));
-      } else {
-        raised = false;
-        if (scale < 1 && ++calm >= patience) {
-          calm = 0; raised = true;
-          applyScale(scale * 1.12);
-        }
-      }
+    /** Call once per drawn frame, pause = nobody is hunting. Makes the picture cheaper or better, see autoQuality.js. */
+    measure(dt, pause = false) {
+      if (coming) return;
+      const next = control.feed(dt, pause);
+      if (!next) return;
+      changeTo(next);
+      remember();
+    },
+    /** The next seconds say nothing about the speed: the first frames of a match, a tab that comes back. */
+    settle(seconds) { control.hold(seconds); },
+    /** The match is gone: nothing of it is kept or compiled any more. */
+    release() {
+      drawn = null;
+      if (coming) { coming = null; const { tier, share } = control.state; applyTier(tier, share); }
     },
 
     dispose() {
       window.removeEventListener('resize', resize);
       qualityListeners.clear();
+      warmTarget.dispose();
       post.dispose();
       gl.dispose();
       if (activeRenderer === r) activeRenderer = null;
       if (activeGL === gl) activeGL = null;
     },
   };
-
-  function applyScale(next) {
-    const lowest = MIN_SCALE / baseRatio();
-    next = Math.min(1, Math.max(Math.min(1, lowest), next));
-    if (Math.abs(next - scale) < 0.01) return;
-    scale = next;
-    resize();
-  }
 
   const baseRatio = () => Math.min(window.devicePixelRatio || 1, level.ratio);
 

@@ -31,7 +31,6 @@ export async function createMapView(map, scene, { quality = 'high', renderer = n
   const activeRenderer = renderer ?? getActiveRenderer();
   const activeGL = gl ?? activeRenderer?.gl ?? getActiveGL();
   const resolveQuality = (q) => (q === 'auto' ? (activeRenderer?.quality ?? 'high') : q);
-  let requestedQuality = quality;
   let resolvedQuality = resolveQuality(quality);
 
   const previous = {
@@ -82,6 +81,7 @@ export async function createMapView(map, scene, { quality = 'high', renderer = n
 
   // Share sun direction and colour with post-processing (god rays, final pass)
   scene.userData.sunDir = sun.dir.clone();
+  scene.userData.sunLight = sun.light;
   scene.userData.sunColor = new THREE.Color(env.sunColor);
 
   const aniso = resolvedQuality === 'low' ? 2 : 8;
@@ -254,10 +254,8 @@ export async function createMapView(map, scene, { quality = 'high', renderer = n
     birds.mesh.visible = q !== 'low';
   }
 
-  // Keep mapView synced when renderer resolves/adjusts 'auto' quality
-  const unsubQuality = activeRenderer?.addQualityListener?.((q) => {
-    if (requestedQuality === 'auto') applyQuality(q);
-  });
+  // The renderer says when its level changes: chosen in the menu or by itself.
+  const unsubQuality = activeRenderer?.addQualityListener?.(applyQuality);
 
   const roofs = map.colliders.filter((c) => c.min && c.max[0] - c.min[0] > 1.8 && c.max[2] - c.min[2] > 1.8);
   const under = ({ x, y, z }) => roofs.some((c) => x > c.min[0] && x < c.max[0] && z > c.min[2] && z < c.max[2] && c.min[1] > y && c.min[1] < y + 7);
@@ -284,7 +282,6 @@ export async function createMapView(map, scene, { quality = 'high', renderer = n
       if ((airCheck -= dt) < 0) { airCheck = 0.25; air.mesh.visible = resolvedQuality !== 'low' && !under(camera.position); } // no snow falls in a house
     },
     setQuality(q) {
-      requestedQuality = q;
       applyQuality(resolveQuality(q));
     },
     dispose() {
@@ -297,6 +294,7 @@ export async function createMapView(map, scene, { quality = 'high', renderer = n
       scene.environment = previous.environment;
       scene.environmentIntensity = previous.environmentIntensity;
       scene.userData.sunDir = previous.sunDir;
+      scene.userData.sunLight = null;
       scene.userData.sunColor = previous.sunColor;
       scene.userData.fogEvent = previous.fogEvent;
       scene.userData.ground = previous.ground;

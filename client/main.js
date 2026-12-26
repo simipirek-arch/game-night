@@ -17,6 +17,7 @@ import { installModes } from './game/modeUi.js';
 import { withSamples } from './game/sfx.js';
 import { createNet } from './game/net.js';
 import { createRenderer } from './game/renderer.js';
+import { createRefresh, frameSkip } from './game/autoQuality.js';
 
 const params = new URLSearchParams(location.search);
 const autotest = params.has('autotest');
@@ -70,6 +71,7 @@ function endGame() {
   if (!game) return;
   input.unlock();
   game.dispose();
+  renderer.release();
   game = null; gameMatch = null;
 }
 
@@ -150,11 +152,11 @@ async function load(msg) {
     if (stale()) { discard(); return; }
     // The sky for reflections and the photographed surfaces; a slow connection does not hold up the match, it arrives later.
     const sky = addEnvLight(renderer.gl, next.scene, mapView, msg.map).catch((e) => console.warn('sky:', e.message));
-    await Promise.race([Promise.all([sky, mapView.ready]), new Promise((resolve) => setTimeout(resolve, 2500))]);
+    await Promise.race([Promise.all([sky, mapView.ready]), new Promise((resolve) => setTimeout(resolve, 4000))]);
     if (stale()) { discard(); return; }
     // Compiles the shaders for this map's light and fog.
-    await models.preload(renderer.gl, next.scene, next.camera, (pct) => ui.loading?.(0.75 + pct * 0.2, 'Mažu zbraně…'));
-    await renderer.prepare?.(next.scene, next.camera);
+    const endWarm = renderer.beginWarm();
+    try { await models.preload(renderer.gl, next.scene, next.camera, (pct) => ui.loading?.(0.75 + pct * 0.2, 'Mažu zbraně…')); } finally { endWarm(); }
     await progress(0.97, 'Startuju kachnomobil…');
     if (stale()) { discard(); return; }
   } catch (e) {
@@ -167,6 +169,7 @@ async function load(msg) {
   for (const m of mine.queue) route(m);
   ui.loading?.(1, '');
   ui.screen('game');
+  renderer.settle(4);
   input.clearPresses(); // mouse movement from the lobby must not turn the view
   if (!game.menuOpen) input.lock();
 }
@@ -212,7 +215,7 @@ ui.on('resume', () => { if (!game) return; game.setPaused(false); if (!game.menu
 ui.on('setting', ({ key, value }) => {
   if (key === 'volume') audio.setVolume(value);
   if (key === 'music') audio.setMusicVolume?.(value);
-  if (key === 'quality') { renderer.setQuality(value); game?.mapView.setQuality(value); }
+  if (key === 'quality') renderer.setQuality(value); // the map view follows it
 });
 
 // The animals' weapon shop, unless the UI brings its own.
@@ -223,6 +226,9 @@ installMarket(ui, document.getElementById('ui'), {
 
 // Free-for-all and co-op on top of a UI that knows two teams.
 installModes(ui, document.getElementById('ui'), { emit: (event, data) => net.send({ t: event, ...data }), myId: () => net.id, host: () => lobby?.host });
+
+// Laptops often give the browser the weak one of their two graphics cards.
+ui.gpuHint(renderer.gpu);
 
 const room = params.get('room');
 if (room) ui.setHomeRoom(room.toUpperCase());
@@ -240,12 +246,21 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('click', () => { if (game && !game.menuOpen) input.lock(); });
 
+const refreshRate = createRefresh();
+let skipped = 0, warned = false;
 function loop(now) {
   requestAnimationFrame(loop);
+  const every = frameSkip(refreshRate(now), ui.settings.limitFps ? 60 : 0);
+  if (++skipped < every) return;
+  skipped = 0;
   const dt = Math.max(0, (now - lastFrame) / 1000);
   lastFrame = now;
   if (!game) return;
-  renderer.measure(dt);
+  renderer.measure(dt, game.R?.phase !== 'live');
+  if (!warned && renderer.trouble && renderer.gpu.kind !== 'software') {
+    warned = true;
+    ui.toast('Notebook nestíhá. Zapoj nabíječku a zavři ostatní programy a karty.', 'info');
+  }
   game.frame(dt, true);
 }
 requestAnimationFrame(loop);

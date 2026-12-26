@@ -744,6 +744,15 @@ kbd { display: inline-block; min-width: 1.5em; padding: 0 0.35em; border: 0.1rem
 .ch-preview-cross .dot { width: 3px; height: 3px; left: -1.5px; top: -1.5px; border-radius: 50%; }
 .pause-actions { display: flex; flex-direction: column; gap: 0.45rem; margin-top: auto; }
 
+/* How to switch the browser to the strong graphics card */
+.gpu-hint { position: absolute; inset: 0; z-index: 9; display: grid; place-items: center; pointer-events: auto; background: rgb(15 10 6 / 0.72); }
+.gpu-hint-card { width: 40rem; padding: 1.4rem 1.8rem; background: var(--wood); border: 0.25rem solid var(--sun); border-radius: 0.45rem; box-shadow: var(--drop); }
+.gpu-hint-card p { margin-top: 0.6rem; }
+.gpu-hint-card ol { margin: 0.7rem 0 0.7rem 1.6rem; display: grid; gap: 0.45rem; }
+.gpu-hint-card b { color: var(--sun); user-select: text; }
+.gpu-hint-foot { color: var(--muted); font-size: 0.9rem; }
+.gpu-hint-card .btn { display: block; margin: 1rem auto 0; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
   .bg-sun, .bg-flock-a, .bg-flock-b, .bg-ember { animation: none !important; }

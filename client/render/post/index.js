@@ -66,6 +66,9 @@ export function createPostPipeline(gl) {
     sceneHasDepth = needDepth;
   }
 
+  /** A tiny target like the one of the scene. What is compiled for it fits the scene of every level with post-processing. */
+  const createWarmTarget = () => new THREE.WebGLRenderTarget(4, 4, { type: hdrType, depthBuffer: true, samples: maxSamples });
+
   function resize(w, h) {
     w = Math.max(2, Math.round(w));
     h = Math.max(2, Math.round(h));
@@ -222,6 +225,7 @@ export function createPostPipeline(gl) {
     setSize: resize,
     setFx,
     precompile,
+    createWarmTarget,
     render,
     dispose,
   };

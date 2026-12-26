@@ -13,6 +13,7 @@ import { createAnimalShop } from './animalShop.js';
 import { createSpecies } from './species.js';
 import { createScoreboard, createMatchEnd } from './scores.js';
 import { createPause } from './pause.js';
+import { createGpuHint } from './gpuHint.js';
 import { LOADING_TIPS } from './text.js';
 
 const isTextField = (node) => node instanceof HTMLTextAreaElement
@@ -169,6 +170,11 @@ export function createUI(root) {
       loadingScreen.update(pct, text);
     },
     setHomeRoom: home.setRoom,
+    /** Once, over the title screen: how to give the browser the strong graphics card. */
+    gpuHint(gpu) {
+      const hint = createGpuHint(gpu);
+      if (hint) root.append(hint);
+    },
     lobby: lobby.update,
     hud(state) {
       serverOffset = state.now - performance.now();

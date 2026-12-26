@@ -25,6 +25,7 @@ const DEFAULTS = {
   toggleAim: false,
   toggleCrouch: false,
   reduceShake: false,
+  limitFps: false,
   dmgNumbers: true,
   crosshairColor: '#f6e7c4',
   crosshairSize: 1,
@@ -39,7 +40,7 @@ const RANGES = {
   crosshairSize: [0.6, 2],
 };
 
-const BOOLS = ['invertY', 'toggleAim', 'toggleCrouch', 'reduceShake', 'dmgNumbers'];
+const BOOLS = ['invertY', 'toggleAim', 'toggleCrouch', 'reduceShake', 'limitFps', 'dmgNumbers'];
 const HEX_COLOR = /^#[0-9a-fA-F]{3,8}$/;
 
 function read(key) {
