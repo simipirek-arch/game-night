@@ -15,6 +15,7 @@ import { around, assists as sharedAssists, byRole, setPhase, settle, spawnAnimal
 
 const T = TEAM_MODE;
 const FRIENDLY_FIRE = 0.5;
+const START_AWAY = 125;     // metres: on big maps the animals start this far from the hunters where they can, so that the hunt begins with a search
 const other = (team) => (team === 'A' ? 'B' : 'A');
 const side = byRole;
 
@@ -47,12 +48,9 @@ function startRound(g) {
   g.dirtyC = true;
   if (useZone(g, g.match.round - 1) || g.match.half === 2 && g.match.round === 1 && g.zone) g.emit({ t: 'msg', m: `Dnešní revír: ${g.zone.name}.` });
   resetTruck(g.truck, g.map, g.world);
-  let i = 0;
-  for (const p of g.players.values()) {
-    p.carry = p.seat = p.hold = null;
-    if (isHunter(p)) spawnHunter(g, p, i++);
-    else { p.lives = g.settings.animalLives; spawnAnimal(g, p); }
-  }
+  for (const p of g.players.values()) p.carry = p.seat = p.hold = null;
+  side(g, 'hunter').forEach((p, i) => spawnHunter(g, p, i)); // first, for the animals keep away from them
+  for (const p of side(g, 'animal')) { p.lives = g.settings.animalLives; spawnAnimal(g, p); }
   populate(g);
   setPhase(g, 'prep', T.prepTime);
 }
@@ -62,9 +60,9 @@ function spawnAnimal(g, p) {
   const hunters = side(g, 'hunter').filter(isAlive), animals = side(g, 'animal').filter((a) => a !== p && isAlive(a));
   const hidden = g.match.phase === 'live' && hiddenSpot(g, hunters);
   if (hidden) { spawnAnimalAt(g, p, hidden); return; }
-  const near = (s, list) => list.reduce((d, h) => Math.min(d, Math.hypot(h.pos[0] - s.x, h.pos[2] - s.z)), 80);
+  const near = (s, list, most = 80) => list.reduce((d, h) => Math.min(d, Math.hypot(h.pos[0] - s.x, h.pos[2] - s.z)), most);
   const ranked = g.map.spawns.animals
-    .map((s) => ({ s, d: near(s, hunters) + Math.min(near(s, animals), 8) * 3 + g.random() * 20 }))
+    .map((s) => ({ s, d: near(s, hunters, g.zone ? START_AWAY : 80) + Math.min(near(s, animals), 8) * 3 + g.random() * 20 }))
     .sort((a, b) => b.d - a.d);
   spawnAnimalAt(g, p, ranked[0].s);
 }

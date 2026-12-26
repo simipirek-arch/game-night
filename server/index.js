@@ -18,7 +18,8 @@ const STATE = 115, QUOTE = 34;         // s, "
 const MAX_MISSED = 3;
 const MSG_RATE = 150, MSG_BURST = 400; // messages per second and socket
 const MAX_DROPPED = 3000;              // messages over the limit before a flooding socket is closed
-const PREBUILD_PAUSE = 1500;           // ms
+const PREBUILD_PAUSE = 700;            // ms
+const PREPARE_AFTER = 400;             // ms after a map was chosen in a lobby: somebody clicking through the list gets only the last one
 const LEFT = 1000;                     // close code of a client whose player pressed "leave"; a reload or a dropout has another one
 const PROXY_IDLE = 120_000;            // keep-alive longer than the hosting proxy's, or it answers 502 now and then
 
@@ -34,6 +35,7 @@ export async function start({ port = 3000, host = '0.0.0.0', distDir = fileURLTo
     if (!worlds.has(id)) worlds.set(id, createWorld(buildMap(id)));
     return worlds.get(id);
   };
+  let prepare = () => {};
   const now = () => performance.now();
   const rooms = new Map();
   const serve = loadStatic(distDir);
@@ -53,7 +55,7 @@ export async function start({ port = 3000, host = '0.0.0.0', distDir = fileURLTo
   function newRoom() {
     let code;
     do { code = Array.from({ length: 5 }, () => LETTERS[randomInt(LETTERS.length)]).join(''); } while (rooms.has(code));
-    const room = new Room({ code, now, getWorld, log });
+    const room = new Room({ code, now, getWorld, prepare: (id) => prepare(id), log });
     rooms.set(code, room);
     return room;
   }
@@ -129,21 +131,33 @@ export async function start({ port = 3000, host = '0.0.0.0', distDir = fileURLTo
     http.once('error', reject);
     http.listen(port, host, resolve);
   });
-  if (prebuild) {
-    // One at a time with pauses: a build blocks a slow host for seconds and the page has to be served meanwhile.
-    const queue = Object.keys(MAPS);
-    const next = () => {
-      const id = queue.shift();
-      try { getWorld(id); } catch (e) { log(`map ${id} failed`, e); }
-      if (queue.length) setTimeout(next, PREBUILD_PAUSE).unref();
-    };
-    setTimeout(next, PREBUILD_PAUSE).unref();
-  }
+  // One map at a time with pauses: a build blocks a slow host for a second or two and the page has to be served meanwhile. While somebody hunts,
+  // a map is only built when a lobby has chosen it.
+  const queue = prebuild ? Object.keys(MAPS) : [];
+  let wanted = null, timer = null;
+  const work = () => {
+    const hunting = [...rooms.values()].some((r) => r.game?.match.phase === 'live');
+    if (!hunting || wanted) {
+      const id = wanted ?? queue[0];
+      wanted = null;
+      if (queue.includes(id)) queue.splice(queue.indexOf(id), 1);
+      if (id && !worlds.has(id)) try { getWorld(id); } catch (e) { log(`map ${id} failed`, e); }
+    }
+    timer = queue.length || wanted ? setTimeout(work, PREBUILD_PAUSE).unref() : null;
+  };
+  prepare = (id) => { // chosen in a lobby: next in line
+    if (worlds.has(id)) return;
+    wanted = id;
+    clearTimeout(timer);
+    timer = setTimeout(work, PREPARE_AFTER).unref();
+  };
+  if (prebuild) timer = setTimeout(work, PREBUILD_PAUSE).unref();
 
   return {
     port: http.address().port,
     rooms,
     close() {
+      clearTimeout(timer);
       clearInterval(heartbeat);
       clearInterval(ticker);
       for (const ws of wss.clients) ws.terminate();

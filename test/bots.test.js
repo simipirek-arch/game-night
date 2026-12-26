@@ -306,3 +306,49 @@ test('the howl of a wolf player sends the wildlife at the nearest hunter', () =>
   assert.ok(a.hp < 100);
   assert.equal(b.hp, b.maxHp);
 });
+
+/** A hunter bot alone with what the test puts around it. */
+function botHunter() {
+  const h = setup(2);
+  h.live();
+  const [bot, prey] = h.players[0].role === 'hunter' ? h.players : [...h.players].reverse();
+  bot.bot = true;
+  Object.defineProperty(h.room, 'online', { get: () => [prey] });
+  return { h, bot, prey };
+}
+
+test('bots: a hunter lifts a flipped truck to its end instead of starting again and again', () => {
+  const { h, bot, prey } = botHunter();
+  h.put(prey, -55, -55);
+  h.put(bot, 14.5, 42);
+  h.g.truck.flipped = true;
+  h.step(9);
+  assert.equal(h.g.truck.flipped, false);
+});
+
+test('bots: a hunter whose way has ended walks on towards an enemy out of range', () => {
+  const { h, bot, prey } = botHunter();
+  bot.guns = bot.slots = ['smg']; bot.ammo.smg = 200;
+  h.put(prey, -40, 40); prey.hp = prey.maxHp = 1e5;
+  h.put(bot, 0, 40, 0, Math.PI / 2);
+  h.g.truck.seats.fill(null); h.g.truck.pos = [55, 0, 55];
+  h.step(1);
+  bot.way = []; bot.wayTo = null; // reached its last point
+  h.step(4);
+  assert.ok(Math.hypot(bot.pos[0] + 40, bot.pos[2] - 40) < 32, `${bot.pos}`);
+});
+
+test('bots: nobody stands around for long because of a thing that cannot be reached', () => {
+  const { h, bot, prey } = botHunter();
+  h.put(prey, -55, -55);
+  h.put(bot, 0, 30);
+  const id = spawnCarcass(h.g, { ...prey, pos: [4, 0, 32], species: 'rabbit', wild: true, maxHp: 60 })?.id ?? [...h.g.carcasses.keys()][0];
+  h.g.message = new Proxy(h.g.message, { apply: (fn, self, [p, m]) => (m.a === 'pickup' ? undefined : fn.call(self, p, m)) }); // out of reach
+  let at = [...bot.pos], since = h.clock.ms, longest = 0;
+  for (let i = 0; i < 25 * 10; i++) {
+    h.step(0.1);
+    if (Math.hypot(bot.pos[0] - at[0], bot.pos[2] - at[2]) > 3) { at = [...bot.pos]; since = h.clock.ms; }
+    longest = Math.max(longest, h.clock.ms - since);
+  }
+  assert.ok(h.g.carcasses.has(id) && longest < 11000, `${longest} ms`);
+});

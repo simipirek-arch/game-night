@@ -201,8 +201,8 @@ export const canSell = (slots, i) => !!slots[i] && (i >= LOADOUT.guns || slots.s
 
 export const TEAM_MODE = {
   id: 'teams', name: 'Lovci proti zvěři', roundsPerHalf: 3, roundTime: 120, prepTime: 15, roundEndTime: 6,
-  halftime: 12, matchEndTime: 25, animalLives: 5, respawnTime: 4, startMoney: 500, roundMoney: 400,
-  killMoney: 100, assistMoney: 50, assistTime: 10, wildKillMoney: 30, killPoints: 2, hunterKillPoints: 10, wildKillPoints: 0, salePoints: 2, wildSalePoints: 1, wipeBonus: 10, // hunterKillPoints go to the animals; wipeBonus to the side that wipes the other out
+  halftime: 12, matchEndTime: 25, animalLives: 5, respawnTime: 6, startMoney: 500, roundMoney: 400,
+  killMoney: 100, assistMoney: 50, assistTime: 10, wildKillMoney: 30, killPoints: 3, hunterKillPoints: 8, wildKillPoints: 0, salePoints: 2, wildSalePoints: 1, wipeBonus: 10, // hunterKillPoints go to the animals; wipeBonus to the side that wipes the other out
   wildlife: 8, eatTime: 5, // an animal carrying a carcass for eatTime seconds eats it and gains a life
 };
 

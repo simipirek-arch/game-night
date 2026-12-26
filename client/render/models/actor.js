@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { bodyMaterial, flashMaterial, revealMaterial } from './materials.js';
 import { Timers } from './anim.js';
+import { BODY_LODS, useLods } from './lod.js';
 
 function createTag(text, color, y) {
   const canvas = document.createElement('canvas');
@@ -55,6 +56,7 @@ export class Actor {
     this.mesh = mesh;
     this.bones = bones;
     mesh.castShadow = mesh.receiveShadow = true;
+    useLods(mesh, model, BODY_LODS);
     this.group.add(mesh);
     this.headY = headY;
     this.tagY = tagY;
@@ -82,6 +84,7 @@ export class Actor {
       ghost.bind(this.mesh.skeleton, this.mesh.bindMatrix);
       ghost.frustumCulled = false;
       ghost.renderOrder = 9;
+      ghost.onBeforeRender = this.mesh.onBeforeRender; ghost.onAfterRender = this.mesh.onAfterRender;
       this.#reveal = [ghost, createMark(this.tagY)];
       this.group.add(...this.#reveal);
     }

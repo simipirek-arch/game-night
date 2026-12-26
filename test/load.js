@@ -74,7 +74,7 @@ async function main([map = 'city', seconds = '60', cpu = '0.1', count = '8', bra
   const group = Number(cpu) > 0 ? limit(Number(cpu)) : null;
   const entry = fileURLToPath(new URL('./load.js', import.meta.url));
   const t0 = performance.now();
-  const server = spawn('sh', ['-c', `${group ? `echo $$ > ${group.dir}/cgroup.procs; ` : ''}exec "$0" "$@"`, process.execPath, entry, 'serve'], { env: { ...process.env, PORT: String(port), BRAWL: brawl === '-' ? '' : brawl, WAVE: wave }, stdio: ['ignore', 'inherit', 'inherit'] });
+  const server = spawn('sh', ['-c', `${group ? `echo $$ > ${group.dir}/cgroup.procs; ` : ''}exec "$0" "$@"`, process.execPath, ...(process.env.NODE_FLAGS?.split(' ') ?? []), entry, 'serve'], { env: { ...process.env, PORT: String(port), BRAWL: brawl === '-' ? '' : brawl, WAVE: wave }, stdio: ['ignore', 'inherit', 'inherit'] });
   const url = `http://127.0.0.1:${port}`, bots = [];
   const usage = () => { const f = readFileSync(`/proc/${server.pid}/stat`, 'utf8').split(' '); return (Number(f[13]) + Number(f[14])) * 10; }; // ms of CPU
   const system = () => Number(readFileSync(`/proc/${server.pid}/stat`, 'utf8').split(' ')[14]) * 10;
@@ -115,6 +115,7 @@ async function main([map = 'city', seconds = '60', cpu = '0.1', count = '8', bra
     console.log(`snapshot lateness:           ${spread(late)}`);
     console.log(`message round trip:          ${spread(bots.flatMap((b) => b.rtts))}`);
     console.log(`HTTP round trip:             ${spread(lag)}`);
+    if (process.env.THREADS) { const { readdirSync } = await import('node:fs'); console.log('ms of CPU per thread since the start:', readdirSync(`/proc/${server.pid}/task`).map((t) => { const f = readFileSync(`/proc/${server.pid}/task/${t}/stat`, 'utf8'); const q = f.slice(f.lastIndexOf(')') + 2).split(' '); return `${f.slice(f.indexOf('(') + 1, f.lastIndexOf(')'))} ${(Number(q[11]) + Number(q[12])) * 10}`; }).join('  ')); }
     if (group) console.log(`cgroup before: ${stat0}\ncgroup after:  ${group.stat()}`);
     const sum = {};
     for (const b of bots) for (const k of ['shots', 'throws', 'poops', 'specials', 'drove', 'swings', 'nails', 'sawn', 'tosses']) sum[k] = (sum[k] ?? 0) + b.stats[k];

@@ -13,9 +13,9 @@ const DEAD_BUFFER = 1024 * 1024;   // give the connection up; the client comes b
 const MAX_ERRORS = 20;             // consecutive failed ticks before the match is stopped
 
 export class Room {
-  /** getWorld(mapId) returns a (cached) world; now() is the server clock in ms. */
-  constructor({ code, now, getWorld, random = Math.random, log = console.error }) {
-    Object.assign(this, { code, clock: now, getWorld, random, log });
+  /** getWorld(mapId) returns a (cached) world, prepare(mapId) has it built before the match; now() is the server clock in ms. */
+  constructor({ code, now, getWorld, prepare = () => {}, random = Math.random, log = console.error }) {
+    Object.assign(this, { code, clock: now, getWorld, prepare, random, log });
     this.players = new Map(); // id -> player, also used by the game
     this.host = null;
     this.settings = { map: Object.keys(MAPS)[0], mode: 'teams', roundTime: TEAM_MODE.roundTime, roundsPerHalf: TEAM_MODE.roundsPerHalf, animalLives: TEAM_MODE.animalLives, ffaTime: FFA_MODE.time, botLevel: 'normal' };
@@ -183,8 +183,10 @@ export class Room {
 
   /** Finds a new host when the old one is gone for good or for longer than the grace time. Returns whether it changed. */
   passHost(now = false) {
-    const old = this.players.get(this.host), next = this.online[0];
-    if (!next || old?.online || old && !now && this.clock() - old.goneAt < HOST_GRACE) return false;
+    const old = this.players.get(this.host);
+    if (old?.online && !old.bot) return false; // the usual case, asked on every tick
+    const next = this.online[0];
+    if (!next || old && !now && this.clock() - old.goneAt < HOST_GRACE) return false;
     this.host = next.id;
     return true;
   }
@@ -224,7 +226,7 @@ export class Room {
   onSettings(s) {
     if (!isObj(s)) return;
     const set = this.settings;
-    if (has(MAPS, s.map)) set.map = s.map;
+    if (has(MAPS, s.map)) { set.map = s.map; this.prepare(s.map); }
     if (has(MODES, s.mode) && has(MODE_IMPL, s.mode)) set.mode = s.mode;
     if (has(BOT.levels, s.botLevel)) set.botLevel = s.botLevel;
     set.roundTime = int(s.roundTime, 30, 600) || set.roundTime;
