@@ -186,3 +186,19 @@ test('maps: the one chosen in the lobby is built before the match starts, the la
     a.ws.terminate();
   } finally { await s.close(); }
 });
+
+test('sockets: after a restart of the server everybody finds the old room again, strangers only then', async () => {
+  let s = await open();
+  const hello = async (m) => { const c = await connect(s.port); c.send({ t: 'hello', ...m }); return c; };
+  try {
+    const old = await (await hello({ name: 'A', room: null })).wait('welcome'), second = await (await hello({ name: 'B', room: old.room })).wait('welcome');
+    await s.close();
+    s = await open();
+    assert.equal((await (await hello({ name: 'C', room: old.room })).wait('err')).fatal, true); // the link alone opens nothing
+    for (const [room, token] of [['12', old.token], [old.room, 'abc'], [{ x: 1 }, old.token], [null, 'x'.repeat(9999)]]) await (await hello({ name: 'X', room, token })).wait(room === null ? 'welcome' : 'err');
+    const b = await (await hello({ name: 'B', room: old.room, token: second.token })).wait('welcome');
+    const a = await hello({ name: 'A', room: old.room.toLowerCase(), token: old.token }), c = await hello({ name: 'C', room: old.room });
+    assert.deepEqual([b.room, (await a.wait('welcome')).room, (await c.wait('welcome')).room], [old.room, old.room, old.room]);
+    assert.equal((await c.wait('lobby')).players.length, 3);
+  } finally { await s.close(); }
+});

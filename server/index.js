@@ -12,6 +12,7 @@ import { Room } from './room.js';
 import { loadStatic } from './static.js';
 
 const LETTERS = 'ABCDEFGHJKMNPQRSTUVWXYZ'; // no I, L, O
+const ROOM_CODE = new RegExp(`^[${LETTERS}]{5}$`), TOKEN = /^[0-9a-f]{32}$/;
 const MAX_ROOMS = 40;
 const MAX_SOCKETS = 200;
 const HELLO_TIME = 10_000;
@@ -61,10 +62,10 @@ export async function start({ port = 3000, host = '0.0.0.0', distDir = fileURLTo
   http.headersTimeout = PROXY_IDLE + 5000;
   const wss = new WebSocketServer({ server: http, path: '/ws', maxPayload: 16 * 1024, perMessageDeflate: false, skipUTF8Validation: true });
 
-  function newRoom() {
-    let code;
-    do { code = Array.from({ length: 5 }, () => LETTERS[randomInt(LETTERS.length)]).join(''); } while (rooms.has(code));
+  function newRoom(code = null) {
+    while (code === null || rooms.has(code)) code = Array.from({ length: 5 }, () => LETTERS[randomInt(LETTERS.length)]).join('');
     const room = new Room({ code, now, getWorld, prepare: (id) => prepare(id), log });
+    room.match = randomInt(1e9); // clients that come back after a restart must not take a new match for the one they still show
     rooms.set(code, room);
     return room;
   }
@@ -80,7 +81,11 @@ export async function start({ port = 3000, host = '0.0.0.0', distDir = fileURLTo
       if (rooms.size >= MAX_ROOMS) { fatal(ws, 'Server je plný, zkus to za chvíli.'); return; }
       room = newRoom();
     } else {
-      room = typeof m.room === 'string' ? rooms.get(m.room.trim().toUpperCase()) : null;
+      const code = typeof m.room === 'string' ? m.room.trim().toUpperCase() : '';
+      room = rooms.get(code);
+      // The server was restarted or everybody was away for too long: whoever was in the room (he has a token) opens it again under the same code,
+      // so that the others and the link in the chat find it.
+      if (!room && typeof m.token === 'string' && TOKEN.test(m.token) && ROOM_CODE.test(code) && rooms.size < MAX_ROOMS) room = newRoom(code);
       if (!room) { fatal(ws, 'Taková místnost neexistuje. Zkontroluj kód nebo založ novou.'); return; }
     }
     const { player, error } = room.join(ws, text(m.name, 16), m.token);
