@@ -17,6 +17,7 @@ import { stepBots } from './bots.js';
 import { createGadgets, gadgetNews, shiftGadgets, stepGadgets, useGadget } from './gadgets.js';
 import { initZones, warmGrids } from './zones.js';
 import { onBurrow, stepBurrows } from './burrows.js';
+import { createStats } from './stats.js';
 import { endSpecial, specialFlags, stepSpecials } from './specials.js';
 
 const CLIENT_FLAGS = 0x3fff & ~(F.CARRY | F.SEATED); // the server knows these two itself
@@ -60,13 +61,14 @@ export class Game {
     initZones(this);
     this.truck = createTruck(this.map, world);
     this.gadgets = createGadgets(this.map);
+    this.stats = createStats(this);
     for (const p of players.values()) Object.assign(p, freshPlayerState());
     mode.start(this);
   }
 
   // --- helpers used by the subsystems ---
   /** Shots are frequent and only decoration, so they travel in the binary snapshot. */
-  emit(ev) { (ev.t === 'shot' ? this.shots : this.events).push(ev); }
+  emit(ev) { this.stats.event(ev); (ev.t === 'shot' ? this.shots : this.events).push(ev); }
   actor(id) { return this.players.get(id) ?? this.wildlife.get(id); }
   eachActor(fn) {
     for (const p of this.players.values()) fn(p);
@@ -90,6 +92,7 @@ export class Game {
   // --- membership ---
   join(p) {
     Object.assign(p, freshPlayerState());
+    this.stats.join(p);
     this.mode.join(this, p);
   }
   /** Connection lost: off the map until they return, their things stay in the world. */
@@ -262,6 +265,7 @@ export class Game {
     warmGrids(this);
     stepEffects(this);
     regenerate(this);
+    this.stats.step();
     this.mode.tick(this);
     this.flush();
   }
@@ -309,7 +313,7 @@ export class Game {
     const m = this.match, t = this.truck, { mode } = this, pick = MODES[mode.id].pick;
     return {
       t: 'R', mode: mode.id, label: mode.label(this), objective: null, wave: null, ...mode.state?.(this), phase: m.phase, half: m.half, round: m.round, endsAt: Math.round(m.endsAt), hunters: m.hunters, score: m.score,
-      reason: m.reason, winner: m.winner, event: m.event, zone: this.zone ?? undefined,
+      reason: m.reason, winner: m.winner, event: m.event, moment: m.moment, matchStats: m.phase === 'matchEnd' ? (m.stats ??= this.stats.totals()) : undefined, zone: this.zone ?? undefined,
       players: [...this.players.values()].map((p) => ({
         id: p.id, name: p.name, bot: p.bot || undefined, team: mode.teamOf?.(p) ?? p.team, next: pick ? (p.nextRole === 'hunter' ? 'hunter' : p.nextSpecies) : undefined, role: p.role, species: p.species, st: p.st, lives: p.lives, money: p.money,
         guns: p.guns, slots: p.slots, arms: p.arms, up: p.up, hp: Math.ceil(p.hp), maxHp: p.maxHp, kills: p.kills, deaths: p.deaths, assists: p.assists, bounty: this.mode.bountyOf(this, p), pts: p.pts, sold: p.sold,

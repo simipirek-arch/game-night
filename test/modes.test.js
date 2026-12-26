@@ -103,7 +103,7 @@ test('ffa: the leader is shown every 20 seconds, the best one wins, then the lob
   const r = R(a);
   assert.equal(r.winner, a.id);
   assert.deepEqual(r.end.winners, [a.id]);
-  h.step(FFA_MODE.matchEndTime + 1);
+  h.step(FFA_MODE.matchEndTime + 2.6);
   assert.equal(h.g, null);
   h.msg(a, { t: 'settings', mode: 'teams' });
   h.start();
@@ -273,7 +273,7 @@ test('coop: defeat when nobody stands, also when the last one leaves', () => {
   assert.equal(h.g.match.phase, 'matchEnd');
   h.step(0.2);
   assert.deepEqual([R(a).winner, R(a).end.won], ['wild', false]);
-  h.step(COOP_MODE.matchEndTime + 1);
+  h.step(COOP_MODE.matchEndTime + 2.6);
   assert.equal(h.g, null);
   assert.deepEqual(h.errors, []);
 });
@@ -328,7 +328,7 @@ test('coop: a whole match of bots comes to an end, then a free-for-all starts cl
   h.msg(h.players[0], { t: 's', p: h.players[0].pos, v: [0, 0, 0], y: 0, x: 0, f: 1, w: 0 });
   phase(h, 1300, 'matchEnd');
   assert.ok(h.g.match.round >= 2 && h.g.match.kills > 10, `${h.g.match.round} ${h.g.match.kills}`);
-  h.step(COOP_MODE.matchEndTime + 1);
+  h.step(COOP_MODE.matchEndTime + 2.6);
   h.msg(h.players[0], { t: 'settings', mode: 'ffa' });
   h.start();
   h.step(0.2);

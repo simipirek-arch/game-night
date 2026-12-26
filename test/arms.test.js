@@ -325,11 +325,11 @@ test('animal money: damage, kill, assist, bounty, flip, meal, round, half', () =
   h.kill(b, a, 'ak');
   assert.deepEqual([a.money - money[0], c.money - money[1], c.assists], [T.killMoney, T.assistMoney, 1]);
   const m = d.money;
-  h.g.match.endsAt = h.g.now; h.step(T.roundEndTime + 0.2);
+  h.g.match.endsAt = h.g.now; h.step(T.roundEndTime + 1.6);
   assert.equal(h.g.match.round, 2);
   assert.equal(d.money, m + M.round);
   d.arms = ['axe'];
-  h.step(T.prepTime + 30 + T.roundEndTime + T.halftime + 1);
+  h.step(T.prepTime + 30 + T.roundEndTime + T.halftime + 1.5);
   assert.equal(h.g.match.half, 2);
   assert.equal(a.money, M.start); assert.deepEqual(d.arms, ['machete']);
   assert.ok(h.players.every((p) => h.g.mode.bountyOf(h.g, p) === 0), 'a new half, a new list');

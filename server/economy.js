@@ -66,6 +66,7 @@ export function buy(g, p, kind, item, slot) {
   } else return 'To se tu neprodává.';
   if (p.money < price) return 'Nemáš dost peněz.';
   p.money -= price;
+  g.stats?.spend(p, price);
   apply();
   g.dirtyR = true;
   g.emit({ t: 'bought', id: p.id, kind, item: kind === 'ammo' ? null : item, replaced });
@@ -105,6 +106,7 @@ function buyArm(g, p, id, slot) {
   const replaced = p.arms[to], price = priceOf(ANIMAL_WEAPONS[id].price, g.match.event) - (replaced ? armRefund(replaced) : 0);
   if (p.money < price) return 'Nemáš dost peněz.';
   p.money -= price;
+  g.stats?.spend(p, price);
   setArms(g, p, replaced ? p.arms.with(to, id) : [...p.arms, id]);
   g.emit({ t: 'bought', id: p.id, kind: 'arm', item: id, replaced });
   return null;

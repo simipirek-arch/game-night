@@ -199,6 +199,8 @@ export function slotFor(slots, id, wanted = null) {
 /** The last gun cannot be sold; explosives can. */
 export const canSell = (slots, i) => !!slots[i] && (i >= LOADOUT.guns || slots.slice(0, LOADOUT.guns).filter(Boolean).length > 1);
 
+/** Seconds added to the pause after a hunt when its last or best moment is shown again. */
+export const REPLAY_PAUSE = 1.5;
 export const TEAM_MODE = {
   id: 'teams', name: 'Lovci proti zvěři', roundsPerHalf: 3, roundTime: 120, prepTime: 15, roundEndTime: 6,
   halftime: 12, matchEndTime: 25, animalLives: 5, respawnTime: 6, startMoney: 500, roundMoney: 400,

@@ -23,7 +23,7 @@ const cargoLeft = (g) => g.match.saved + g.match.cargo.filter((id) => g.carcasse
 
 /** Break before wave n: everybody is back on his feet, the shop is open. */
 function rest(g, n, seconds, reason) {
-  const m = g.match;
+  const m = g.match, wiped = m.phase === 'live' && !m.queue.length && g.wildlife.size === 0;
   clearWildlife(g);
   g.projectiles.clear();
   m.round = n;
@@ -37,7 +37,7 @@ function rest(g, n, seconds, reason) {
     if (moved && p.st === 'alive') { spawnHunter(g, p, i++); continue; }
     if (p.st === 'alive') { p.hp = p.maxHp; refillAmmo(p); } else spawnHunter(g, p, i++);
   }
-  setPhase(g, 'prep', seconds, { reason });
+  setPhase(g, 'prep', seconds, { reason, wiped });
 }
 
 /** The next waves come somewhere else: truck, cargo and people go there in the break. */
@@ -100,7 +100,7 @@ function endWave(g, won, text) {
 function endMatch(g, won, reason) {
   const m = g.match, minutes = Math.round((g.now - m.startedAt) / 60000), n = m.results.filter(Boolean).length + (won ? 1 : 0);
   for (const p of g.players.values()) settle(g, p);
-  setPhase(g, 'matchEnd', T.matchEndTime, { winner: won ? 'hunters' : 'wild', reason });
+  setPhase(g, 'matchEnd', T.matchEndTime, { winner: won ? 'hunters' : 'wild', reason, wiped: g.now < m.endsAt });
   m.end = {
     title: won ? 'Brumla je v guláši. Vyhráli jste!' : 'Zvěř vyhrála!', won, sub: reason, winners: won ? all(g).map((p) => p.id) : [],
     stats: [['Vlna', `${m.round} z ${WAVES.length}`], ['Splněné úkoly', n], ['Ulovená zvěř', m.kills], ['Prodané úlovky', m.sales], ['Oživení', m.revives], ['Čas', `${minutes} min`]],

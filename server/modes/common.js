@@ -1,5 +1,5 @@
 // What the modes share: phases, coming (back) to life, assists and the choice of a spawn.
-import { ANIMALS } from '../../shared/defs.js';
+import { ANIMALS, REPLAY_PAUSE } from '../../shared/defs.js';
 import { isAlive } from '../actors.js';
 import { endArms } from '../arms.js';
 import { stopEating } from '../carcasses.js';
@@ -14,8 +14,10 @@ export const DROP_GRACE = 10_000; // ms in which a lost connection does not deci
 export const byRole = (g, role) => [...g.players.values()].filter((p) => p.role === role);
 export const around = (g, p) => p.online || g.now - p.goneAt < DROP_GRACE;
 
-export function setPhase(g, phase, seconds, extra = {}) {
-  Object.assign(g.match, { phase, endsAt: g.now + seconds * 1000, reason: undefined, winner: undefined }, extra);
+/** extra = more fields of the match; `wiped`: the last kill ended the hunt. What was worth seeing is shown again in the pause after it. */
+export function setPhase(g, phase, seconds, { wiped = false, ...extra } = {}) {
+  const moment = g.stats?.phase(phase, wiped), more = moment && (phase === 'roundEnd' || phase === 'matchEnd') ? REPLAY_PAUSE : 0;
+  Object.assign(g.match, { phase, endsAt: g.now + (seconds + more) * 1000, reason: undefined, winner: undefined, moment }, extra);
   if (phase === 'prep') resetGadgets(g);
   g.dirtyR = true;
 }

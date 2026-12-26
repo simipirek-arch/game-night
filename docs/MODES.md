@@ -15,6 +15,17 @@ Both sides ask `MODES[R.mode]`: `solo` (everybody is an enemy), `pick` (hunter o
 - `species {s}` also takes `'hunter'` in ffa. At once in prep, else at the next respawn. `settings {ffaTime}` seconds.
 - `spot {id, time}`: everybody sees the leader through walls for `time` seconds. `W` rows have `arm` (weapon in the paws) and `name` for the final boss; wild ids appear in `swing`, `saw`, `shot`, `proj`.
 
+- `moment` (event and field of `R`): `{i, k, at, by, id, byName, name, w, d, n, money, wild, boss, head}`. `k`: `final` (this kill ended the hunt) `last` (in the last 5 s) `multi` `kill` `flip` `sale`; `at` = server time, `d` metres, `n` kills in a row.
+  The event comes 0.5 s after a new best moment, so that clients keep their recording of it. `R.moment` is what everybody sees again in the pause after the hunt (`roundEnd`, `matchEnd`, the break of the co-op), missing when nothing happened; that pause is `REPLAY_PAUSE` longer.
+
+## Statistics (`server/stats.js`)
+`R.matchStats` = `{playerId: {...}}` in every whole `R` of the phase `matchEnd`, in all modes; the server has the same in `game.match.stats` (made once) and `game.stats.totals()`. Whole numbers, 0 = never. A bot's numbers go to the person who takes its place; a new player in a slot starts from zero.
+- fights: `kills` (players) `wildKills` `knocked` (hunters put down) `downs` (own) `deaths` `eventDeaths` (killed by nobody with a cause that is no weapon, trap, barrel or truck) `revives` `bestMulti` `shots` `hits` `accuracy` (%) `headshots` `longest` (m) `damage` `taken` `mateDamage` `byKind {weapon: damage}` `killsBy {weapon: kills}`
+- business: `sold` `soldValue` ($) `stolen` `eaten` `spent` ($) `money` (left) `crates` `snacks`
+- truck: `driveM` `rideM` (m) `rolled` (turned over while he drove) `flips` (turned over by him) `runovers` `lostPassengers` `lostCargo` `horns`
+- the rest: `quacks` `chats` `barrels` `selfBlasts` (own explosions that hit him or his side) `traps` `nets` `burns` `airS` `burrowS` `crouchS` `stillS` (longest) `lifeS` (longest) `walkM`
+Awards: `chooseAwards(matchStats, ids best first)` and `awardText` in `shared/awards.js`, pure; the clients call them.
+
 ## Co-op waves
 Numbers are base + perHunter * n. A failed goal does not end the match: less money and every next wave 20 % bigger. `endless` waves send a new animal for each killed one, at most `maxAlive` live at once.
 Wildlife gets `orders` (`hunt`, `shop`, `truck`; see `ordered` in `server/ai.js`) and `arm`; the boss has its own `brain`.

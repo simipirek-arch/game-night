@@ -67,9 +67,9 @@ function spawnAnimal(g, p) {
   spawnAnimalAt(g, p, ranked[0].s);
 }
 
-function endRound(g, reason, winner) {
+function endRound(g, reason, winner, wiped = false) {
   for (const p of g.players.values()) settle(g, p);
-  setPhase(g, 'roundEnd', T.roundEndTime, { reason, winner });
+  setPhase(g, 'roundEnd', T.roundEndTime, { reason, winner, wiped });
 }
 
 function checkLive(g) {
@@ -83,13 +83,13 @@ function checkLive(g) {
   if (fielded.length && !fielded.some((p) => p.st === 'alive')) {
     for (const p of fielded) if (p.st === 'down') killHunter(g, p);
     m.score[other(m.hunters)] += T.wipeBonus;
-    endRound(g, `Všichni lovci jsou vyřízení! Bonus ${T.wipeBonus} bodů.`, other(m.hunters));
+    endRound(g, `Všichni lovci jsou vyřízení! Bonus ${T.wipeBonus} bodů.`, other(m.hunters), true);
     return;
   }
   const prey = animals.filter((p) => around(g, p));
   if (prey.length && prey.every((p) => p.lives <= 0)) {
     m.score[m.hunters] += T.wipeBonus;
-    endRound(g, `Zvěř je vyhubená! Bonus ${T.wipeBonus} bodů.`, m.hunters);
+    endRound(g, `Zvěř je vyhubená! Bonus ${T.wipeBonus} bodů.`, m.hunters, true);
     return;
   }
   if (g.now >= m.endsAt) endRound(g, 'Čas vypršel.');

@@ -38,6 +38,7 @@ export function damage(g, a, raw, { by = null, w = null, part = 'body', p = null
   if (!(amt > 0)) return;
   a.hp -= amt;
   a.hurtAt = g.now;
+  g.stats?.hit(a, by, amt, w, part, blast);
   const ev = { t: 'dmg', id: a.id, by: by?.id ?? null, amt, hp: r2(a.hp), part };
   if (p) ev.p = rv(p);
   if (has(ANIMAL_WEAPONS, w)) ev.w = w;

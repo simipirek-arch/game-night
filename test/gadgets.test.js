@@ -87,7 +87,7 @@ test('a shot barrel burns for 0.4 s, explodes, hurts and lights the next one; ba
   assert.equal(h.x(2).state, 0, 'too far');
   assert.equal(h.ev('boom').filter((e) => e.w === 'barrel').length, 2);
   assert.ok(h.ev('gad').some((e) => e.i === 0 && e.s === 1));
-  h.g.match.endsAt = h.g.now; h.step(7);
+  h.g.match.endsAt = h.g.now; h.step(8);
   assert.equal(h.g.match.phase, 'prep');
   assert.ok(h.g.gadgets.list.every((x) => x.state === 0));
   assert.equal(h.ev('gads').at(-1).s, '000');

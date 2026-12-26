@@ -462,7 +462,7 @@ test('joining mid-game: animals at once, hunters next round', () => {
   h.kill(h.players[0]); h.kill(h.players[2]);
   h.step(0.1);
   assert.equal(phase(h), 'roundEnd', 'a spectator does not keep the round alive');
-  h.step(T.roundEndTime + 0.1);
+  h.step(T.roundEndTime + 1.6);
   assert.equal(hunter.st, 'alive');
 });
 

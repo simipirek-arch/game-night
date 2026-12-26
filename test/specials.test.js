@@ -168,7 +168,7 @@ test('specials end with death, respawn, a new round, another species and a lost 
   assert.equal(b.special, null, 'round end');
   special();
   assert.equal(b.special, null, 'not between rounds');
-  h.step(T.roundEndTime + 0.1);
+  h.step(T.roundEndTime + 1.6);
   special();
   assert.ok(b.special, 'may be tried in prep');
   h.msg(b, { t: 'species', s: 'rabbit' });
