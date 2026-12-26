@@ -637,3 +637,12 @@ for (const id of Object.keys(MAPS)) {
     assert.deepEqual(blocked, [], `${id}: blocked shell door-to-door ways:\n${blocked.join('\n')}`);
   });
 }
+
+test('floors: tiles and concrete are not as bright as snow, wherever the map lies', async () => {
+  const { floorOf } = await import('../shared/maps/interiors.js');
+  for (const kind of EXPECTED_KINDS) {
+    const { style, c } = floorOf(kind);
+    if (style === 'planks') continue;
+    assert.ok(Math.max(c >> 16, c >> 8 & 255, c & 255) <= 0xa4, `${kind}: ${style} ${c.toString(16)}`);
+  }
+});

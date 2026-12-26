@@ -2,6 +2,7 @@
 // node test/load.js [map=city] [seconds=60] [cpu=0.1] [clients=8] [brawl|-] [bots=0] [mode=teams] [wave]     cpu=0 means no limit
 // bots: players controlled by the server, on top of the clients, e.g. `node test/load.js jungle 60 0.1 2 - 6`
 // brawl: animals are dropped next to a hunter every 4 s, so that blades, chainsaws and pitchforks never rest
+// EVENTS=all: a random event in every round
 // The server runs with a small harness that keeps hunters alive and the round going, so the fighting never stops,
 // and reports its own event loop delay.
 import { spawn } from 'node:child_process';
@@ -88,7 +89,7 @@ async function main([map = 'city', seconds = '60', cpu = '0.1', count = '8', bra
     await bots[0].ready;
     for (let i = 2; i <= Number(count); i++) bots.push(new Bot({ url, room: bots[0].room, name: `Bot ${i}`, buildMap }));
     await Promise.all(bots.map((b) => b.ready));
-    bots[0].send({ t: 'settings', map, mode });
+    bots[0].send({ t: 'settings', map, mode, events: process.env.EVENTS });
     for (let i = 0; i < Number(inner); i++) bots[0].send({ t: 'bot', team: i % 2 ? 'A' : 'B', add: true });
     await sleep(300);
     const t1 = performance.now();

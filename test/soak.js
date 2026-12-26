@@ -168,7 +168,7 @@ export function soak({ minutes = 20, seed = 1, people = 4, bots = 4, matchLimit 
         const maps = Object.keys(MAPS), modes = Object.keys(MODES);
         combo++;
         const mode = modes[combo % modes.length], map = maps[combo % maps.length];
-        room.message(host(), { t: 'settings', map, mode, roundTime: 60, roundsPerHalf: 2, ffaTime: 180 });
+        room.message(host(), { t: 'settings', map, mode, roundTime: 60, roundsPerHalf: 2, ffaTime: 180, events: combo % 2 ? 'all' : 'some' });
         for (let i = room.players.size; i < people + bots; i++) room.message(host(), { t: 'bot', team: i % 2 ? 'A' : 'B', add: true });
         room.message(host(), { t: 'start' });
         if (!room.game) throw new Error(`the match did not start: ${JSON.stringify(errors)}`);
