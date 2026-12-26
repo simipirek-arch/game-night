@@ -115,6 +115,11 @@ export function coverRaster(map) {
     for (let j = at(z0 - 0.15), J = at(z1 + 0.15), i0 = at(x0 - 0.15), i1 = at(x1 + 0.15) + 1; j <= J; j++) bits.fill(1, j * n + i0, j * n + i1);
   }
   for (const p of map.props) { // floors without a collider
+    if (p.type === 'in_floor') {
+      const hw = (p.w ?? 0) / 2, hd = (p.d ?? 0) / 2;
+      if (hw > 0 && hd > 0) for (let j = at(p.z - hd), J = at(p.z + hd), i0 = at(p.x - hw), i1 = at(p.x + hw) + 1; j <= J; j++) bits.fill(1, j * n + i0, j * n + i1);
+      continue;
+    }
     if (p.type !== 'box' || p.sy > 0.25 || p.sx * p.sz < 5 || p.y > map.heightAt(p.x, p.z) + 0.2) continue;
     for (let j = at(p.z - p.sz / 2), J = at(p.z + p.sz / 2), i0 = at(p.x - p.sx / 2), i1 = at(p.x + p.sx / 2) + 1; j <= J; j++) bits.fill(1, j * n + i0, j * n + i1);
   }
