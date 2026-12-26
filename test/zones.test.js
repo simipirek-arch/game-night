@@ -49,6 +49,8 @@ test('teams: a district for every round, the core first, the same ones in both h
     assert.equal(shop.x, h.g.world.map.shops[zone.i].x);
     for (const p of side(h, 'hunter')) assert.ok(dist(p.pos, shop) < 20, 'hunters start at the shop');
     for (const p of side(h, 'animal')) { assert.ok(inZone(zone, p.pos[0], p.pos[2])); assert.ok(dist(p.pos, shop) > 40); }
+    const away = side(h, 'animal').map((p) => Math.min(...side(h, 'hunter').map((q) => dist(p.pos, q.pos))));
+    assert.ok(Math.min(...away) > 80, `the hunt begins with a search, in both halves: ${away.map(Math.round)} m`);
     assert.ok(Math.hypot(h.g.truck.pos[0] - shop.x, h.g.truck.pos[2] - shop.z) < 12);
     h.step(T.prepTime + 30 + T.roundEndTime + (i === 1 ? T.halftime : 0) + 0.3);
   }
