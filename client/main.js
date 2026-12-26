@@ -13,6 +13,8 @@ import { createInput } from './game/input.js';
 import { addEnvLight } from './game/envLight.js';
 import { prefetchPhotos } from './render/map/photos.js';
 import { installMarket } from './game/market.js';
+import { installReplay } from './ui/replayCard.js';
+import { installFinale } from './ui/finale.js';
 import { installModes } from './game/modeUi.js';
 import { withSamples } from './game/sfx.js';
 import { createNet } from './game/net.js';
@@ -241,6 +243,9 @@ installMarket(ui, document.getElementById('ui'), {
 
 // Free-for-all and co-op on top of a UI that knows two teams.
 installModes(ui, document.getElementById('ui'), { emit: (event, data) => net.send({ t: event, ...data }), myId: () => net.id, host: () => lobby?.host });
+
+installReplay(ui, document.getElementById('ui'), () => game?.R?.players ?? []);
+installFinale(ui, document.getElementById('ui'), () => game?.podium);
 
 // Laptops often give the browser the weak one of their two graphics cards.
 ui.gpuHint(renderer.gpu);

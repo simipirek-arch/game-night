@@ -7,6 +7,7 @@ import { AWARDS, CONSOLATION, MAX_CARDS, awardText, chooseAwards } from '../shar
 import { FINAL_MS, freshStats, momentScore, pickMoment } from '../server/stats.js';
 import { damageTruck } from '../server/truck.js';
 import { damage } from '../server/combat.js';
+import { createRecording, metaArm, metaBoss, metaGold, metaKind, metaSeat, metaState, packMeta, planReplay, replayClock } from '../client/game/recording.js';
 
 const teams = (n = 4) => { // P1, P3 hunters, P2, P4 animals
   const h = setup(n);
@@ -163,4 +164,73 @@ test('awards: eight idlers and eight busy ones', () => {
   assert.equal(list.length, MAX_CARDS);
   assert.deepEqual([...new Set(list.map((a) => a.id))].sort(), ids);
   assert.deepEqual(chooseAwards({}, ids), []);
+});
+
+// --- the clients' memory and the course of a replay ---
+const row = (id, x, w = 0, flags = 1) => [id, x, 0, -x, 0.5, 0.1, flags, w, 100];
+const filled = (n, step = 33, opts) => {
+  const r = createRecording(opts);
+  for (let i = 0; i < n; i++) { r.frame(1000 + i * step, [row(1, i), row(100, i * 2, 3)], [i, 0, 0, 0, 0, 0, 0, 5], i > n / 2, (q) => packMeta(q[0] === 1 ? 0 : 4, 0, q[0] === 1 ? 2 : null)); if (i % 10 === 0) r.event(1000 + i * step, { t: 'shot', n: i }); }
+  return r;
+};
+
+test('recording: a ring of fixed size, eight seconds at 30 Hz, the oldest goes first', () => {
+  const r = filled(600), { rows } = r.data, out = [];
+  assert.equal(r.count, 256);
+  assert.ok(r.to - r.from > 8000 && r.to === 1000 + 599 * 33);
+  assert.deepEqual([r.size(0), r.row(0, 0, out)[1], r.row(255, 0, out)[1]], [2, 344, 599]);
+  assert.deepEqual([metaKind(out[8]), metaSeat(out[8]), metaState(out[8])], [0, 2, 0]);
+  assert.equal(metaKind(r.row(255, 1, out)[8]), 4);
+  assert.equal(r.truck(255, out)[8], 2);
+  assert.equal(r.data.rows, rows, 'nothing is allocated again');
+  assert.ok(rows.byteLength < 400_000);
+  r.frame(r.to - 5, [], null, false, () => 0);
+  assert.equal(r.to, 1000 + 599 * 33, 'an old snapshot changes nothing');
+  for (let i = 0; i < 300; i++) r.event(i, { i });
+  assert.deepEqual([r.events, r.getEvent(0).i, r.getEvent(255).i], [256, 44, 299]);
+  r.clear();
+  assert.deepEqual([r.count, r.events, r.from, r.to], [0, 0, Infinity, -Infinity]);
+});
+
+test('recording: all numbers of an actor survive the packing, too many actors are cut', () => {
+  const m = packMeta(5, 1, 3, 9, true, true);
+  assert.deepEqual([metaKind(m), metaState(m), metaSeat(m), metaArm(m), metaBoss(m), metaGold(m)], [5, 1, 3, 9, true, true]);
+  assert.equal(new Float32Array([packMeta(5, 2, null, 31, true, true)])[0], packMeta(5, 2, null, 31, true, true));
+  const r = createRecording({ frames: 4, actors: 3 });
+  r.frame(1, [row(1, 1, 0, 65535), row(2, 2), row(3, 3), row(4, 4)], null, false, () => 0);
+  assert.deepEqual([r.size(0), r.row(0, 0, [])[6], r.truck(0, [])[8]], [3, 65535, 0]);
+});
+
+test('recording: a copy keeps a part, find gives the last known row', () => {
+  const r = filled(400), c = createRecording();
+  c.copy(r, r.to - 2000, r.to - 500);
+  assert.ok(c.from >= r.to - 2000 && c.to <= r.to - 500 && c.count >= 45);
+  assert.ok(c.events >= 4 && c.eventTime(0) >= c.from - 33);
+  const x = c.find(1, c.from + 330, [])[1];
+  assert.ok(Math.abs(x - c.row(10, 0, [])[1]) <= 1);
+  assert.equal(c.find(7, c.to, []), null);
+  assert.equal(c.find(100, c.to + 9e9, [])[1], c.row(c.count - 1, 1, [])[1]);
+  r.clear();
+  assert.ok(c.count >= 45, 'independent of where it came from');
+});
+
+test('replay: 4 to 5.5 seconds, slow around the moment, nothing without data', () => {
+  const at = 10000, clock = {};
+  for (const k of ['final', 'last', 'kill', 'multi', 'sale', 'flip']) {
+    const p = planReplay({ k, at }, 2000, 11000, k === 'multi' ? 5500 : at);
+    assert.ok(p.real >= 4 && p.real <= 5.5, `${k} ${p.real}`);
+    assert.ok(p.real + 0.75 < T.roundEndTime + REPLAY_PAUSE - 0.4, 'fits into the pause');
+    let before = -1, slowest = 9;
+    for (let s = 0; s <= p.real + 1; s += 0.05) {
+      replayClock(p, s, clock);
+      assert.ok(clock.t >= before && clock.t <= p.to);
+      if (Math.abs(clock.t - at) < 100) slowest = Math.min(slowest, clock.speed);
+      before = clock.t;
+    }
+    assert.ok(slowest < 0.5 && clock.speed === 0 && clock.t === p.to);
+  }
+  assert.equal(planReplay({ k: 'final', at }, 9800, 11000), null);
+  assert.equal(planReplay({ k: 'final', at }, Infinity, -Infinity), null);
+  assert.equal(planReplay({ k: 'final', at }, 2000, 9900), null);
+  assert.ok(planReplay({ k: 'final', at }, 9000, 10000).real > 2, 'a short recording gives a short one');
 });

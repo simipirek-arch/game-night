@@ -96,6 +96,7 @@ export function createPause(settings, emit, close) {
         slider('music', 'Hudba', 0.05, (v) => `${Math.round(v * 100)} %`),
         toggle('reduceShake', 'Omezit třes kamery'),
         toggle('limitFps', 'Šetřit výkon (60 fps)'),
+        toggle('replay', 'Záznam rozhodující trefy po kole'),
       ),
     },
     {

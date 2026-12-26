@@ -27,6 +27,7 @@ const DEFAULTS = {
   reduceShake: false,
   limitFps: false,
   dmgNumbers: true,
+  replay: true,        // the decisive moment again after a round
   crosshairColor: '#f6e7c4',
   crosshairSize: 1,
 };
@@ -40,7 +41,7 @@ const RANGES = {
   crosshairSize: [0.6, 2],
 };
 
-const BOOLS = ['invertY', 'toggleAim', 'toggleCrouch', 'reduceShake', 'limitFps', 'dmgNumbers'];
+const BOOLS = ['invertY', 'toggleAim', 'toggleCrouch', 'reduceShake', 'limitFps', 'dmgNumbers', 'replay'];
 const HEX_COLOR = /^#[0-9a-fA-F]{3,8}$/;
 
 function read(key) {

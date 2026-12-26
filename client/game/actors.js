@@ -61,6 +61,10 @@ export function createActors({ scene, models, world, vehicle, audio, fx }) {
     },
     /** Wildlife roster `W`. */
     setWild(rows) { gold.clear(); bosses.clear(); armed.clear(); for (const w of rows) { if (w.arm) armed.set(w.id, w.arm); if (w.gold) gold.add(w.id); if (w.boss) bosses.add(w.id); } },
+    /** What the roster says about a wild animal. */
+    wildInfo: { arm: (id) => armed.get(id), boss: (id) => bosses.has(id), gold: (id) => gold.has(id) },
+    /** Nobody is drawn in this frame: a replay is running. */
+    veil() { for (const a of list.values()) { a.model.group.visible = false; if (a.mound) a.mound.visible = false; } for (const d of dying) d.a.model.group.visible = false; },
     /** rows = everybody on the map (wildlife only in every other snapshot), gone = ids that left it. */
     snapshot(ts, rows, gone) {
       newest = Math.max(newest, ts);

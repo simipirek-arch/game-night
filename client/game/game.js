@@ -20,6 +20,8 @@ import './looks.js';
 import { createKillcam } from './killcam.js';
 import { createMelee } from './melee.js';
 import { createPace } from './pace.js';
+import { createPodium } from './podium.js';
+import { createReplay } from './replay.js';
 import { createSfx } from './sfx.js';
 import { createVehicle, copyPose } from './vehicle.js';
 import { createWeapons } from './weapons.js';
@@ -49,8 +51,14 @@ const NITRO_FOV = 12;            // degrees
 /** Events of others that belong to a moment of the picture: they wait until the delayed picture is there. */
 const WITH_PICTURE = new Set(['shot', 'atk', 'swing', 'saw', 'reload', 'quack']);
 
+/** The sound without what happens while on() is true, except for `through`: during a replay only the replay is heard. */
+function quietWhen(audio, on) {
+  return Object.assign(Object.create(audio), { play(name, options) { if (options?.through || !on()) audio.play(name, options); } });
+}
+
 /** ctx = {map, world?, scene?, mapView? (built by the caller during loading), renderer, ui, audio, net, input, models, createFx, createMapView} */
 export function createGame(ctx) {
+  ctx = { ...ctx, audio: quietWhen(ctx.audio, () => replay.active) };
   const { map, ui, audio, net, input, models, renderer } = ctx;
   const world = ctx.world ?? createWorld(map), zone = createZone(map);
   const scene = ctx.scene ?? new THREE.Scene();
@@ -75,6 +83,8 @@ export function createGame(ctx) {
   const interact = createInteract({ vehicle, carcasses, actors, zone });
   const freeCam = createFreeCam(map);
   ui.map?.setMap(map);
+  const replay = createReplay({ scene, models, world, fx, audio, rig, camera, viewModel, net, ui, map, getR: () => R, enabled: () => ui.settings.replay !== false, wildInfo: actors.wildInfo });
+  const podium = createPodium({ scene, models, world, map, camera, rig, fx });
   const delay = createDelay();
   vehicle.onContact = (kind, speed) => {
     if (me?.seat == null) return;
@@ -140,7 +150,7 @@ export function createGame(ctx) {
   });
 
   const game = {
-    zone, gadgets, gear, world, scene, camera, fx, vehicle, actors, carcasses, projectiles, weapons, shooting, mapView, delay, predicted, feel, melee, sfx, moods,
+    zone, gadgets, gear, replay, podium, world, scene, camera, fx, vehicle, actors, carcasses, projectiles, weapons, shooting, mapView, delay, predicted, feel, melee, sfx, moods,
     isFoe, get solo() { return !!rules().solo; },
     /** For blows of any weapon: contacts(range, cone) in view direction, feedback for them in this frame. */
     blow, landed, foresee, damageNumber, stopHands: (after = 0) => { stopIn = after; hitStop = HIT_STOP; },
@@ -198,12 +208,12 @@ export function createGame(ctx) {
   const arms = game.arms = createArms(game, { ...ctx, viewModel, relock });
   const events = Object.assign(createEvents(game, ctx), arms.events);
   const run = (e) => events[e.t]?.(e);
-  game.onEvents = (list) => { for (const e of list) if (WITH_PICTURE.has(e.t) && e.id !== net.id) wait(lastTs, e); else run(e); };
-  function onShots(ts, list) { for (const e of list) if (e.id !== net.id) wait(ts, e); }
+  game.onEvents = (list) => { for (const e of list) replay.event(lastTs, e); for (const e of list) if (WITH_PICTURE.has(e.t) && e.id !== net.id) wait(lastTs, e); else run(e); };
+  function onShots(ts, list) { for (const e of list) replay.event(ts, e); for (const e of list) if (e.id !== net.id) wait(ts, e); }
   function wait(ts, e) { if (later.length > 200) later.shift(); later.push({ ts, e }); }
   function runLater(renderTime) {
     let n = 0;
-    while (n < later.length && later[n].ts <= renderTime) run(later[n++].e);
+    while (n < later.length && later[n].ts <= renderTime) { const { e } = later[n++]; if (!replay.active) run(e); }
     if (n) later.splice(0, n);
   }
 
@@ -244,7 +254,6 @@ export function createGame(ctx) {
     if (was && was.st !== 'dead' && me.st === 'dead') showKiller();
     if (me.st === 'alive' && was && was.st !== 'alive') { spectated = null; if (R.phase !== 'prep') openSpecies(false); }
     arms.sync();
-    vehicle.silent = R.phase === 'matchEnd'; // no engine under the result
     if (before?.phase !== R.phase) changePhase(before);
     // Overlays of the other role could not be closed with their own key.
     if (!canPick()) openSpecies(false);
@@ -284,14 +293,23 @@ export function createGame(ctx) {
   }
 
   function changePhase(before) {
+    // Whoever has just come has no recording, and what is shown must not cover a new hunt.
+    if (before?.phase === 'live' && R.phase !== 'live') replay.start(R.moment, lastTs, R.phase === 'matchEnd' ? showEnd : null);
+    else if (R.phase === 'live' || R.phase === 'halftime') replay.stop();
+    else if (R.phase === 'matchEnd') { replay.stop(); showEnd(); }
     if (R.phase === 'prep') {
       if (canPick()) openSpecies(true);
       ui.matchEnd(null);
     } else if (R.phase === 'live') { placedAt = time; openSpecies(false); audio.play('round_start'); relock(); }
     else if (R.phase === 'roundEnd' || R.phase === 'halftime') { if (before) audio.play('round_end'); }
-    else if (R.phase === 'matchEnd') {
-      input.unlock(); arms.clear();
-      ui.matchEnd(R, net.id);
+    else if (R.phase === 'matchEnd') { input.unlock(); arms.clear(); }
+  }
+  /** The result, after the replay when there is one. */
+  function showEnd() {
+    if (disposed || R?.phase !== 'matchEnd') return;
+    try { podium.show([...R.players].sort((a, b) => b.pts - a.pts || b.kills - a.kills || a.deaths - b.deaths || a.id - b.id).slice(0, 3), R.matchStats, [vehicle.view.p, ...(map.gadgets ?? []).filter((x) => x.p).map((x) => x.p)]); } catch (e) { console.warn('podium:', e.message); podium.hide(); }
+    ui.matchEnd(R, net.id);
+    if (me) {
       audio.play((R.end ? R.end.won === false || R.end.winners.length > 0 && !R.end.winners.includes(net.id) : R.winner && R.winner !== me.team) ? 'lose' : 'win');
     }
   }
@@ -315,6 +333,7 @@ export function createGame(ctx) {
 
   function onS(m) {
     lastTs = m.ts; pace.snapshot(m.ts);
+    replay.frame(m.ts, m.a, m.tr);
     delay.arrived(net.now() - m.ts, m.ts);
     actors.snapshot(m.ts, m.a, m.gone);
     if (me) for (const row of m.a) if (row[0] === net.id) { me.hp = row[8]; break; }
@@ -642,6 +661,7 @@ export function createGame(ctx) {
     accumulator += dt;
     while (accumulator >= STEP) { step(active); accumulator -= STEP; }
     const alpha = accumulator / STEP;
+    vehicle.silent = R?.phase === 'matchEnd' || replay.active; // no engine under the result
     vehicle.update(dt, alpha, R?.truck, camera.position);
     actors.revealed = me?.role === 'animal' && time < revealUntil && (rules().solo ? isFoe : true);
     const renderTime = net.now() - delay.value;
@@ -660,7 +680,9 @@ export function createGame(ctx) {
     if (viewModel.group.visible && me.role === 'hunter' && me.seat == null) aimCamera(); // the recoil of this frame's shot is seen in this frame
     shooting.update(dt, body.v);
     carcasses.update(dt, net.id, camera, game.alive && !(chase && me.seat === 0));
-    fx.update(dt);
+    if (replay.active || podium.active) { actors.veil(); for (const e of carcasses.list.values()) e.mesh.visible = false; }
+    vehicle.model.group.visible = !replay.active && !podium.active;
+    fx.update(dt * replay.speed);
     mapView.update(dt, camera, time);
     listener[0] = camera.position.x; listener[1] = camera.position.y; listener[2] = camera.position.z;
     audio.setListener(listener, camera.rotation.y);
@@ -678,6 +700,7 @@ export function createGame(ctx) {
   }
 
   function updateScreenFx(dt) {
+    if (replay.active || podium.active) { renderer.setFx?.(NO_FX); audio.heartbeat?.(0); return; }
     hurt = Math.max(0, hurt - dt * 1.6);
     const pct = game.alive ? me.hp / (me.maxHp || 1) : 1, low = clamp((LOW_HP - pct) / LOW_HP, 0, 1), k = damp(8, dt);
     screenFx.hurt = Math.max(hurt, low * 0.75);
@@ -700,6 +723,8 @@ export function createGame(ctx) {
     feel.update(dt, body, spec.walk, rush, !!me && me.seat == null && game.alive);
     rig.setFov(ui.settings.fov, scale, feel.fov * (scale > 1 ? 0.3 : 1) + (me?.seat != null ? gear.rush * NITRO_FOV : 0));
     viewModel.group.visible = false;
+    if (replay.update(dt, paused || arms.shopOpen || ui.isShopOpen() || ui.isSpeciesOpen() || !!ui.map?.open)) { killcam.stop(); return; }
+    if (podium.active) { podium.update(dt); return; }
     if (!me) { rig.orbit([map.shop.x, 6, map.shop.z], time * 0.1, -0.3, dt, rig.CHASE, shake); return; }
 
     if (me.seat != null && game.alive) {
@@ -948,7 +973,7 @@ export function createGame(ctx) {
     disposed = true;
     stopHold();
     renderer.onResize = null;
-    killcam.stop(); later.length = 0; ui.map?.show(false); arms.clear();
+    replay.dispose(); podium.dispose(); killcam.stop(); later.length = 0; ui.map?.show(false); arms.clear();
     renderer.setFx?.(NO_FX); audio.heartbeat?.(0); audio.setMusic?.(null);
     gadgets.dispose(); gear.dispose();
     moods.clear(); actors.clear(); carcasses.clear(); projectiles.clear(); vehicle.dispose(); mapView.dispose();
