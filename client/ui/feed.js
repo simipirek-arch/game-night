@@ -133,7 +133,7 @@ export function createFeed(emit) {
       streakTimer = setTimeout(() => { streak.hidden = true; }, STREAK_LIFE);
     },
     clear() {
-      for (const list of [kills, popups, toasts, log]) list.replaceChildren();
+      for (const list of [kills, popups, log]) list.replaceChildren(); // toasts stay: they often say why the screen changes
       clearTimeout(bannerTimer);
       clearTimeout(streakTimer);
       banner.hidden = true;

@@ -39,8 +39,10 @@ export function createHome(emit) {
   codeInput.spellcheck = false;
 
   let linkRoom = null;
-  const create = () => emit('create', { name: playerName() });
+  let busy = false;
+  const create = () => { if (!busy) emit('create', { name: playerName() }); };
   const join = () => {
+    if (busy) return;
     const room = linkRoom ?? codeInput.value.trim().toUpperCase();
     if (room) emit('join', { name: playerName(), room });
     else codeInput.focus();
@@ -61,6 +63,10 @@ export function createHome(emit) {
     if (e.key === 'Enter') join();
   });
 
+  const status = el('p', 'home-status');
+  status.setAttribute('role', 'status');
+  status.hidden = true;
+
   const node = el('section', 'screen home',
     backdrop(),
     el('div', 'home-card',
@@ -72,6 +78,7 @@ export function createHome(emit) {
         el('span', 'label', 'Tvoje přezdívka'),
         el('div', 'name-input-wrap', avatarWrap, nameInput),
       ),
+      status,
       inviteBox,
       createButton,
       joinBox,
@@ -89,5 +96,14 @@ export function createHome(emit) {
   }
   setRoom(null);
 
-  return { node, setRoom };
+  /** text = null: nothing to say. kind 'busy' = connecting (the buttons rest), 'error' = why it did not work. */
+  function setStatus(text, kind = 'busy') {
+    busy = !!text && kind === 'busy';
+    setText(status, text ?? '');
+    setShown(status, !!text);
+    status.classList.toggle('error', kind === 'error');
+    for (const b of node.querySelectorAll('button')) b.disabled = busy;
+  }
+
+  return { node, setRoom, setStatus };
 }

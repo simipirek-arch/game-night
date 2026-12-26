@@ -17,7 +17,7 @@ export const CROSSHAIR_COLORS = [
 const DEFAULTS = {
   quality: 'auto',
   fov: 90,
-  sens: 1,
+  sens: 0.6,           // about 15 cm for a full turn with a mouse of 800 dpi
   aimSens: 0.8,
   volume: 0.7,
   music: 0.35,
@@ -33,7 +33,7 @@ const DEFAULTS = {
 
 const RANGES = {
   fov: [70, 110],
-  sens: [0.2, 3],
+  sens: [0.05, 3],
   aimSens: [0.2, 2],
   volume: [0, 1],
   music: [0, 1],

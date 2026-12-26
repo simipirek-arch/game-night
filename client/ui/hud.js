@@ -80,7 +80,7 @@ function createAnimalSlots() {
         }
         const label = i === 0
           ? (ANIMALS[species]?.atk.name ?? ANIMAL_WEAPONS.natural.name)
-          : (id ? (ANIMAL_WEAPONS[id]?.name ?? id) : 'volno · B obchod');
+          : (id ? (ANIMAL_WEAPONS[id]?.name ?? id) : 'volno');
         setText(row.name, label);
         setClass(row.node, 'free', !id && i > 0);
         setClass(row.node, 'selected', !!id && id === selectedId);
@@ -360,7 +360,7 @@ export function createHud(crosshair, { onStreak } = {}) {
     }
   }
 
-  function updateObjective(R, me, truck) {
+  function updateObjective(R, me, truck, marketOpen) {
     if (R.phase === 'roundEnd' || R.phase === 'halftime' || R.phase === 'matchEnd' || me.st !== 'alive') {
       setShown(objective, false);
       return;
@@ -390,7 +390,7 @@ export function createHud(crosshair, { onStreak } = {}) {
         if (me.carry != null) {
           text = 'Neseš úlovek — vydrž a sežer ho pro život navíc!';
         } else {
-          text = 'Vyřaď lovce nebo jim kraď úlovky z korby (F) · B = Černý trh';
+          text = `${ANIMALS[me.species]?.carry ? 'Zabij lovce nebo jim ukradni úlovek z korby (F)' : 'Zabij lovce. Oni mají jeden život, ty jich máš víc'}${marketOpen ? ' · B = Černý trh' : ''}`;
         }
       }
     }
@@ -624,7 +624,7 @@ export function createHud(crosshair, { onStreak } = {}) {
       const { slots: armSlots, selectedId } = resolveAnimalArms(s.arms, me);
       selectedAnimalArm = selectedId;
       const armDef = ANIMAL_WEAPONS[selectedId] ?? ANIMAL_WEAPONS.natural;
-      setText(animalMoney, `${money(me.money ?? 0)} · Černý trh (B)`);
+      setText(animalMoney, `${money(me.money ?? 0)}${s.arms?.canBuy ? ' · Černý trh (B)' : ''}`);
       animalSlots.update(armSlots, selectedId, me.species);
 
       // Chainsaw fuel meter
@@ -699,7 +699,7 @@ export function createHud(crosshair, { onStreak } = {}) {
       setShown(flipped, !!truck.flipped);
     }
 
-    updateObjective(R, me, truck);
+    updateObjective(R, me, truck, !!s.arms?.canBuy);
 
     setShown(carry, alive && me.carry !== null && me.carry !== undefined);
     setText(carry, animal ? 'Neseš mrtvolu – vydrž a sežereš ji' : 'Neseš úlovek – G = hodit, odnes ho do obchodu');
@@ -720,7 +720,7 @@ export function createHud(crosshair, { onStreak } = {}) {
 
   /** One-line explanation of the current role, shown when the phase changes. */
   function phaseBanner(R, me) {
-    if (R.phase === 'halftime') return ['Poločas!', 'Prohazujeme role. Kdo lovil, bude lovený.'];
+    if (R.phase === 'halftime') return ['Poločas!', 'Prohazujeme role. Kdo lovil, bude lovený. Peníze i zbraně začínají znova.'];
     if (R.phase === 'roundEnd') {
       const title = R.winner ? `Kolo pro tým ${TEAM_NAMES[R.winner] ?? R.winner}` : 'Konec kola';
       return [title, R.reason ?? `${TEAM_NAMES.A} ${R.score.A} : ${R.score.B} ${TEAM_NAMES.B}`];
@@ -728,13 +728,13 @@ export function createHud(crosshair, { onStreak } = {}) {
     const hunter = R.hunters === me.team && me.role !== 'animal';
     if (R.phase === 'prep') {
       return hunter
-        ? [R.zone ? `Loví se: ${R.zone.name}` : 'Jsi lovec', `${R.zone ? 'Jsi lovec. ' : ''}Nakup u obchodu (B) a nasedni do pickupu.${R.zone ? ' Mapa je na M.' : ''}`]
+        ? [R.zone ? `Loví se: ${R.zone.name}` : 'Jsi lovec', `${R.zone ? 'Jsi lovec. ' : ''}Nakup u obchodu (B) a nasedni do auta (F).${R.zone ? ' Mapa je na M.' : ''}`]
         : [R.zone ? `Loví se: ${R.zone.name}` : 'Jsi zvěř', `${R.zone ? 'Jsi zvěř. ' : ''}Vyber zvíře (1–5), nakup na Černém trhu (B) a schovej se. Loví tým ${TEAM_NAMES[R.hunters] ?? TEAM_NAMES[otherTeam(me.team)]}.`];
     }
     if (R.phase === 'live') {
       return hunter
         ? ['Lov začal!', 'Střílej zvěř a vozej ji do obchodu. Máš jen jeden život.']
-        : ['Utíkej, nebo sekej!', `Zabíjej lovce a kraď úlovky. Životů na kolo: ${me.lives || TEAM_MODE.animalLives}.`];
+        : ['Utíkej, nebo sekej!', `Zabíjej lovce, ${ANIMALS[me.species]?.carry ? 'kraď jim úlovky' : 'schovávej se'}. Životů na kolo: ${me.lives || TEAM_MODE.animalLives}.`];
     }
     return null;
   }

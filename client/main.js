@@ -75,17 +75,30 @@ function endGame() {
   game = null; gameMatch = null;
 }
 
-function goHome() {
+function goHome(room = null) {
   endGame();
   stopReady();
   lobby = null;
-  ui.setHomeRoom(null);
+  ui.setHomeRoom(room);
+  sleepy(null);
+  ui.connection(null);
   setRoomInUrl(null);
   ui.screen('home');
 }
 
+/** Text on the title screen while connecting. A server that nobody has used for a while needs up to a minute to start. */
+const AWAKE = 'Server se probouzí, vydrž. Může to trvat i minutu…';
+let sleepTimer = 0;
+function sleepy(text) {
+  clearTimeout(sleepTimer);
+  ui.homeStatus(text);
+  if (text) sleepTimer = setTimeout(() => ui.homeStatus(AWAKE), 3500);
+}
+
 const net = createNet({
   welcome(msg, again) {
+    sleepy(null);
+    ui.connection(null);
     setRoomInUrl(msg.room);
     if (again || notified) ui.toast('Jsi zase ve hře.', 'info');
     notified = false;
@@ -107,13 +120,14 @@ const net = createNet({
   },
   R: route, C: route, W: route, S: route, ev: route,
   err(msg) {
-    ui.toast(msg.m, 'error');
     audio.play('denied');
-    if (msg.fatal) goHome();
+    if (!msg.fatal) { ui.toast(msg.m, 'error'); return; }
+    goHome(/pln[ýá]/.test(msg.m) ? wantedRoom : null); // somebody may leave: keep the invitation
+    ui.homeStatus(msg.m, 'error');
   },
   lost(was, tries) {
-    if (was || tries === 0) ui.toast('Spojení vypadlo, připojuji znovu…', 'error');
-    else if (tries % 4 === 0) ui.toast('Server neodpovídá, zkouším to dál…', 'error');
+    if (!lobby && !game && !pendingGame) { sleepy(AWAKE); return; }
+    ui.connection(!was && tries >= 4 ? 'Server neodpovídá, zkouším to dál… Zkontroluj internet.' : 'Spojení vypadlo, připojuji znovu…');
     notified = true;
   },
 });
@@ -199,7 +213,8 @@ function lobbyEvents(list) {
   }
 }
 
-const connect = (name, room) => { notified = false; net.connect(name, room); };
+let wantedRoom = null;
+const connect = (name, room) => { notified = false; wantedRoom = room; sleepy('Připojuji se…'); net.connect(name, room); };
 ui.on('create', ({ name }) => { net.forget(); connect(name, null); });
 ui.on('join', ({ name, room }) => connect(name, room.trim().toUpperCase()));
 ui.on('team', ({ team }) => net.send({ t: 'team', team }));
@@ -245,6 +260,14 @@ window.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('click', () => { if (game && !game.menuOpen) input.lock(); });
+// Ctrl+W, F5 and the back button would throw the player out of the match: the browser asks first.
+window.addEventListener('beforeunload', (e) => { if (game && !autotest) { e.preventDefault(); e.returnValue = true; } });
+let ctrlTold = false;
+window.addEventListener('keydown', (e) => {
+  if (ctrlTold || e.code !== 'ControlLeft' || !game || game.menuOpen) return;
+  ctrlTold = true;
+  ui.toast('Krčí se klávesou C. Pozor, Ctrl+W by hru zavřelo!', 'info');
+});
 
 const refreshRate = createRefresh();
 let skipped = 0, warned = false;

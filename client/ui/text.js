@@ -53,24 +53,25 @@ export const SEAT_NAMES = ['Řidič', 'Spolujezdec', 'Korba vlevo', 'Korba vprav
 
 export const CONTROLS = {
   common: [
-    ['WASD', 'pohyb'], ['Myš', 'rozhlížení'], ['Mezerník', 'skok / vzlet'], ['Shift', 'sprint'],
-    ['C', 'skluz / přikrčení'], ['V', 'kopanec'], ['F', 'použít, nasednout, oživit'],
-    ['T', 'kvák / klakson'], ['Tab', 'tabulka'], ['M', 'mapa'], ['Enter', 'chat'], ['Esc', 'menu'],
+    ['WASD', 'pohyb'], ['Myš', 'rozhlížení'], ['Mezerník', 'skok / kachna: let'], ['Shift', 'sprint'],
+    ['C', 'přikrčení, v běhu skluz'], ['F', 'použít, nasednout, sebrat, oživit'], ['G', 'hodit úlovek nebo vidle'],
+    ['T', 'kvák, v autě klakson'], ['M', 'mapa'], ['Tab', 'tabulka'], ['Enter', 'chat'], ['Esc', 'menu a nastavení'], ['F11', 'celá obrazovka'],
   ],
   hunter: [
-    ['LMB', 'střelba'], ['RMB', 'míření'], ['R', 'přebít'], ['1–4', 'zbraně'], ['5–6', 'výbušniny'], ['kolečko', 'další zbraň'], ['Q / E', 'náklon'],
-    ['B', 'obchod'], ['G', 'hodit úlovek'], ['X', 'auto: pohled zvenku'], ['Shift', 'auto: nitro'],
+    ['LMB', 'střelba (levé tlačítko)'], ['RMB', 'míření (pravé tlačítko)'], ['R', 'přebít'], ['1–4', 'zbraně, i kolečkem'], ['5–6', 'výbušniny'],
+    ['B', 'obchod'], ['Q / E', 'náklon'], ['V', 'kopanec'],
+    ['X', 'řidič: pohled zvenku'], ['Shift', 'řidič: nitro (koupené)'], ['Mezerník', 'řidič: ruční brzda'],
   ],
   animal: [
-    ['LMB', 'útok / zbraň'], ['RMB', 'schopnost'], ['E', 'speciální schopnost'],
-    ['1–3', 'vlastní / zbraně'], ['B', 'Černý trh'], ['R', 'kryt pánví / nabít'], ['N', 'vybrat zvíře'],
+    ['LMB', 'útok (levé tlačítko)'], ['RMB', 'schopnost (pravé tlačítko)'], ['E', 'speciální schopnost'], ['N', 'vybrat zvíře'],
+    ['B', 'Černý trh'], ['1–3', 'drápy / koupené zbraně'], ['R', 'kryt pánví, přebít'],
   ],
 };
 
 /** Shown at the start of the first round of each half. */
 export const GOALS = {
-  hunter: ['B: nakup zbraně', 'F: nasedni do auta a najdi zvěř', 'F: seber úlovek, G: hoď ho na korbu', 'Odvez ho do kruhu VÝKUP: body a peníze', 'Kámoš leží? Drž u něj F'],
-  animal: ['N: vyber si zvíře, B: Černý trh', '1–3: přepínej drápy a nakoupené zbraně', 'LMB: útok, RMB: schopnost, E: speciální', 'Za každého lovce má tým body a ty peníze', 'Vlk, divočák a medvěd: F krade z korby', 'F u nory: rychle na druhý konec revíru'],
+  hunter: ['B: nakup zbraně', 'F: nasedni do auta a najdi zvěř', 'F: seber úlovek, G: hoď ho na korbu', 'Odvez ho do kruhu VÝKUP: body a peníze', 'Kámoš leží? Drž u něj F', 'M: mapa, zvěř je ve žlutém kruhu'],
+  animal: ['N: vyber si zvíře, B: nakup na Černém trhu', '1–3: přepínej drápy a zbraně', 'LMB: útok, RMB: schopnost, E: speciální', 'Číhej na lovce: tým má body a ty peníze', 'Vlk, divočák a medvěd: F krade z korby', 'F u nory: rychle pryč, nory jsou na mapě (M)'],
 };
 
 /** Compact lobby how-to-play cards for both roles. */

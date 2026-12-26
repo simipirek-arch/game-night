@@ -95,7 +95,7 @@ export function createPause(settings, emit, close) {
         slider('volume', 'Hlasitost', 0.05, (v) => `${Math.round(v * 100)} %`),
         slider('music', 'Hudba', 0.05, (v) => `${Math.round(v * 100)} %`),
         toggle('reduceShake', 'Omezit třes kamery'),
-        toggle('limitFps', 'Šetřit notebook (asi 60 fps)'),
+        toggle('limitFps', 'Šetřit výkon (60 fps)'),
       ),
     },
     {

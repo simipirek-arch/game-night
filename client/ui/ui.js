@@ -117,13 +117,16 @@ export function createUI(root) {
     hud.node, clickHint, feed.kills, feed.popups, feed.streak, feed.banner, feed.chat,
     shop.node, animalShop.node, species.node, scoreboard.node, matchEnd.node, pause.node);
   const screens = { home: home.node, lobby: lobby.node, game, loading: loadingScreen.node };
-  root.append(...Object.values(screens), feed.toasts);
+  const connection = el('div', 'connection');
+  connection.setAttribute('role', 'alert');
+  connection.hidden = true;
+  root.append(...Object.values(screens), feed.toasts, connection);
 
   const overlays = [shop, animalShop, species, scoreboard, matchEnd, pause];
 
   function screen(name) {
     for (const [key, node] of Object.entries(screens)) node.hidden = key !== name;
-    if (name === 'loading') loadingScreen.startTips();
+    if (name === 'loading') { feed.toasts.replaceChildren(); loadingScreen.startTips(); }
     else loadingScreen.stopTips();
     if (name !== 'game') {
       for (const overlay of overlays) overlay.node.hidden = true;
@@ -170,6 +173,10 @@ export function createUI(root) {
       loadingScreen.update(pct, text);
     },
     setHomeRoom: home.setRoom,
+    /** (text | null, 'busy' | 'error'): connecting, or why it did not work. */
+    homeStatus: home.setStatus,
+    /** Bar over lobby and game while the server cannot be reached; null = all right. */
+    connection(text) { setText(connection, text ?? ''); setShown(connection, !!text); },
     /** Once, over the title screen: how to give the browser the strong graphics card. */
     gpuHint(gpu) {
       const hint = createGpuHint(gpu);
