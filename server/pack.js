@@ -13,7 +13,7 @@ import { gridsOf } from './nav.js';
 const CORES = [80, 84, 88, 90, 92, 96, 100, 104, 108, 110, 112, 116, 120, 128], STEP = 2; // samples of the terrain: every metre in the core (half sizes to try), every STEP metres outside
 const TYPES = { Float64Array, Float32Array, Uint8Array };
 const SHAPES = ['box', 'cyl', 'ramp'], DIRS = ['x+', 'x-', 'z+', 'z-'];
-const VISUAL = new Set(['heightAt', 'groundType', 'colliders', 'props', 'paint', 'lots', 'env', 'baseType']); // what only the client draws, and what is stored as arrays
+const VISUAL = new Set(['props', 'paint', 'lots', 'env', 'baseType']), STORED = new Set(['heightAt', 'groundType', 'colliders']); // what only the client draws; what is stored as arrays
 const VERSION = 16, HEAD = VERSION + 4; // bytes
 const pad = (n) => Math.ceil(n / 8) * 8;
 
@@ -58,9 +58,27 @@ function samples({ id, half, heightAt }) {
   throw new Error(`map ${id}: unknown layout of the terrain samples`);
 }
 
+/** Kinds of ground on a raster of half metres in the core and of metres outside, as in shared/maps/kit.js. */
+function ground(half, core, types, fine, rough) {
+  const cell = (v, size, k) => { const i = Math.floor((v + size) * k); return i < 0 ? 0 : i >= size * 2 * k ? size * 2 * k - 1 : i; };
+  return (x, z) => types[x > -core && x < core && z > -core && z < core ? fine[cell(z, core, 2) * core * 4 + cell(x, core, 2)] : rough[cell(z, half, 1) * half * 2 + cell(x, half, 1)]];
+}
+function kinds({ id, half, groundType }) {
+  const types = [], n = half * 2, rough = new Uint8Array(n * n), of = (x, z) => { const t = groundType(x, z), i = types.indexOf(t); return i < 0 ? types.push(t) - 1 : i; };
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) rough[j * n + i] = of(i - half, j - half); // the corner of the cell: on the seam its middle is in the other raster
+  for (const core of CORES) {
+    const m = core * 4, fine = new Uint8Array(m * m), copy = ground(half, core, types, fine, rough);
+    for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) fine[j * m + i] = of(i / 2 + 0.25 - core, j / 2 + 0.25 - core);
+    let same = true;
+    for (let x = 0.25 - half; same && x < half; x += 0.5) for (let z = 0.25 - half; same && z < half; z += 0.5) same = copy(x, z) === groundType(x, z);
+    if (same) return { types, groundCore: core, fine, rough };
+  }
+  throw new Error(`map ${id}: unknown layout of the ground`);
+}
+
 export function packMap(map, version = sourcesVersion()) {
-  const world = createWorld(map), { core, near, far } = samples(map), n = map.colliders.length, tags = [...new Set(map.colliders.map((c) => c.tag))];
-  const arrays = { box: new Float64Array(n * 6), near, far, shape: new Uint8Array(n), tag: new Uint8Array(n) };
+  const world = createWorld(map), { core, near, far } = samples(map), { types, groundCore, fine, rough } = kinds(map), n = map.colliders.length, tags = [...new Set(map.colliders.map((c) => c.tag))];
+  const arrays = { box: new Float64Array(n * 6), near, far, fine, rough, shape: new Uint8Array(n), tag: new Uint8Array(n) };
   if (tags.length > 255) throw new Error('too many tags');
   map.colliders.forEach((c, i) => {
     arrays.shape[i] = SHAPES.indexOf(c.t) + (c.t === 'ramp' ? DIRS.indexOf(c.dir) * 4 : 0);
@@ -68,9 +86,10 @@ export function packMap(map, version = sourcesVersion()) {
     arrays.box.set(c.t === 'cyl' ? [c.x, c.z, c.y0, c.y1, c.r, 0] : [...c.min, ...c.max], i * 6);
   });
   for (const [body, { bits, ys }] of Object.entries(gridsOf(world))) Object.assign(arrays, { [`${body}Ys`]: ys, [`${body}Bits`]: bits });
-  const plain = Object.fromEntries(Object.entries(map).filter(([k, v]) => !VISUAL.has(k) && typeof v !== 'function'));
+  const plain = Object.fromEntries(Object.entries(map).filter(([k]) => !VISUAL.has(k) && !STORED.has(k)));
+  for (const [k, v] of Object.entries(plain)) if (typeof v === 'function') throw new Error(`map ${map.id}: ${k} is new, a pack cannot hold it`);
   const list = Object.entries(arrays);
-  const head = Buffer.from(JSON.stringify({ core, tags: tags.map((t) => t ?? null), map: { ...plain, maxTerrain: world.maxTerrain }, arrays: Object.fromEntries(list.map(([k, a]) => [k, [a.constructor.name, a.length]])) }));
+  const head = Buffer.from(JSON.stringify({ core, groundCore, types, tags: tags.map((t) => t ?? null), map: { ...plain, maxTerrain: world.maxTerrain }, arrays: Object.fromEntries(list.map(([k, a]) => [k, [a.constructor.name, a.length]])) }));
   const out = Buffer.alloc(list.reduce((s, [, a]) => s + pad(a.byteLength), pad(HEAD + head.length)));
   out.write(version.padEnd(VERSION).slice(0, VERSION), 0, 'latin1');
   out.writeUInt32LE(head.length, VERSION);
@@ -95,7 +114,7 @@ export function unpackMap(buf, version) {
     return s === 0 ? { t: 'box', min, max, tag } : { t: 'ramp', min, max, dir: DIRS[s >> 2], tag };
   });
   const nav = { foot: { ys: a.footYs, bits: a.footBits }, truck: { ys: a.truckYs, bits: a.truckBits } };
-  return { ...head.map, heightAt: terrain(head.map.half, head.core, a.near, a.far), colliders, nav };
+  return { ...head.map, heightAt: terrain(head.map.half, head.core, a.near, a.far), groundType: ground(head.map.half, head.groundCore, head.types, a.fine, a.rough), colliders, nav };
 }
 
 export function writePacks(dir, ids, buildMap) {

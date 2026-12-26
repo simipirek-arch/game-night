@@ -11,6 +11,8 @@ import { buildMap } from '../shared/maps/index.js';
 import { zoneView } from '../shared/maps/zone.js';
 import { rng } from '../shared/rng.js';
 import { createWorld } from '../shared/world.js';
+import { moveToOpenSpot } from '../server/truck.js';
+import { setup } from './fixtures.js';
 
 for (const id of Object.keys(MAPS)) {
   test(`${id}: the packed map equals the built one`, () => {
@@ -18,7 +20,7 @@ for (const id of Object.keys(MAPS)) {
     assert.deepEqual(packed.colliders, built.colliders.map((c) => ({ ...c, tag: c.tag })));
     for (const k of ['id', 'half', 'waterLevel', 'districts', 'shops', 'burrows', 'spawns', 'truck', 'shop', 'gadgets']) assert.deepEqual(packed[k], JSON.parse(JSON.stringify(built[k])), k);
     built.districts.forEach((_, i) => assert.deepEqual(zoneView(packed, i), JSON.parse(JSON.stringify(zoneView(built, i)))));
-    const a = createWorld(built), b = createWorld(packed), same = (x, z) => assert.equal(packed.heightAt(x, z), built.heightAt(x, z), `height at ${x}, ${z}`);
+    const a = createWorld(built), b = createWorld(packed), same = (x, z) => assert.equal(packed.heightAt(x, z), built.heightAt(x, z), `height at ${x}, ${z}`) || assert.equal(packed.groundType(x, z), built.groundType(x, z), `ground at ${x}, ${z}`);
     assert.equal(b.maxTerrain, a.maxTerrain);
     for (const v of [-half - 5, -half, -101, -100, -99.5, -81, -80, -79.5, 0, 79.5, 80, 81, 99.5, 100, 101, half - 0.3, half, half + 5]) for (let i = 0; i < 300; i++) { const w = (rand() - 0.5) * (2 * half + 6); same(v, w); same(w, v); }
     for (let i = 0; i < 20000; i++) same((rand() - 0.5) * 2 * half, (rand() - 0.5) * 2 * half);
@@ -34,6 +36,18 @@ for (const id of Object.keys(MAPS)) {
     }
   });
 }
+
+test('a truck on a packed map is pulled out of a wall, onto the same road as on the built one', () => {
+  const at = [unpackMap(packMap(buildMap('city'), 'v'), 'v'), buildMap('city')].map((map) => {
+    const world = createWorld(map), h = setup(2, { map: 'city' }, () => world);
+    h.live();
+    const c = map.colliders.find((q) => q.t === 'box' && q.max[0] - q.min[0] > 6 && q.max[2] - q.min[2] > 6 && q.max[1] - q.min[1] > 3), t = h.g.truck;
+    t.pos = [(c.min[0] + c.max[0]) / 2, c.min[1], (c.min[2] + c.max[2]) / 2];
+    moveToOpenSpot(h.g);
+    return t.pos;
+  });
+  assert.deepEqual(at[0], at[1]);
+});
 
 test('a pack that is missing, damaged or from other sources is not used', () => {
   const dir = mkdtempSync(join(tmpdir(), 'packs-'));
