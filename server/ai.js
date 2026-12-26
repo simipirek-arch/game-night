@@ -726,10 +726,17 @@ export function stepWildlife(g) {
   while (g.wildQueue.length && g.wildQueue[0] <= g.now && live(g)) { g.wildQueue.shift(); spawnWild(g); }
   if (g.now >= g.bossAt && live(g)) wakeBoss(g);
   for (const w of g.wildlife.values()) {
-    if (g.now >= w.thinkAt) think(g, w);
-    step(g, w);
-    if (w.mood === 'attack' && live(g)) { if (!w.brain) bite(g, w); } else if (w.sawing && !w.brain) saw(g, w, false);
+    try { oneTick(g, w); } catch (e) { // one confused animal must not stop the match for everybody
+      g.fail(`${w.species} (${w.mood})`, e);
+      setMood(w, 'idle');
+      w.target = null; w.speed = 0;
+    }
   }
+}
+function oneTick(g, w) {
+  if (g.now >= w.thinkAt) think(g, w);
+  step(g, w);
+  if (w.mood === 'attack' && live(g)) { if (!w.brain) bite(g, w); } else if (w.sawing && !w.brain) saw(g, w, false);
 }
 export function wakeBoss(g) {
   g.bossAt = Infinity;

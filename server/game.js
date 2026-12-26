@@ -36,7 +36,7 @@ export function freshPlayerState() {
 }
 
 export class Game {
-  /** io = {send(p, obj), broadcast(obj), snapshot(encoded)} */
+  /** io = {send(p, obj), broadcast(obj), snapshot(encoded), log(text, error)} */
   constructor({ players, settings, world, mode, now, random, io }) {
     Object.assign(this, { players, settings, world, map: world.map, mode, now, random, io });
     this.dt = 1 / NET_HZ;
@@ -55,6 +55,7 @@ export class Game {
     this.dirtyR = this.dirtyC = this.dirtyW = true;
     this.sentR = -Infinity;
     this.finished = false;
+    this.failures = 0;
     this.cold = 0; this.warm = null;
     initZones(this);
     this.truck = createTruck(this.map, world);
@@ -71,6 +72,8 @@ export class Game {
     for (const p of this.players.values()) fn(p);
     for (const w of this.wildlife.values()) fn(w);
   }
+  /** Something went wrong with one of the computer's creatures. Only the first few are written down: it could happen in every tick. */
+  fail(who, e) { if (this.failures++ < 5) this.io.log?.(`${who} failed`, e); }
   defeat(a, by, w) { this.mode.onDefeat(this, a, by, w); }
 
   /** Teleport a player; their client has to follow. */

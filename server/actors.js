@@ -7,8 +7,8 @@ export const isFoe = (g, a, b) => a !== b && (g.mode.foes ? g.mode.foes(a, b) : 
 /** Whom the wildlife goes after. */
 export const isPrey = (g, a) => !a.wild && (a.role === 'hunter' || g.mode.rules.wildHuntsAll === true);
 export const specOf = (a) => (isHunter(a) ? HUNTER : a.boss ? BOSS : ANIMALS[a.species]);
-/** On the map and able to act. */
-export const isAlive = (a) => a.st === 'alive' && a.online;
+/** On the map and able to act. Nobody (null) is not. */
+export const isAlive = (a) => a != null && a.st === 'alive' && a.online;
 /** On the map: alive or bleeding out. */
 export const inPlay = (a) => (a.st === 'alive' || a.st === 'down') && a.online;
 /** Rabbit under the ground: only explosions reach it. */

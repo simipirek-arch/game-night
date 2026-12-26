@@ -43,7 +43,7 @@ const bell = (g) => (g.random() + g.random() + g.random() - 1.5) * 1.15;
 
 export function stepBots(g) {
   for (const p of g.players.values()) {
-    if (p.bot) step(g, p);
+    if (p.bot) try { step(g, p); } catch (e) { g.fail(p.name, e); p.brain = null; } // starts to think afresh
     else if (Math.abs(p.vel[0]) + Math.abs(p.vel[2]) > 1) p.movedAt = g.now;
   }
 }

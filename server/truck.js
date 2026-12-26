@@ -116,6 +116,7 @@ export function enterTruck(g, p, seat) {
   const t = g.truck;
   if (t.flipped || !isHunter(p) || dist(p.pos, t.pos) > TRUCK.enterRange + 1.5) return;
   let i = Number.isInteger(seat) && seat >= 0 && seat < 4 ? seat : 0;
+  if (p.seat === i) return; // F pressed twice before the news came back: he would slide over to another seat
   const sitting = g.players.get(t.seats[i]);
   if (i === 0 && sitting?.bot && !p.bot) { // a person who wants to drive gets the wheel
     const free = t.seats.indexOf(null);

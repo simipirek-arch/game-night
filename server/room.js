@@ -170,8 +170,9 @@ export class Room {
     this.game?.disconnect(p);
     this.passHost(left);
     if (!this.online.length) this.emptySince = p.goneAt;
-    this.emit({ t: 'msg', m: `${p.name} ztratil spojení.` });
-    this.sendLobby();
+    this.emit({ t: 'msg', m: left ? `${p.name} odešel.` : `${p.name} ztratil spojení.` });
+    if (left) this.remove(p); // his client has forgotten the token, so the place would only wait for nobody
+    else this.sendLobby();
   }
 
   remove(p) {
@@ -248,7 +249,7 @@ export class Room {
     }
     this.game = new Game({
       players: this.players, settings: { ...this.settings }, world, mode: MODE_IMPL[this.settings.mode], now: this.clock(), random: this.random,
-      io: { send: (to, o) => this.send(to, o), broadcast: (o) => this.broadcast(o), snapshot: (s) => this.sendSnapshot(s) },
+      io: { send: (to, o) => this.send(to, o), broadcast: (o) => this.broadcast(o), snapshot: (s) => this.sendSnapshot(s), log: (m, e) => this.log(`[${this.code}] ${m}`, e) },
     });
     this.errors = 0;
     this.match++;
