@@ -1,7 +1,7 @@
 // Client entry: screens, connection and the main loop. The match itself lives in game/game.js.
 import { buildMap } from '../shared/maps/index.js';
 import * as THREE from 'three';
-import { MAPS, MODES } from '../shared/defs.js';
+import { MAPS, MODES, colorOf } from '../shared/defs.js';
 import { createWorld } from '../shared/world.js';
 import { createUI } from './ui/ui.js';
 import { createAudio } from './ui/audio.js';
@@ -173,6 +173,12 @@ async function load(msg) {
     // Compiles the shaders for this map's light and fog.
     const endWarm = renderer.beginWarm();
     try { await models.preload(renderer.gl, next.scene, next.camera, (pct) => ui.loading?.(0.75 + pct * 0.2, 'Mažu zbraně…')); } finally { endWarm(); }
+    // Everybody's own clothes, the player's too: a replay and the podium show them, and that is no time to build them.
+    for (const p of mine.queue.findLast((x) => x.t === 'R')?.players ?? []) {
+      models.createHunter({ color: colorOf(p.team), name: String(p.name) }).dispose();
+      await progress(0.96, 'Oblékám lovce…');
+      if (stale()) { discard(); return; }
+    }
     await progress(0.97, 'Startuju kachnomobil…');
     if (stale()) { discard(); return; }
   } catch (e) {

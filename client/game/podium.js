@@ -15,12 +15,12 @@ const H = (y) => [0, y, 1, 0.24], V = (x, y) => [x, y, 0.24, 0.55];
 const DIGITS = [[V(0, 0.28), V(0, -0.28)], [H(0.55), V(0.38, 0.28), H(0), V(-0.38, -0.28), H(-0.55)], [H(0.55), V(0.38, 0.28), H(0), V(0.38, -0.28), H(-0.55)]];
 
 function blocks() {
-  const boxes = [], add = (x, y, z, w, h, d, color, surface = M.wood) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); boxes.push([g, new THREE.Color(color), surface]); };
+  const boxes = [], add = (x, y, z, w, h, d, color, surface = M.plastic) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); boxes.push([g, new THREE.Color(color), surface]); };
   const tops = ['#ffd23f', '#dfe4ea', '#d9854a'];
   PLACES.forEach(({ x, h }, i) => {
     add(x, h / 2, 0, WIDTH, h, DEPTH, i ? '#5b3b20' : '#6d4724');
-    add(x, h + 0.04, 0, WIDTH + 0.1, 0.08, DEPTH + 0.1, tops[i], M.gold);
-    for (const [dx, dy, w, hh] of DIGITS[i]) add(x + dx * 0.26, h - 0.27 + dy * 0.26, DEPTH / 2 + 0.03, w * 0.26, hh * 0.27, 0.06, tops[i], M.paint);
+    add(x, h + 0.04, 0, WIDTH + 0.1, 0.08, DEPTH + 0.1, tops[i], M.glossy);
+    for (const [dx, dy, w, hh] of DIGITS[i]) add(x + dx * 0.26, h - 0.27 + dy * 0.26, DEPTH / 2 + 0.03, w * 0.26, hh * 0.27, 0.06, tops[i]);
   });
   add(0, 0.03, 0.1, 6.2, 0.06, 3.2, '#2b1e13');
   const pos = [], norm = [], col = [], surf = [], index = [];
@@ -83,7 +83,7 @@ export function createPodium({ scene, models, world, map, camera, rig, fx }) {
       mesh.updateMatrixWorld();
       players.forEach((p, i) => {
         const hunter = p.role === 'hunter', color = colorOf(p.team), kinds = stats?.[p.id]?.byKind;
-        const model = hunter ? models.createHunter({ color, name: ' ' }) : models.createAnimal(p.species, { color, name: null });
+        const model = hunter ? models.createHunter({ color, name: String(p.name) }) : models.createAnimal(p.species, { color, name: null });
         model.group.rotation.order = 'YXZ';
         model.setTagVisible?.(false);
         scene.add(model.group);

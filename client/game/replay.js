@@ -10,12 +10,13 @@ import { clamp } from './math.js';
 
 const KEEP_AFTER = 800;      // ms after the moment that belong to its picture
 const WAIT = 0.75;           // seconds of the real picture before the replay starts
-const NO_SKIP = 0.5;         // seconds in which a jump of the last fight does not skip it
+const NO_SKIP = 0.7;         // seconds in which a jump of the last fight does not skip it; twice as long for clicks
 const NEAR = 55;             // metres around the moment in which others are shown
 const ASIDE = 0.1;           // radians: a bit to the right of the text
 const PITCH = 0.62;          // of all sounds
 const KEPT = new Set(['shot', 'proj', 'poop', 'boom', 'projend', 'stick', 'kill', 'down', 'atk', 'swing', 'reload', 'quack', 'roar', 'howl', 'quake', 'flip', 'sold', 'spawn', 'dmg']);
 const STATES = ['alive', 'down', 'dead'];
+const MAX_GAP = 450;         // ms without a snapshot that a replay can bridge
 const GOOD = 0.4;            // seconds of the plan that must be left before the phase ends
 
 export function createReplay({ scene, models, world, fx, audio, rig, camera, viewModel, net, ui, getR, enabled, wildInfo, map }) {
@@ -136,6 +137,7 @@ export function createReplay({ scene, models, world, fx, audio, rig, camera, vie
       clip.copy(ring, x.m.at - 6200, Math.min(x.end, x.m.at + KEEP_AFTER));
       kept = x.m;
     }
+    if (clip.gap(x.m.at - 500, x.m.at) > MAX_GAP) return finish(); // the connection was away just then
     m = x.m;
     let first = m.at;
     if (m.k === 'multi' || m.n > 1) for (let i = 0; i < clip.events; i++) { const e = clip.getEvent(i); if ((e.t === 'kill' || e.t === 'down') && e.by === m.by) { first = Math.min(first, clip.eventTime(i)); } }
@@ -230,7 +232,7 @@ export function createReplay({ scene, models, world, fx, audio, rig, camera, vie
     e.preventDefault(); e.stopImmediatePropagation();
     if (!e.repeat && time > NO_SKIP) finish();
   };
-  const onClick = () => { if (plan && time > NO_SKIP && getR()?.phase === 'matchEnd') finish(); };
+  const onClick = () => { if (plan && time > NO_SKIP * 2 && getR()?.phase === 'matchEnd') finish(); };
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('mousedown', onClick);
 

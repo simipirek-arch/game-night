@@ -26,6 +26,11 @@ Both sides ask `MODES[R.mode]`: `solo` (everybody is an enemy), `pick` (hunter o
 - the rest: `quacks` `chats` `barrels` `selfBlasts` (own explosions that hit him or his side) `traps` `nets` `burns` `airS` `burrowS` `crouchS` `stillS` (longest) `lifeS` (longest) `walkM`
 Awards: `chooseAwards(matchStats, ids best first)` and `awardText` in `shared/awards.js`, pure; the clients call them.
 
+## Replay and result on the client
+- `client/game/recording.js`: ring of typed arrays with the last 256 snapshots (8.5 s, 370 KB, players first, at most 40 actors) and 256 events, filled in `onS`/`onEvents`; a second one keeps the clip of the best moment. `planReplay`/`replayClock` are the course (4-5.5 s, slow around the moment).
+- `client/game/replay.js`: plays a clip with a second set of actors, truck and projectiles (`createActors`, `createVehicle`, `createShooting` fed with the recorded snapshots); the real ones are hidden (`actors.veil`), real sounds are muted (`quietWhen` in `game.js`), those of the replay get the option `through`. `Mezerník` skips, a shop, the map or the pause menu ends it, setting `replay` turns it off. No recording (late, reconnected, hidden tab) = no replay. An event that should be seen in it has to be in `KEPT` and `play`.
+- `client/game/podium.js`: the best three on a podium at an open place near the shop, with the weapon that did the most damage. `client/ui/finale.js` puts names, award cards and the table of the mode around it; without a podium the old screen stays.
+
 ## Co-op waves
 Numbers are base + perHunter * n. A failed goal does not end the match: less money and every next wave 20 % bigger. `endless` waves send a new animal for each killed one, at most `maxAlive` live at once.
 Wildlife gets `orders` (`hunt`, `shop`, `truck`; see `ordered` in `server/ai.js`) and `arm`; the boss has its own `brain`.

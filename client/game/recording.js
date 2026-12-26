@@ -60,6 +60,13 @@ export function createRecording({ frames = 256, actors = 40, events = 256 } = {}
       }
       return best < 0 ? null : rec.row(best, at, out);
     },
+    /** The longest time without a snapshot between t0 and t1, Infinity when they do not reach that far. */
+    gap(t0, t1) {
+      if (!(rec.from <= t0 && rec.to >= t1)) return Infinity;
+      let most = 0;
+      for (let i = 1; i < count; i++) if (rec.time(i) > t0 && rec.time(i - 1) < t1) most = Math.max(most, rec.time(i) - rec.time(i - 1));
+      return most;
+    },
     /** Takes over what `from` holds between t0 and t1. */
     copy(from, t0, t1) {
       rec.clear();

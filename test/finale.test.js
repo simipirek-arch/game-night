@@ -209,7 +209,11 @@ test('recording: a copy keeps a part, find gives the last known row', () => {
   const x = c.find(1, c.from + 330, [])[1];
   assert.ok(Math.abs(x - c.row(10, 0, [])[1]) <= 1);
   assert.equal(c.find(7, c.to, []), null);
-  assert.equal(c.find(100, c.to + 9e9, [])[1], c.row(c.count - 1, 1, [])[1]);
+  assert.equal(c.gap(c.from + 100, c.to - 100), 33);
+  assert.equal(c.gap(c.from - 1, c.to), Infinity);
+  c.frame(c.to + 900, [], null, false, () => 0);
+  assert.equal(c.gap(c.to - 1000, c.to - 100), 900, 'a lost connection leaves a hole');
+  assert.equal(c.find(100, c.to + 9e9, [])[1], c.row(c.count - 2, 1, [])[1]);
   r.clear();
   assert.ok(c.count >= 45, 'independent of where it came from');
 });
