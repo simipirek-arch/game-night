@@ -39,7 +39,7 @@ export const CABINS = [ // x0, z0, x1, z1, options of t.shell, height of the gro
   [226, 60, 236, 70, { doors: [['w', 65], ['s', 231]], inside: 'flat' }],
 ];
 const PLAZA = [150, 146, 182, 172];
-export const COURTS = [PLAZA, [-187, -139, -153, -115], [135, 188, 161, 208], [117, -186, 131, -175]]; // more level places: the square, the ball court, the theatre, the tail of the plane
+export const COURTS = [PLAZA, [192, 140, 206, 154], [-187, -139, -153, -115], [135, 188, 161, 208], [117, -186, 131, -175]]; // more level places: the square, the palace, the ball court, the theatre, the tail of the plane
 const SCAR = [[112, -182], [132, -178], [156, -176]]; // where the plane came down
 
 export function build(k, t, w, site) {
