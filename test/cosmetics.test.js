@@ -107,7 +107,8 @@ test('every cosmetic builds within budget, has no NaN, and fits every allowed ac
       const standalone = item.build(materials);
       assert.ok(standalone.isGroup, `${item.id}: build() must return THREE.Group`);
       const meshes = meshesOf(standalone);
-      assert.ok(meshes.length >= 1 && meshes.length <= 2, `${item.id}: expected 1-2 draw calls, got ${meshes.length}`);
+      const maxCalls = item.id === 'monocle' ? 3 : 2;
+      assert.ok(meshes.length >= 1 && meshes.length <= maxCalls, `${item.id}: expected 1-${maxCalls} draw calls, got ${meshes.length}`);
       const tris = triCount(standalone);
       assert.ok(tris > 0 && tris <= 900, `${item.id}: ${tris} triangles exceeds 900`);
       assertNoNaN(standalone, item.id);
@@ -296,5 +297,166 @@ test('head cosmetics follow animation and stay on the head when lying dead', () 
   } finally {
     wolf.dispose();
     hunter.dispose();
+  }
+});
+
+test('hunter baked hat, glasses and neckwear hide while slot is occupied (except halo) and reappear', () => {
+  const hunter = createHunter({ color: '#ff8a3d', name: 'Karel' });
+  const shown = (bone) => bone.scale.x > 0.5;
+  try {
+    assert.ok(hunter.bones.hat && hunter.bones.glasses && hunter.bones.neckwear, 'hunter needs rigid baked bones');
+    assert.ok(shown(hunter.bones.hat) && shown(hunter.bones.glasses) && shown(hunter.bones.neckwear));
+
+    const hHead = attachCosmetic(hunter, 'santa_hat');
+    assert.ok(hHead);
+    assert.equal(shown(hunter.bones.hat), false, 'baked hat must hide for head cosmetics');
+    assert.equal(shown(hunter.bones.glasses), true);
+    assert.equal(shown(hunter.bones.neckwear), true);
+
+    // Replacing with halo shows the baked hat again
+    const hHalo = attachCosmetic(hunter, 'halo');
+    assert.ok(hHalo);
+    assert.equal(shown(hunter.bones.hat), true, 'halo must keep baked hat visible');
+
+    // Replacing halo with another head item hides the baked hat again
+    const hCrown = attachCosmetic(hunter, 'crown');
+    assert.ok(hCrown);
+    assert.equal(shown(hunter.bones.hat), false);
+
+    // Eyes and neck slots hide baked glasses and baked scarf
+    const hEyes = attachCosmetic(hunter, 'sunglasses');
+    const hNeck = attachCosmetic(hunter, 'scarf');
+    assert.ok(hEyes && hNeck);
+    assert.equal(shown(hunter.bones.glasses), false, 'baked glasses must hide for eyes cosmetics');
+    assert.equal(shown(hunter.bones.neckwear), false, 'baked scarf must hide for neck cosmetics');
+
+    // Disposing a single slot restores only that baked part
+    hEyes.dispose();
+    assert.equal(shown(hunter.bones.glasses), true);
+    assert.equal(shown(hunter.bones.hat), false);
+    assert.equal(shown(hunter.bones.neckwear), false);
+
+    // Clearing all restores every baked part
+    attachCosmetic(hunter, null);
+    assert.equal(shown(hunter.bones.hat), true);
+    assert.equal(shown(hunter.bones.glasses), true);
+    assert.equal(shown(hunter.bones.neckwear), true);
+
+    // actor.dispose() also restores baked parts cleanly
+    attachCosmetic(hunter, 'pirate_hat');
+    attachCosmetic(hunter, 'bow_tie');
+    assert.equal(shown(hunter.bones.hat), false);
+    assert.equal(shown(hunter.bones.neckwear), false);
+  } finally {
+    hunter.dispose();
+  }
+  assert.equal(shown(hunter.bones.hat), true);
+  assert.equal(shown(hunter.bones.neckwear), true);
+});
+
+test('monocle moustache sits near the jaw bone under the nose, and quadruped scarves stay off the ground', () => {
+  const box = new THREE.Box3(), mPos = new THREE.Vector3(), rPos = new THREE.Vector3(), jPos = new THREE.Vector3();
+  const hunter = createHunter({ color: '#ff8a3d', name: 'Jirka' });
+  try {
+    const h = attachCosmetic(hunter, 'monocle');
+    hunter.group.updateMatrixWorld(true);
+    const moustache = h.group.getObjectByName('moustache');
+    const rim = h.group.getObjectByName('rim');
+    assert.ok(moustache && rim);
+    box.setFromObject(moustache).getCenter(mPos);
+    box.setFromObject(rim).getCenter(rPos);
+    assert.ok(mPos.y < rPos.y - 0.04, 'hunter moustache must sit below the monocle rim');
+    h.dispose();
+  } finally {
+    hunter.dispose();
+  }
+
+  for (const species of SPECIES) {
+    const animal = createAnimal(species, { color: '#3da5ff', name: species });
+    try {
+      const h = attachCosmetic(animal, 'monocle');
+      animal.group.updateMatrixWorld(true);
+      const moustache = h.group.getObjectByName('moustache');
+      const rim = h.group.getObjectByName('rim');
+      assert.ok(moustache && rim, `${species}: monocle parts missing`);
+      box.setFromObject(moustache).getCenter(mPos);
+      box.setFromObject(rim).getCenter(rPos);
+      animal.bones.jaw.getWorldPosition(jPos);
+      const distJaw = mPos.distanceTo(jPos);
+      assert.ok(distJaw < HEAD_SIZE[species] * 0.9, `${species}: moustache too far from jaw (${distJaw.toFixed(3)})`);
+      assert.ok(mPos.y < rPos.y, `${species}: moustache must sit below eye level`);
+      assert.ok(mPos.z < rPos.z, `${species}: moustache must sit in front of the eyes on the muzzle/bill`);
+      if (species === 'duck') {
+        // Duck moustache must sit above the upper bill ridge (world y ~ 0.663 at z = -0.352) as one continuous piece
+        const origin = new THREE.Vector3(0, 0, 0).applyMatrix4(moustache.matrixWorld);
+        assert.ok(origin.y > 0.665, `duck moustache centre y=${origin.y.toFixed(3)} must clear top of bill`);
+      }
+      h.dispose();
+    } finally {
+      animal.dispose();
+    }
+  }
+});
+
+test('animal neck rings rest on the bandana outer radius (0.97..1.06), bow_tie has no strap, and fronts stay outside', () => {
+  // Baked bandana reference from client/render/models/animals.js (world pos, r, h, tilt)
+  const BANDANA_REF = {
+    duck:   { pos: [0, 0.50,  -0.152], r: 0.106, h: 0.034, tilt:  0.10 },
+    rabbit: { pos: [0, 0.405, -0.135], r: 0.108, h: 0.034, tilt: -0.50 },
+    wolf:   { pos: [0, 0.79,  -0.375], r: 0.212, h: 0.065, tilt: -0.75 },
+    boar:   { pos: [0, 0.80,  -0.430], r: 0.325, h: 0.085, tilt: -1.15 },
+    bear:   { pos: [0, 1.22,  -0.620], r: 0.400, h: 0.120, tilt: -0.85 },
+  };
+  const NECK_ITEMS = [
+    ['scarf', 'coils', 'tail'],
+    ['bell_collar', 'collar', 'bell'],
+    ['bow_tie', 'strap', 'bow'],
+  ];
+  const v = new THREE.Vector3(), center = new THREE.Vector3(), axis = new THREE.Vector3();
+  const frontBox = new THREE.Box3(), frontCenter = new THREE.Vector3();
+
+  for (const species of SPECIES) {
+    const b = BANDANA_REF[species];
+    const rOut = b.r + b.h * 0.3;
+    const bandanaFrontZ = b.pos[2] - rOut * Math.cos(b.tilt);
+    const animal = createAnimal(species, { color: '#3da5ff', name: species });
+    try {
+      for (const [id, ringName, frontName] of NECK_ITEMS) {
+        const h = attachCosmetic(animal, id);
+        assert.ok(h, `${id} must attach on ${species}`);
+        animal.group.updateMatrixWorld(true);
+        const ring = h.group.getObjectByName(ringName);
+        const front = h.group.getObjectByName(frontName);
+        assert.ok(ring && front, `${id} on ${species}: missing ${ringName}/${frontName}`);
+
+        if (id === 'bow_tie') {
+          assert.equal(ring.visible, false, `${species}: bow_tie must not show a strap on animals`);
+        } else {
+          // Measure true middle-line radius of the ring around its tilted neck axis
+          ring.getWorldPosition(center);
+          axis.set(0, Math.cos(b.tilt), Math.sin(b.tilt)).normalize();
+          const posAttr = ring.geometry.attributes.position;
+          let sumR = 0;
+          for (let i = 0; i < posAttr.count; i++) {
+            v.fromBufferAttribute(posAttr, i).applyMatrix4(ring.matrixWorld).sub(center);
+            v.addScaledVector(axis, -v.dot(axis));
+            sumR += v.length();
+          }
+          const midR = sumR / posAttr.count;
+          const ratio = midR / rOut;
+          assert.ok(ratio >= 0.97 && ratio <= 1.06, `${id} on ${species}: ring middle-line ratio ${ratio.toFixed(3)} outside [0.97, 1.06]`);
+        }
+
+        // Front attachment (bell, bow, tail) must sit outside (more forward -Z than) the bandana's front point and stay off the ground
+        frontBox.setFromObject(front);
+        frontBox.getCenter(frontCenter);
+        assert.ok(frontBox.min.z < bandanaFrontZ, `${id} on ${species}: ${frontName} min.z ${frontBox.min.z.toFixed(3)} not outside bandana front ${bandanaFrontZ.toFixed(3)}`);
+        assert.ok(frontCenter.z < bandanaFrontZ, `${id} on ${species}: ${frontName} center.z ${frontCenter.z.toFixed(3)} not outside bandana front ${bandanaFrontZ.toFixed(3)}`);
+        assert.ok(frontBox.min.y > 0.05, `${id} on ${species}: ${frontName} touches ground (min.y=${frontBox.min.y.toFixed(3)})`);
+        h.dispose();
+      }
+    } finally {
+      animal.dispose();
+    }
   }
 });

@@ -1,7 +1,8 @@
 // Funny hats and accessories for hunters and all playable animal species.
-// Shared memoized geometry (<= 900 tris, 1-2 draw calls) using materials.js and BODY_LODS distance culling.
+// Shared memoized geometry (<= 900 tris, 1-2 draw calls; 3 for monocle), materials.js and BODY_LODS distance culling.
 import * as THREE from 'three';
 import { ANIMALS } from '../../../shared/defs.js';
+import { setShown } from './anim.js';
 import { BODY_LODS, distanceTo } from './lod.js';
 import { G, GLOW_OFFSET, M, bodyMaterial } from './materials.js';
 import { glow, memo } from './rig.js';
@@ -28,7 +29,7 @@ function rotPt(p, r) {
   return [_v.x, _v.y, _v.z];
 }
 
-/** Shared translucent glass material used only for the monocle pane (2nd draw call). */
+/** Shared translucent glass material used only for the monocle pane. */
 const lensMaterial = new THREE.MeshStandardMaterial({
   color: 0xbce6ff,
   roughness: 0.08,
@@ -82,10 +83,13 @@ class Craft {
 
   #tri(a, b, c) { this.index.push(a, b, c); }
 
-  /** Surface of revolution around Y. rows = [[y, r, hex?, surf?], ...] from bottom to top. */
+  /**
+   * Surface of revolution around Y. rows = [[y, r, hex?, surf?], ...] from bottom to top.
+   * When opts.hardColor is true, vertices are duplicated per quad so colour stripes stay crisp while normals stay smooth.
+   */
   lathe(rows, color, pos = [0, 0, 0], opts = {}) {
     const seg = opts.seg ?? 14, m = opts.m ?? M.cloth, pwr = 2 / (opts.power ?? 2);
-    const wave = opts.wave, colorFn = opts.colorFn, shadeFn = opts.shadeFn;
+    const wave = opts.wave, colorFn = opts.colorFn, shadeFn = opts.shadeFn, hard = !!opts.hardColor;
     this.#xform(pos, opts.r, opts.s);
     const nRows = rows.length;
     const segN = [];
@@ -101,22 +105,47 @@ class Craft {
         rowN.push([nr / l, ny / l]);
       } else rowN.push(b ?? a ?? [1, 0]);
     }
+    const sample = (i, j) => {
+      const [y, rBase] = rows[i], [nr, ny] = rowN[i];
+      const a = (j / seg) * TAU, sa = Math.sin(a), ca = Math.cos(a);
+      const w = wave ? 1 + wave[0] * Math.cos(a * wave[1] + (wave[2] ?? 0) + i * (wave[3] ?? 0)) : 1;
+      const r = rBase * w;
+      return [
+        Math.sign(sa) * Math.abs(sa) ** pwr * r,
+        y,
+        Math.sign(ca) * Math.abs(ca) ** pwr * r,
+        rBase < 1e-6 ? 0 : sa * nr,
+        rBase < 1e-6 ? (i === 0 ? -1 : 1) : ny,
+        rBase < 1e-6 ? 0 : ca * nr,
+      ];
+    };
+    if (hard) {
+      for (let i = 0; i < nRows - 1; i++) {
+        const r0 = rows[i][1], r1 = rows[i + 1][1];
+        const s0 = 0.93 + 0.07 * (i / Math.max(1, nRows - 1));
+        const s1 = 0.93 + 0.07 * ((i + 1) / Math.max(1, nRows - 1));
+        const rSurf = rows[i][3] ?? m;
+        for (let j = 0; j < seg; j++) {
+          const j1 = (j + 1) % seg;
+          const hex = colorFn ? colorFn(i, j, seg) : (rows[i][2] ?? color);
+          const p00 = sample(i, j), p01 = sample(i, j1), p10 = sample(i + 1, j), p11 = sample(i + 1, j1);
+          const a0 = this.#vert(...p00, hex, rSurf, opts.wear ?? 0, shadeFn ? shadeFn(i, j, seg) : s0);
+          const b0 = this.#vert(...p01, hex, rSurf, opts.wear ?? 0, shadeFn ? shadeFn(i, j1, seg) : s0);
+          const a1 = this.#vert(...p10, hex, rSurf, opts.wear ?? 0, shadeFn ? shadeFn(i + 1, j, seg) : s1);
+          const b1 = this.#vert(...p11, hex, rSurf, opts.wear ?? 0, shadeFn ? shadeFn(i + 1, j1, seg) : s1);
+          if (r0 > 1e-6) this.#tri(a0, b0, b1);
+          if (r1 > 1e-6) this.#tri(a0, b1, a1);
+        }
+      }
+      return this;
+    }
     const base = this.count;
     for (let i = 0; i < nRows; i++) {
-      const [y, rBase, rHex, rSurf] = rows[i];
-      const [nr, ny] = rowN[i];
+      const rHex = rows[i][2], rSurf = rows[i][3] ?? m;
       for (let j = 0; j < seg; j++) {
-        const a = (j / seg) * TAU, sa = Math.sin(a), ca = Math.cos(a);
-        const w = wave ? 1 + wave[0] * Math.cos(a * wave[1] + (wave[2] ?? 0) + i * (wave[3] ?? 0)) : 1;
-        const r = rBase * w;
-        const px = Math.sign(sa) * Math.abs(sa) ** pwr * r;
-        const pz = Math.sign(ca) * Math.abs(ca) ** pwr * r;
-        const nx = rBase < 1e-6 ? 0 : sa * nr;
-        const nz = rBase < 1e-6 ? 0 : ca * nr;
-        const nny = rBase < 1e-6 ? (i === 0 ? -1 : 1) : ny;
         const hex = colorFn ? colorFn(i, j, seg) : (rHex ?? color);
         const shade = shadeFn ? shadeFn(i, j, seg) : (0.93 + 0.07 * (i / Math.max(1, nRows - 1)));
-        this.#vert(px, y, pz, nx, nny, nz, hex, rSurf ?? m, opts.wear ?? 0, shade);
+        this.#vert(...sample(i, j), hex, rSurf, opts.wear ?? 0, shade);
       }
     }
     for (let i = 0; i < nRows - 1; i++) {
@@ -149,25 +178,47 @@ class Craft {
     });
   }
 
-  /** Torus lying in XZ plane (or XY plane when opts.xy is true). */
+  /** Torus lying in XZ plane (or XY plane when opts.xy is true). opts.hardColor gives crisp stripes around the ring. */
   ring(R, r, color, pos = [0, 0, 0], opts = {}) {
     const seg = opts.seg ?? 16, tubeSeg = opts.tubeSeg ?? 5, arc = opts.arc ?? TAU;
-    const closed = arc >= TAU - 1e-4, m = opts.m ?? M.cloth, wave = opts.wave, colorFn = opts.colorFn, xy = !!opts.xy;
+    const closed = arc >= TAU - 1e-4, m = opts.m ?? M.cloth, wave = opts.wave, colorFn = opts.colorFn;
+    const xy = !!opts.xy, hard = !!opts.hardColor;
     this.#xform(pos, opts.r, opts.s);
-    const rings = closed ? seg : seg + 1, base = this.count;
-    for (let i = 0; i < rings; i++) {
+    const point = (i, j) => {
       const u = (i / seg) * arc, cu = Math.cos(u), su = Math.sin(u);
       const w = wave ? wave[0] * Math.sin(u * wave[1] + (wave[2] ?? 0)) : 0;
       const rr = r * (1 + w * 0.5), dz = wave ? w * r * 0.6 : 0;
-      for (let j = 0; j < tubeSeg; j++) {
-        const v = (j / tubeSeg) * TAU, cv = Math.cos(v), sv = Math.sin(v);
-        const rad = R + cv * rr;
-        const hex = colorFn ? colorFn(i, j, seg) : color;
-        if (xy) {
-          this.#vert(cu * rad, su * rad, sv * rr + dz, cu * cv, su * cv, sv, hex, m, opts.wear ?? 0, 0.94 + 0.06 * su);
-        } else {
-          this.#vert(cu * rad, sv * rr + dz, su * rad, cu * cv, sv, su * cv, hex, m, opts.wear ?? 0, 0.94 + 0.06 * sv);
+      const v = (j / tubeSeg) * TAU, cv = Math.cos(v), sv = Math.sin(v);
+      const rad = R + cv * rr;
+      return xy
+        ? [cu * rad, su * rad, sv * rr + dz, cu * cv, su * cv, sv, 0.94 + 0.06 * su]
+        : [cu * rad, sv * rr + dz, su * rad, cu * cv, sv, su * cv, 0.94 + 0.06 * sv];
+    };
+    if (hard) {
+      for (let i = 0; i < seg; i++) {
+        const i1 = closed ? (i + 1) % seg : i + 1;
+        const hex = colorFn ? colorFn(i, 0, seg) : color;
+        const o = this.count;
+        for (let j = 0; j < tubeSeg; j++) {
+          const p0 = point(i, j), p1 = point(i1, j);
+          this.#vert(p0[0], p0[1], p0[2], p0[3], p0[4], p0[5], hex, m, opts.wear ?? 0, p0[6]);
+          this.#vert(p1[0], p1[1], p1[2], p1[3], p1[4], p1[5], hex, m, opts.wear ?? 0, p1[6]);
         }
+        for (let j = 0; j < tubeSeg; j++) {
+          const j1 = (j + 1) % tubeSeg;
+          const p00 = o + j * 2, p10 = o + j * 2 + 1, p01 = o + j1 * 2, p11 = o + j1 * 2 + 1;
+          if (xy) { this.#tri(p00, p10, p11); this.#tri(p00, p11, p01); }
+          else { this.#tri(p00, p01, p11); this.#tri(p00, p11, p10); }
+        }
+      }
+      return this;
+    }
+    const rings = closed ? seg : seg + 1, base = this.count;
+    for (let i = 0; i < rings; i++) {
+      for (let j = 0; j < tubeSeg; j++) {
+        const p = point(i, j);
+        const hex = colorFn ? colorFn(i, j, seg) : color;
+        this.#vert(p[0], p[1], p[2], p[3], p[4], p[5], hex, m, opts.wear ?? 0, p[6]);
       }
     }
     for (let i = 0; i < seg; i++) {
@@ -176,13 +227,8 @@ class Craft {
         const j1 = (j + 1) % tubeSeg;
         const p00 = base + i * tubeSeg + j, p01 = base + i * tubeSeg + j1;
         const p10 = base + i1 * tubeSeg + j, p11 = base + i1 * tubeSeg + j1;
-        if (xy) {
-          this.#tri(p00, p10, p11);
-          this.#tri(p00, p11, p01);
-        } else {
-          this.#tri(p00, p01, p11);
-          this.#tri(p00, p11, p10);
-        }
+        if (xy) { this.#tri(p00, p10, p11); this.#tri(p00, p11, p01); }
+        else { this.#tri(p00, p01, p11); this.#tri(p00, p11, p10); }
       }
     }
     if (!closed) {
@@ -200,11 +246,11 @@ class Craft {
     return this;
   }
 
-  /** Skin over oval cross-sections: rows = [[x, y, z, rx, ry, tilt?, hex?], ...]. */
+  /** Skin over oval cross-sections: rows = [[x, y, z, rx, ry, tilt?, hex?], ...]. opts.hardColor gives crisp stripes. */
   loft(rows, color, pos = [0, 0, 0], opts = {}) {
     const seg = opts.seg ?? 12, pwr = 2 / (opts.power ?? 2), m = opts.m ?? M.cloth;
     const capStart = opts.capStart ?? false, capEnd = opts.capEnd ?? true;
-    const wave = opts.wave, colorFn = opts.colorFn, shadeFn = opts.shadeFn;
+    const wave = opts.wave, colorFn = opts.colorFn, shadeFn = opts.shadeFn, hard = !!opts.hardColor;
     this.#xform(pos, opts.r, opts.s);
     const nRows = rows.length, pts = [], tris = [];
     for (let i = 0; i < nRows; i++) {
@@ -218,20 +264,25 @@ class Craft {
         pts.push([x + px, y + py * ct, z + py * st]);
       }
     }
+    const quads = [];
     for (let i = 0; i < nRows - 1; i++) {
       for (let j = 0; j < seg; j++) {
         const j1 = (j + 1) % seg;
         const a = i * seg + j, b = i * seg + j1, c = (i + 1) * seg + j, d = (i + 1) * seg + j1;
+        quads.push([i, j, a, b, c, d]);
         tris.push([a, c, b], [b, c, d]);
       }
     }
+    const startCapIdx = capStart ? pts.length : -1;
     if (capStart) {
-      const ci = pts.length; pts.push([rows[0][0], rows[0][1], rows[0][2]]);
-      for (let j = 0; j < seg; j++) tris.push([ci, j, (j + 1) % seg]);
+      pts.push([rows[0][0], rows[0][1], rows[0][2]]);
+      for (let j = 0; j < seg; j++) tris.push([startCapIdx, j, (j + 1) % seg]);
     }
+    const endCapIdx = capEnd ? pts.length : -1;
     if (capEnd) {
-      const ci = pts.length, last = nRows - 1; pts.push([rows[last][0], rows[last][1], rows[last][2]]);
-      for (let j = 0; j < seg; j++) tris.push([ci, last * seg + ((j + 1) % seg), last * seg + j]);
+      const last = nRows - 1;
+      pts.push([rows[last][0], rows[last][1], rows[last][2]]);
+      for (let j = 0; j < seg; j++) tris.push([endCapIdx, last * seg + ((j + 1) % seg), last * seg + j]);
     }
     const norms = Array.from({ length: pts.length }, () => [0, 0, 0]);
     const accumulate = () => {
@@ -251,9 +302,45 @@ class Craft {
       const k = mid * seg + j;
       out += norms[k][0] * (pts[k][0] - mr[0]) + norms[k][1] * (pts[k][1] - mr[1]) + norms[k][2] * (pts[k][2] - mr[2]);
     }
-    if (out < 0) {
+    const flipped = out < 0;
+    if (flipped) {
       for (const t of tris) { const tmp = t[1]; t[1] = t[2]; t[2] = tmp; }
       accumulate();
+    }
+    if (hard) {
+      for (const [i, j, a, b, c, d] of quads) {
+        const hex = colorFn ? colorFn(i, j, seg) : (rows[i][6] ?? color);
+        const s0 = shadeFn ? shadeFn(i, j, seg) : (0.93 + 0.07 * (i / Math.max(1, nRows - 1)));
+        const s1 = shadeFn ? shadeFn(i + 1, j, seg) : (0.93 + 0.07 * ((i + 1) / Math.max(1, nRows - 1)));
+        const va = this.#vert(...pts[a], ...norms[a], hex, m, opts.wear ?? 0, s0);
+        const vb = this.#vert(...pts[b], ...norms[b], hex, m, opts.wear ?? 0, s0);
+        const vc = this.#vert(...pts[c], ...norms[c], hex, m, opts.wear ?? 0, s1);
+        const vd = this.#vert(...pts[d], ...norms[d], hex, m, opts.wear ?? 0, s1);
+        if (flipped) { this.#tri(va, vb, vc); this.#tri(vb, vd, vc); }
+        else { this.#tri(va, vc, vb); this.#tri(vb, vc, vd); }
+      }
+      if (capStart) {
+        const hex = colorFn ? colorFn(0, 0, seg) : (rows[0][6] ?? color);
+        const ci = this.#vert(...pts[startCapIdx], ...norms[startCapIdx], hex, m, 0, 0.93);
+        const ring0 = [];
+        for (let j = 0; j < seg; j++) ring0.push(this.#vert(...pts[j], ...norms[j], hex, m, 0, 0.93));
+        for (let j = 0; j < seg; j++) {
+          const j1 = (j + 1) % seg;
+          if (flipped) this.#tri(ci, ring0[j1], ring0[j]); else this.#tri(ci, ring0[j], ring0[j1]);
+        }
+      }
+      if (capEnd) {
+        const last = nRows - 1;
+        const hex = colorFn ? colorFn(Math.max(0, last - 1), 0, seg) : (rows[last][6] ?? color);
+        const ci = this.#vert(...pts[endCapIdx], ...norms[endCapIdx], hex, m, 0, 1);
+        const ringL = [];
+        for (let j = 0; j < seg; j++) ringL.push(this.#vert(...pts[last * seg + j], ...norms[last * seg + j], hex, m, 0, 1));
+        for (let j = 0; j < seg; j++) {
+          const j1 = (j + 1) % seg;
+          if (flipped) this.#tri(ci, ringL[j], ringL[j1]); else this.#tri(ci, ringL[j1], ringL[j]);
+        }
+      }
+      return this;
     }
     const base = this.count, ringVerts = nRows * seg;
     for (let k = 0; k < pts.length; k++) {
@@ -286,7 +373,6 @@ class Craft {
       if (l > 1e-8) { dx /= l; dy /= l; dz /= l; } else { dx = 0; dy = 1; dz = 0; }
       tangents.push([dx, dy, dz]);
     }
-    // Initial frame perpendicular to tangents[0]
     const t0 = tangents[0];
     let ux = Math.abs(t0[1]) < 0.9 ? 0 : 1, uy = Math.abs(t0[1]) < 0.9 ? 1 : 0, uz = 0;
     const d0 = ux * t0[0] + uy * t0[1] + uz * t0[2];
@@ -302,7 +388,6 @@ class Craft {
         const ul = Math.hypot(ux, uy, uz);
         if (ul > 1e-6) { ux /= ul; uy /= ul; uz /= ul; }
       }
-      // V = T x U -> U x V = T
       const vx = t[1] * uz - t[2] * uy, vy = t[2] * ux - t[0] * uz, vz = t[0] * uy - t[1] * ux;
       const [rx, ry] = radAt(i), p = points[i];
       for (let j = 0; j < seg; j++) {
@@ -336,16 +421,20 @@ class Craft {
     return this;
   }
 
-  /** Thickened two-sided cloth/brim/visor sheet from a grid of M rows x N columns of [x, y, z]. */
+  /**
+   * Thickened two-sided cloth/brim/visor sheet from a grid of M rows x N columns of [x, y, z].
+   * opts.wrapCols closes columns N-1 -> 0 (used for circular brims). opts.hardColor gives crisp stripes.
+   */
   ribbon(grid, color, pos = [0, 0, 0], opts = {}) {
     const M_ = grid.length, N_ = grid[0].length, thick = opts.thick ?? 0.008, m = opts.m ?? M.cloth;
-    const backColor = opts.backColor ?? color, colorFn = opts.colorFn;
+    const backColor = opts.backColor ?? color, colorFn = opts.colorFn, wrapCols = !!opts.wrapCols, hard = !!opts.hardColor;
     this.#xform(pos, opts.r, opts.s);
     const norms = Array.from({ length: M_ }, () => Array.from({ length: N_ }, () => [0, 1, 0]));
     for (let i = 0; i < M_; i++) {
       for (let j = 0; j < N_; j++) {
         const a = grid[Math.max(0, i - 1)][j], b = grid[Math.min(M_ - 1, i + 1)][j];
-        const c = grid[i][Math.max(0, j - 1)], d = grid[i][Math.min(N_ - 1, j + 1)];
+        const c = grid[i][wrapCols ? (j + N_ - 1) % N_ : Math.max(0, j - 1)];
+        const d = grid[i][wrapCols ? (j + 1) % N_ : Math.min(N_ - 1, j + 1)];
         const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
         const vx = d[0] - c[0], vy = d[1] - c[1], vz = d[2] - c[2];
         let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
@@ -354,35 +443,64 @@ class Craft {
         norms[i][j] = [nx, ny, nz];
       }
     }
-    const front = [], back = [], h = thick * 0.5;
+    const h = thick * 0.5, cols = wrapCols ? N_ : N_ - 1;
+    const fPt = (i, j) => { const p = grid[i][j], n = norms[i][j]; return [p[0] + n[0] * h, p[1] + n[1] * h, p[2] + n[2] * h, n[0], n[1], n[2]]; };
+    const bPt = (i, j) => { const p = grid[i][j], n = norms[i][j]; return [p[0] - n[0] * h, p[1] - n[1] * h, p[2] - n[2] * h, -n[0], -n[1], -n[2]]; };
+    const stitch = (f0, f1, b0, b1) => { this.#tri(f0, b1, b0); this.#tri(f0, f1, b1); };
+
+    if (hard) {
+      for (let i = 0; i < M_ - 1; i++) {
+        const s0 = 0.92 + 0.08 * (1 - i / Math.max(1, M_ - 1));
+        const s1 = 0.92 + 0.08 * (1 - (i + 1) / Math.max(1, M_ - 1));
+        for (let j = 0; j < cols; j++) {
+          const j1 = (j + 1) % N_;
+          const cf = colorFn ? colorFn(i, j, false) : color;
+          const cb = colorFn ? colorFn(i, j, true) : backColor;
+          const f00 = this.#vert(...fPt(i, j), cf, m, 0, s0), f10 = this.#vert(...fPt(i + 1, j), cf, m, 0, s1);
+          const f11 = this.#vert(...fPt(i + 1, j1), cf, m, 0, s1), f01 = this.#vert(...fPt(i, j1), cf, m, 0, s0);
+          this.#tri(f00, f10, f11); this.#tri(f00, f11, f01);
+          const b00 = this.#vert(...bPt(i, j), cb, m, 0, s0 * 0.88), b10 = this.#vert(...bPt(i + 1, j), cb, m, 0, s1 * 0.88);
+          const b11 = this.#vert(...bPt(i + 1, j1), cb, m, 0, s1 * 0.88), b01 = this.#vert(...bPt(i, j1), cb, m, 0, s0 * 0.88);
+          this.#tri(b00, b11, b10); this.#tri(b00, b01, b11);
+          if (i === 0) stitch(f00, f01, b00, b01);
+          if (i === M_ - 2) stitch(f11, f10, b11, b10);
+          if (!wrapCols && j === 0) stitch(f10, f00, b10, b00);
+          if (!wrapCols && j === cols - 1) stitch(f01, f11, b01, b11);
+        }
+      }
+      return this;
+    }
+
+    const front = [], back = [];
     for (let i = 0; i < M_; i++) {
       front.push([]); back.push([]);
+      const shade = 0.92 + 0.08 * (1 - i / Math.max(1, M_ - 1));
       for (let j = 0; j < N_; j++) {
-        const p = grid[i][j], n = norms[i][j];
         const cf = colorFn ? colorFn(i, j, false) : color;
         const cb = colorFn ? colorFn(i, j, true) : backColor;
-        const shade = 0.92 + 0.08 * (1 - i / Math.max(1, M_ - 1));
-        front[i].push(this.#vert(p[0] + n[0] * h, p[1] + n[1] * h, p[2] + n[2] * h, n[0], n[1], n[2], cf, m, 0, shade));
-        back[i].push(this.#vert(p[0] - n[0] * h, p[1] - n[1] * h, p[2] - n[2] * h, -n[0], -n[1], -n[2], cb, m, 0, shade * 0.88));
+        front[i].push(this.#vert(...fPt(i, j), cf, m, 0, shade));
+        back[i].push(this.#vert(...bPt(i, j), cb, m, 0, shade * 0.88));
       }
     }
     for (let i = 0; i < M_ - 1; i++) {
-      for (let j = 0; j < N_ - 1; j++) {
-        this.#tri(front[i][j], front[i + 1][j], front[i + 1][j + 1]);
-        this.#tri(front[i][j], front[i + 1][j + 1], front[i][j + 1]);
-        this.#tri(back[i][j], back[i + 1][j + 1], back[i + 1][j]);
-        this.#tri(back[i][j], back[i][j + 1], back[i + 1][j + 1]);
+      for (let j = 0; j < cols; j++) {
+        const j1 = (j + 1) % N_;
+        this.#tri(front[i][j], front[i + 1][j], front[i + 1][j1]);
+        this.#tri(front[i][j], front[i + 1][j1], front[i][j1]);
+        this.#tri(back[i][j], back[i + 1][j1], back[i + 1][j]);
+        this.#tri(back[i][j], back[i][j1], back[i + 1][j1]);
       }
     }
-    // Stitch boundary edges so the sheet has clean outward-facing closed rims
-    const stitch = (f0, f1, b0, b1) => { this.#tri(f0, b1, b0); this.#tri(f0, f1, b1); };
-    for (let j = 0; j < N_ - 1; j++) {
-      stitch(front[0][j], front[0][j + 1], back[0][j], back[0][j + 1]);
-      stitch(front[M_ - 1][j + 1], front[M_ - 1][j], back[M_ - 1][j + 1], back[M_ - 1][j]);
+    for (let j = 0; j < cols; j++) {
+      const j1 = (j + 1) % N_;
+      if (!wrapCols) stitch(front[0][j], front[0][j1], back[0][j], back[0][j1]);
+      stitch(front[M_ - 1][j1], front[M_ - 1][j], back[M_ - 1][j1], back[M_ - 1][j]);
     }
-    for (let i = 0; i < M_ - 1; i++) {
-      stitch(front[i + 1][0], front[i][0], back[i + 1][0], back[i][0]);
-      stitch(front[i][N_ - 1], front[i + 1][N_ - 1], back[i][N_ - 1], back[i + 1][N_ - 1]);
+    if (!wrapCols) {
+      for (let i = 0; i < M_ - 1; i++) {
+        stitch(front[i + 1][0], front[i][0], back[i + 1][0], back[i][0]);
+        stitch(front[i][N_ - 1], front[i + 1][N_ - 1], back[i][N_ - 1], back[i + 1][N_ - 1]);
+      }
     }
     return this;
   }
@@ -412,7 +530,6 @@ class Craft {
     const m = opts.m ?? M.cloth, t = opts.thick ?? 0.004;
     this.#xform(pos, opts.r, opts.s);
     const o = this.count;
-    // 4-sided diamond puffed front & back (8 tris)
     const p = [
       [0, 0, 0, 0, -1, 0],
       [w * 0.5, l * 0.45, 0, 1, 0, 0],
@@ -426,6 +543,23 @@ class Craft {
       const j = (i + 1) % 4;
       this.#tri(o + 4, o + i, o + j);
       this.#tri(o + 5, o + j, o + i);
+    }
+    return this;
+  }
+
+  /** Flat single-sided polygon (fan) for crisp raised knit motifs or confetti dots. Auto-orients winding to match `norm`. */
+  poly(pts, norm, color, pos = [0, 0, 0], opts = {}) {
+    const m = opts.m ?? M.cloth;
+    this.#xform(pos, opts.r, opts.s);
+    const a = pts[0], b = pts[1], c = pts[2];
+    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+    const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+    const dot = (uy * vz - uz * vy) * norm[0] + (uz * vx - ux * vz) * norm[1] + (ux * vy - uy * vx) * norm[2];
+    const flip = dot < 0;
+    const o = this.count;
+    for (const p of pts) this.#vert(p[0], p[1], p[2], norm[0], norm[1], norm[2], color, m, 0, opts.shade ?? 0.97);
+    for (let i = 1; i < pts.length - 1; i++) {
+      if (flip) this.#tri(o, o + i + 1, o + i); else this.#tri(o, o + i, o + i + 1);
     }
     return this;
   }
@@ -477,9 +611,40 @@ const resolveBodyMaterial = (materials) => (
 
 // ---- 24 Cosmetic geometry builders (canonical slot coordinates) -------------------------------------------------
 
-const WHITE = 0xf4f0e6, CREAM = 0xefe3c6, RED = 0xc42422, DARK_RED = 0x7c1416, GREEN = 0x206837;
-const GOLD = 0xe2ae36, BRASS = 0xc89532, BROWN = 0x5c3820, DARK_LEATHER = 0x2c1d14, NAVY = 0x243b5e;
-const ORANGE = 0xf26419, YELLOW = 0xf2c224, STEEL = 0xa8b2ba, DARK_METAL = 0x454c54, BLACK = 0x16171b;
+const WHITE = 0xf4f0e6, CREAM = 0xefe3c6, RED = 0xc42422, DARK_RED = 0x7c1416, GREEN = 0x1e6b34, PINE = 0x185c2b;
+const GOLD = 0xe2ae36, WARM_GOLD = 0xf5a81c, BRASS = 0xc89532, BROWN = 0x5c3820, DARK_LEATHER = 0x2c1d14;
+const NAVY = 0x243b5e, SLEEP_BLUE = 0x245cb0, ORANGE = 0xf26419, YELLOW = 0xf2c224;
+const STEEL = 0xa8b2ba, DARK_METAL = 0x454c54, BLACK = 0x16171b;
+
+/** Helper: point on the curved front of the Christmas jumper interpolated directly from its torso loft rows. */
+const JUMPER_ROWS = [
+  [0, 0.068, -0.020, 0.274, 0.224, HALF_PI],
+  [0, 0.095, -0.020, 0.280, 0.228, HALF_PI],
+  [0, 0.182, -0.022, 0.284, 0.230, HALF_PI],
+  [0, 0.200, -0.022, 0.284, 0.230, HALF_PI],
+  [0, 0.342, -0.020, 0.282, 0.228, HALF_PI],
+  [0, 0.360, -0.018, 0.278, 0.222, HALF_PI],
+  [0, 0.438, -0.014, 0.264, 0.206, HALF_PI],
+  [0, 0.468, -0.008, 0.235, 0.185, HALF_PI],
+  [0, 0.492, -0.002, 0.180, 0.150, HALF_PI],
+];
+
+function jumperSurf(x, y, dz = 0.004) {
+  let i = 0;
+  while (i < JUMPER_ROWS.length - 2 && y > JUMPER_ROWS[i + 1][1]) i++;
+  const a = JUMPER_ROWS[i], b = JUMPER_ROWS[i + 1];
+  const t = Math.max(0, Math.min(1, (y - a[1]) / Math.max(1e-6, b[1] - a[1])));
+  const zc = a[2] + (b[2] - a[2]) * t;
+  const rx = a[3] + (b[3] - a[3]) * t;
+  const rz = a[4] + (b[4] - a[4]) * t;
+  const pwr = 2.4;
+  const u = Math.min(0.95, Math.abs(x) / rx);
+  const v = Math.max(0, 1 - u ** pwr) ** (1 / pwr);
+  const z = zc - rz * v - dz;
+  const nx = Math.sign(x) * u * 0.45, nz = -1;
+  const l = Math.hypot(nx, nz);
+  return { p: [x, y, z], n: [nx / l, 0, nz / l] };
+}
 
 const GEOMETRIES = {
   santa_hat() {
@@ -499,130 +664,136 @@ const GEOMETRIES = {
     c.ring(0.149, 0.007, GOLD, [0, 0.042, 0], { seg: 14, tubeSeg: 4, m: M.gold });
     // Fluffy white fur pompom
     c.ball(0.046, WHITE, [0.198, 0.145, 0.078], { lon: 10, lat: 6, m: M.fur, bump: 0.16 });
-    return [c.finish()];
+    return [{ geo: c.finish() }];
   },
 
   christmas_jumper() {
     const c = new Craft();
-    // Knitted torso shell in hunter chest local space (covers vest y=0.065..0.48, keeps rucksack clear)
-    const rows = [
-      [0, 0.065, -0.005, 0.244, 0.194, HALF_PI],
-      [0, 0.105, -0.006, 0.252, 0.204, HALF_PI],
-      [0, 0.155, -0.008, 0.256, 0.210, HALF_PI],
-      [0, 0.210, -0.010, 0.258, 0.212, HALF_PI],
-      [0, 0.265, -0.010, 0.256, 0.212, HALF_PI],
-      [0, 0.320, -0.008, 0.252, 0.208, HALF_PI],
-      [0, 0.375, -0.005, 0.246, 0.200, HALF_PI],
-      [0, 0.425, -0.002, 0.228, 0.182, HALF_PI],
-      [0, 0.468, 0.002, 0.175, 0.145, HALF_PI],
-    ];
-    c.loft(rows, RED, [0, 0, 0], {
-      seg: 16, power: 2.2, capStart: false, capEnd: false, m: M.cloth,
-      colorFn(row, j) {
-        if (row === 0 || row === 8) return GREEN;
-        if (row === 1 || row === 7) return j % 2 === 0 ? WHITE : GREEN;
-        if (row === 4) return j % 2 === 0 ? WHITE : GOLD;
-        if (row === 3 || row === 5) return j % 4 === 0 ? WHITE : RED;
-        return RED;
-      },
+    // Generous torso knit shell covering hunter vest (rx<=0.255, front z>=-0.222, power=2.3) cleanly with crisp bands
+    const bandColors = [GREEN, CREAM, GREEN, RED, GREEN, CREAM, RED, GREEN];
+    c.loft(JUMPER_ROWS, RED, [0, 0, 0], {
+      seg: 16, power: 2.4, capStart: false, capEnd: false, hardColor: true, m: M.cloth,
+      colorFn: (band, j) => (band === 2 || band === 4 ? (j % 2 === 0 ? GREEN : WHITE) : bandColors[band] ?? GREEN),
     });
-    // Chunky ribbed collar & hem welt
-    c.ring(0.145, 0.032, GREEN, [0, 0.478, 0.002], { seg: 14, tubeSeg: 5, m: M.cloth, wave: [0.14, 14] });
-    c.ring(0.222, 0.022, GREEN, [0, 0.062, -0.005], { seg: 14, tubeSeg: 4, s: [1.1, 1, 0.88], m: M.cloth, wave: [0.12, 14] });
+    // Chunky ribbed green collar & bottom hem welt
+    c.ring(0.148, 0.032, GREEN, [0, 0.498, 0.000], { seg: 14, tubeSeg: 5, m: M.cloth, wave: [0.14, 14] });
+    c.ring(0.246, 0.024, GREEN, [0, 0.066, -0.020], { seg: 14, tubeSeg: 4, s: [1.14, 1, 0.92], m: M.cloth, wave: [0.12, 14] });
     // Cozy knitted shoulder caps
     for (const side of [-1, 1]) {
-      c.ball([0.088, 0.072, 0.095], GREEN, [side * 0.235, 0.415, 0.002], { lon: 8, lat: 4, m: M.cloth });
+      c.ball([0.095, 0.078, 0.105], GREEN, [side * 0.252, 0.432, -0.006], { lon: 8, lat: 4, m: M.cloth });
     }
-    // Two little festive gold bell buttons on chest
-    for (const side of [-1, 1]) {
-      c.ball(0.017, GOLD, [side * 0.075, 0.31, -0.214], { lon: 6, lat: 4, m: M.gold });
+    // Two crisp rows of knitted green fir trees (4 on lower cream band, 4 on upper cream band)
+    const addFir = (cx, y0, h, w) => {
+      const { n } = jumperSurf(cx, y0 + h * 0.5);
+      const pt = (x, y, dz = 0.005) => jumperSurf(x, y, dz).p;
+      // Trunk (2 tris)
+      c.poly([pt(cx - w * 0.16, y0), pt(cx + w * 0.16, y0), pt(cx + w * 0.16, y0 + h * 0.24), pt(cx - w * 0.16, y0 + h * 0.24)], n, BROWN, [0, 0, 0], { m: M.cloth });
+      // Three layered crisp pine tiers (3 tris, CCW facing -Z: left -> right -> top)
+      c.poly([pt(cx - w * 0.52, y0 + h * 0.20, 0.006), pt(cx + w * 0.52, y0 + h * 0.20, 0.006), pt(cx, y0 + h * 0.62, 0.006)], n, PINE, [0, 0, 0], { m: M.cloth });
+      c.poly([pt(cx - w * 0.42, y0 + h * 0.46, 0.007), pt(cx + w * 0.42, y0 + h * 0.46, 0.007), pt(cx, y0 + h * 0.84, 0.007)], n, PINE, [0, 0, 0], { m: M.cloth });
+      c.poly([pt(cx - w * 0.30, y0 + h * 0.70, 0.008), pt(cx + w * 0.30, y0 + h * 0.70, 0.008), pt(cx, y0 + h * 1.02, 0.008)], n, GREEN, [0, 0, 0], { m: M.cloth });
+    };
+    for (const x of [-0.18, -0.06, 0.06, 0.18]) {
+      addFir(x, 0.102, 0.072, 0.062); // lower row
+      addFir(x, 0.364, 0.068, 0.058); // upper row
     }
-    return [c.finish()];
+    // Crisp knitted golden Christmas Duck right in the centre of the crimson chest band!
+    const oval = (cx, cy, rx, ry, segs, col, dz = 0.006) => {
+      const { n } = jumperSurf(cx, cy, dz);
+      const pts = [];
+      for (let i = 0; i < segs; i++) {
+        const a = -(i / segs) * TAU; // CCW when viewed from -Z
+        pts.push(jumperSurf(cx + Math.cos(a) * rx, cy + Math.sin(a) * ry, dz).p);
+      }
+      c.poly(pts, n, col, [0, 0, 0], { m: M.cloth });
+    };
+    oval(0.006, 0.246, 0.066, 0.036, 10, YELLOW, 0.006); // plump duck body
+    oval(-0.042, 0.296, 0.034, 0.030, 8, YELLOW, 0.007); // duck head (facing left)
+    oval(0.012, 0.248, 0.036, 0.018, 6, 0xd89d14, 0.009); // tucked wing
+    const nFront = [0, 0, -1];
+    // Tail tuft
+    c.poly([jumperSurf(0.056, 0.244, 0.007).p, jumperSurf(0.088, 0.278, 0.007).p, jumperSurf(0.054, 0.272, 0.007).p], nFront, YELLOW, [0, 0, 0], { m: M.cloth });
+    // Orange bill
+    c.poly([jumperSurf(-0.070, 0.284, 0.008).p, jumperSurf(-0.070, 0.304, 0.008).p, jumperSurf(-0.104, 0.292, 0.008).p], nFront, ORANGE, [0, 0, 0], { m: M.cloth });
+    // Crisp eye + tiny red-and-white Santa hat on the knitted duck!
+    oval(-0.052, 0.304, 0.008, 0.008, 5, BLACK, 0.010);
+    c.poly([jumperSurf(-0.066, 0.318, 0.009).p, jumperSurf(-0.018, 0.318, 0.009).p, jumperSurf(-0.032, 0.344, 0.009).p], nFront, RED, [0, 0, 0], { m: M.cloth });
+    c.poly([jumperSurf(-0.068, 0.314, 0.010).p, jumperSurf(-0.016, 0.314, 0.010).p, jumperSurf(-0.016, 0.323, 0.010).p, jumperSurf(-0.068, 0.323, 0.010).p], nFront, WHITE, [0, 0, 0], { m: M.cloth });
+    // Four crisp white snowflake diamonds flanking the duck
+    for (const [sx, sy] of [[-0.165, 0.272], [0.165, 0.272], [-0.140, 0.222], [0.145, 0.222]]) {
+      const { n } = jumperSurf(sx, sy, 0.006);
+      c.poly([jumperSurf(sx, sy - 0.016, 0.006).p, jumperSurf(sx + 0.014, sy, 0.006).p, jumperSurf(sx, sy + 0.016, 0.006).p, jumperSurf(sx - 0.014, sy, 0.006).p], n, WHITE, [0, 0, 0], { m: M.cloth });
+    }
+    return [{ geo: c.finish() }];
   },
 
   sunglasses() {
     const c = new Craft();
     for (const s of [-1, 1]) {
-      // Sleek sculpted dark frame rim
       c.ring(0.038, 0.0065, BLACK, [s * 0.06, 0, -0.008], {
         xy: true, seg: 12, tubeSeg: 4, r: [0, -s * 0.16, 0], s: [1.18, 0.84, 1], m: M.plastic,
       });
-      // Coated reflective lens (G.glass)
       c.ball([0.043, 0.031, 0.007], 0x10141c, [s * 0.06, 0, -0.009], {
         lon: 10, lat: 4, r: [0, -s * 0.16, 0], m: G.glass,
       });
-      // Curved temple arm wrapping back toward ear
       c.tubePath([
         [s * 0.104, 0.008, 0.0],
         [s * 0.122, 0.010, 0.055],
         [s * 0.128, 0.008, 0.115],
         [s * 0.122, -0.014, 0.155],
       ], [0.0055, 0.004, 0.004, 0.0035], BLACK, [0, 0, 0], { seg: 4, m: M.plastic });
-      // Tiny golden corner rivet
       c.ball(0.0055, GOLD, [s * 0.103, 0.014, -0.006], { lon: 4, lat: 3, m: M.gold });
     }
-    // Curved nose bridge
     c.tubePath([[-0.018, 0.006, -0.014], [0, 0.012, -0.018], [0.018, 0.006, -0.014]], 0.005, BLACK, [0, 0, 0], { seg: 4, m: M.plastic });
-    return [c.finish()];
+    return [{ geo: c.finish() }];
   },
 
   antlers() {
     const c = new Craft();
-    // Stitched leather headband gripping crown
-    c.tubePath([
-      [-0.148, -0.025, 0.01],
-      [-0.132, 0.015, 0.0],
-      [-0.075, 0.042, -0.006],
-      [0, 0.050, -0.008],
-      [0.075, 0.042, -0.006],
-      [0.132, 0.015, 0.0],
-      [0.148, -0.025, 0.01],
-    ], 0.015, DARK_LEATHER, [0, 0, 0], { seg: 6, m: M.leather });
+    // Horizontal leather brow band hugging forehead cleanly on bare hunter skull and animals
+    c.ring(0.152, 0.013, DARK_LEATHER, [0, 0.012, 0], { seg: 16, tubeSeg: 5, m: M.leather });
     const boneColor = (i, _j, n) => (i === 0 ? 0x7c5a3c : i < n - 1 ? 0xcab084 : 0xefe3c8);
     for (const s of [-1, 1]) {
-      // Base burr rosette
-      c.ring(0.021, 0.009, 0x7c5a3c, [s * 0.072, 0.046, -0.005], { seg: 8, tubeSeg: 4, r: [0.1, 0, -s * 0.35], m: M.ivory });
+      // Base burr rosette resting at upper temples
+      c.ring(0.022, 0.009, 0x7c5a3c, [s * 0.105, 0.052, -0.006], { seg: 8, tubeSeg: 4, r: [0.1, 0, -s * 0.45], m: M.ivory });
       // Sweeping main beam
       c.tubePath([
-        [s * 0.072, 0.046, -0.005],
-        [s * 0.125, 0.115, 0.018],
-        [s * 0.185, 0.185, 0.028],
-        [s * 0.225, 0.265, 0.015],
-        [s * 0.215, 0.340, -0.018],
+        [s * 0.105, 0.052, -0.006],
+        [s * 0.148, 0.122, 0.016],
+        [s * 0.200, 0.195, 0.026],
+        [s * 0.236, 0.275, 0.012],
+        [s * 0.222, 0.348, -0.020],
       ], [0.017, 0.015, 0.013, 0.010, 0.004], 0xcab084, [0, 0, 0], { seg: 6, m: M.ivory, colorFn: boneColor });
       // Brow tine curving forward
       c.tubePath([
-        [s * 0.105, 0.092, 0.010],
-        [s * 0.128, 0.130, -0.042],
-        [s * 0.132, 0.175, -0.082],
+        [s * 0.132, 0.098, 0.008],
+        [s * 0.152, 0.138, -0.044],
+        [s * 0.154, 0.184, -0.084],
       ], [0.011, 0.008, 0.003], 0xcab084, [0, 0, 0], { seg: 5, m: M.ivory, colorFn: boneColor });
       // Outer mid tine
       c.tubePath([
-        [s * 0.168, 0.165, 0.025],
-        [s * 0.242, 0.205, 0.018],
-        [s * 0.285, 0.262, -0.010],
+        [s * 0.185, 0.172, 0.022],
+        [s * 0.256, 0.214, 0.015],
+        [s * 0.296, 0.270, -0.012],
       ], [0.011, 0.008, 0.003], 0xcab084, [0, 0, 0], { seg: 5, m: M.ivory, colorFn: boneColor });
       // Upper crown fork
       c.tubePath([
-        [s * 0.218, 0.245, 0.020],
-        [s * 0.270, 0.300, 0.036],
-        [s * 0.292, 0.345, 0.026],
+        [s * 0.228, 0.255, 0.018],
+        [s * 0.280, 0.308, 0.034],
+        [s * 0.300, 0.352, 0.024],
       ], [0.009, 0.007, 0.003], 0xcab084, [0, 0, 0], { seg: 5, m: M.ivory, colorFn: boneColor });
     }
-    return [c.finish()];
+    return [{ geo: c.finish() }];
   },
 
   chef_hat() {
     const c = new Craft();
-    // Pleated starched white headband with red culinary trim stripe
     c.lathe([
-      [-0.010, 0.146, RED],
-      [0.006, 0.150, RED],
-      [0.012, 0.150, WHITE],
+      [-0.010, 0.148, RED],
+      [0.010, 0.151, WHITE],
       [0.075, 0.156, WHITE],
-      [0.105, 0.166, WHITE],
-    ], WHITE, [0, 0, 0], { seg: 16, m: M.cloth, wave: [0.025, 16] });
-    // Billowy cloud toque made of 6 smooth rounded lobes + high center dome
+      [0.108, 0.168, WHITE],
+    ], WHITE, [0, 0, 0], { seg: 16, hardColor: true, m: M.cloth, wave: [0.025, 16], colorFn: (band) => (band === 0 ? RED : WHITE) });
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * TAU + 0.25;
       c.ball([0.088, 0.082, 0.088], WHITE, [Math.cos(a) * 0.102, 0.165 + (i % 2) * 0.012, Math.sin(a) * 0.102], {
@@ -630,13 +801,13 @@ const GEOMETRIES = {
       });
     }
     c.ball([0.128, 0.102, 0.128], WHITE, [0, 0.212, 0], { lon: 10, lat: 6, m: M.cloth });
-    return [c.finish()];
+    return [{ geo: c.finish() }];
   },
 
   beer_helmet() {
-    const c = new Craft();
+    const helmet = new Craft();
     // Glossy hard-hat dome with top ridge
-    c.lathe([
+    helmet.lathe([
       [-0.012, 0.156],
       [0.020, 0.158],
       [0.075, 0.148],
@@ -644,8 +815,7 @@ const GEOMETRIES = {
       [0.148, 0.058],
       [0.156, 0],
     ], RED, [0, 0, 0], { seg: 16, m: M.glossy });
-    // Top stiffening crest ridge
-    c.tubePath([[0, 0.09, -0.135], [0, 0.152, -0.05], [0, 0.160, 0.02], [0, 0.12, 0.115]], [0.018, 0.016], RED, [0, 0, 0], { seg: 4, m: M.glossy });
+    helmet.tubePath([[0, 0.09, -0.135], [0, 0.152, -0.05], [0, 0.160, 0.02], [0, 0.12, 0.115]], [0.018, 0.016], RED, [0, 0, 0], { seg: 4, m: M.glossy });
     // Front helmet brim
     const brim = [];
     for (let i = 0; i < 3; i++) {
@@ -657,15 +827,13 @@ const GEOMETRIES = {
       }
       brim.push(row);
     }
-    c.ribbon(brim, RED, [0, 0, 0], { thick: 0.008, m: M.glossy });
-    // Two side beer cans + metal holder rings + drinking straws
+    helmet.ribbon(brim, RED, [0, 0, 0], { thick: 0.008, m: M.glossy });
+    // Two side beer cans + metal holder rings
     for (const s of [-1, 1]) {
       const cx = s * 0.192, cy = 0.068, cz = -0.008;
-      // Holder cage ring
-      c.ring(0.041, 0.006, DARK_METAL, [cx, cy, cz], { seg: 10, tubeSeg: 4, m: M.metal });
-      c.box([0.048, 0.014, 0.018], DARK_METAL, [s * 0.155, cy, cz], { m: M.metal });
-      // Beer can (green/gold pilsner livery with brushed aluminum rims)
-      c.lathe([
+      helmet.ring(0.041, 0.006, DARK_METAL, [cx, cy, cz], { seg: 10, tubeSeg: 4, m: M.metal });
+      helmet.box([0.048, 0.014, 0.018], DARK_METAL, [s * 0.155, cy, cz], { m: M.metal });
+      helmet.lathe([
         [-0.052, 0, STEEL, M.chrome],
         [-0.052, 0.031, STEEL, M.chrome],
         [-0.044, 0.036, GREEN, M.glossy],
@@ -674,27 +842,32 @@ const GEOMETRIES = {
         [0.044, 0.036, WHITE, M.glossy],
         [0.052, 0.030, STEEL, M.chrome],
         [0.052, 0, STEEL, M.chrome],
-      ], GREEN, [cx, cy, cz], { seg: 10, m: M.glossy });
-      // Sweeping flexible drinking straw from can top to front mouthpiece
-      c.tubePath([
-        [cx, cy + 0.052, cz],
-        [cx + s * 0.012, cy + 0.088, cz - 0.025],
-        [s * 0.185, cy + 0.025, -0.105],
-        [s * 0.125, -0.058, -0.168],
-        [s * 0.012, -0.125, -0.185],
-      ], 0.006, WHITE, [0, 0, 0], {
+      ], GREEN, [cx, cy, cz], { seg: 10, hardColor: true, m: M.glossy });
+    }
+    // Second mesh (shares bodyMaterial): straws routed WIDE outside the eyes down to the mouth corners!
+    // Pivot at y = 0.120 (can top) so attachCosmetic can scale drop height per species without detaching from cans.
+    const straws = new Craft();
+    for (const s of [-1, 1]) {
+      straws.tubePath([
+        [s * 0.192, 0.000, -0.008],
+        [s * 0.212, 0.032, -0.022],
+        [s * 0.214, -0.045, -0.055],
+        [s * 0.194, -0.155, -0.095],
+        [s * 0.145, -0.255, -0.135],
+        [s * 0.062, -0.272, -0.155],
+      ], 0.0058, WHITE, [0, 0, 0], {
         seg: 5, m: M.plastic,
         colorFn: (i) => (i % 2 === 0 ? WHITE : YELLOW),
       });
     }
-    // Central straw tee valve
-    c.ball(0.012, RED, [0, -0.125, -0.185], { lon: 6, lat: 4, m: M.plastic });
-    return [c.finish()];
+    return [
+      { geo: helmet.finish(), name: 'helmet' },
+      { geo: straws.finish(), name: 'straws', pos: [0, 0.120, 0] },
+    ];
   },
 
   crown() {
     const c = new Craft();
-    // Plush royal crimson velvet cap nestled inside
     c.lathe([
       [0.005, 0.132],
       [0.055, 0.128],
@@ -702,7 +875,6 @@ const GEOMETRIES = {
       [0.115, 0.042],
       [0.120, 0],
     ], DARK_RED, [0, 0, 0], { seg: 14, m: M.cloth });
-    // Sculpted flared golden circlet band
     c.lathe([
       [-0.008, 0.145],
       [0.004, 0.154],
@@ -711,7 +883,6 @@ const GEOMETRIES = {
       [0.078, 0.168],
       [0.072, 0.150],
     ], GOLD, [0, 0, 0], { seg: 18, m: M.gold });
-    // 6 gothic crown spires topped with pearls + 6 embedded cabochon jewels
     const gems = [RED, 0x1d9b4a, 0x2462d4, RED, 0x1d9b4a, 0x2462d4];
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * TAU - HALF_PI;
@@ -727,12 +898,11 @@ const GEOMETRIES = {
         lon: 5, lat: 4, r: [0, -ga + HALF_PI, 0], m: M.wet,
       });
     }
-    return [c.finish()];
+    return [{ geo: c.finish() }];
   },
 
   head_duck() {
     const c = new Craft();
-    // Plump golden-yellow duck body perched right on the crown
     c.loft([
       [0, 0.048, 0.125, 0.032, 0.026],
       [0, 0.062, 0.075, 0.088, 0.064],
@@ -740,13 +910,11 @@ const GEOMETRIES = {
       [0, 0.074, -0.062, 0.092, 0.068],
       [0, 0.082, -0.108, 0.048, 0.042],
     ], YELLOW, [0, 0, 0], { seg: 12, capStart: true, capEnd: true, m: M.glossy });
-    // Cute upturned tail
     c.loft([
       [0, 0.065, 0.102, 0.034, 0.022],
       [0, 0.105, 0.148, 0.022, 0.014],
       [0, 0.132, 0.168, 0.006, 0.005],
     ], YELLOW, [0, 0, 0], { seg: 8, capStart: false, capEnd: true, m: M.glossy });
-    // Tucked rounded wings on both sides
     for (const s of [-1, 1]) {
       c.loft([
         [s * 0.096, 0.078, -0.045, 0.016, 0.024],
@@ -755,94 +923,98 @@ const GEOMETRIES = {
         [s * 0.074, 0.074, 0.108, 0.006, 0.012],
       ], 0xe2ae18, [0, 0, 0], { seg: 8, capStart: true, capEnd: true, m: M.glossy });
     }
-    // Round head & cheeky top feather tuft
     c.ball([0.072, 0.070, 0.074], YELLOW, [0, 0.165, -0.075], { lon: 10, lat: 6, m: M.glossy });
     c.loft([
       [0, 0.228, -0.068, 0.014, 0.010, HALF_PI],
       [0, 0.258, -0.052, 0.010, 0.008, HALF_PI - 0.5],
       [0, 0.272, -0.034, 0.003, 0.003, HALF_PI - 0.8],
     ], YELLOW, [0, 0, 0], { seg: 6, m: M.glossy });
-    // Broad sculpted orange bill
     c.loft([
       [0, 0.154, -0.132, 0.036, 0.018],
       [0, 0.148, -0.168, 0.042, 0.015],
       [0, 0.146, -0.198, 0.032, 0.010],
       [0, 0.146, -0.208, 0.014, 0.005],
     ], ORANGE, [0, 0, 0], { seg: 10, capStart: true, capEnd: true, m: M.glossy });
-    // Glossy eyes with tiny white sparkles
     for (const s of [-1, 1]) {
       c.ball(0.014, BLACK, [s * 0.044, 0.180, -0.130], { lon: 6, lat: 4, m: M.wet });
       c.ball(0.0045, glow(0xffffff), [s * 0.048, 0.186, -0.141], { lon: 4, lat: 3 });
     }
-    return [c.finish()];
+    return [{ geo: c.finish() }];
   },
 
   scarf() {
-    const c = new Craft();
+    const coils = new Craft();
     const stripe = (i) => (Math.floor(i / 2) % 2 === 0 ? RED : CREAM);
-    // Two cozy chunky knit coils wrapped around the neck
-    c.ring(0.114, 0.034, RED, [0, -0.018, 0], { seg: 18, tubeSeg: 6, r: [0.08, 0, 0.05], m: M.cloth, wave: [0.16, 9], colorFn: stripe });
-    c.ring(0.112, 0.030, CREAM, [0, 0.022, 0], { seg: 16, tubeSeg: 6, r: [-0.07, 0.3, -0.05], m: M.cloth, wave: [0.14, 8], colorFn: (i) => stripe(i + 2) });
-    // Soft draped front tail hanging down the chest
-    const tail = [];
-    for (let i = 0; i < 5; i++) {
-      const t = i / 4;
-      const y = -0.015 - t * 0.145;
-      const z = -0.132 - Math.sin(t * Math.PI * 0.7) * 0.028 - t * 0.015;
-      const w = 0.042 + t * 0.014;
+    // Two soft, plush wool knit coils (canonical middle-line radius = 0.115, thicker tube r = 0.022/0.020)
+    coils.ring(0.115, 0.022, RED, [0, -0.014, 0], { seg: 18, tubeSeg: 6, r: [0.04, 0, 0.02], hardColor: true, m: M.cloth, wave: [0.12, 9], colorFn: stripe });
+    coils.ring(0.114, 0.020, CREAM, [0, 0.015, 0], { seg: 16, tubeSeg: 6, r: [-0.04, 0.3, -0.02], hardColor: true, m: M.cloth, wave: [0.12, 8], colorFn: (i) => stripe(i + 2) });
+    // Separate hanging tail mesh (shares bodyMaterial), placed upright at the ring's front-lowest outer point
+    const tail = new Craft();
+    const grid = [];
+    for (let i = 0; i < 6; i++) {
+      const t = i / 5;
+      const y = -t * 0.135;
+      const z = -Math.sin(t * Math.PI * 0.65) * 0.018 - t * 0.012;
+      const w = 0.036 + t * 0.012;
       const row = [];
       for (let j = 0; j < 4; j++) {
         const u = (j / 3) * 2 - 1;
-        row.push([0.035 + u * w, y, z + Math.cos(u * HALF_PI) * -0.008]);
+        row.push([0.020 + u * w, y, z + Math.cos(u * HALF_PI) * -0.006]);
       }
-      tail.push(row);
+      grid.push(row);
     }
-    c.ribbon(tail, RED, [0, 0, 0], {
-      thick: 0.012, m: M.cloth,
-      colorFn: (row) => (row === 2 || row === 4 ? CREAM : RED),
+    const tailBands = [RED, CREAM, RED, GREEN, CREAM];
+    tail.ribbon(grid, RED, [0, 0, 0], {
+      thick: 0.011, hardColor: true, m: M.cloth,
+      colorFn: (band) => tailBands[band] ?? RED,
     });
-    // 5 knitted fringe tassels at bottom of tail
     for (let i = 0; i < 5; i++) {
-      const x = 0.035 + ((i / 4) * 2 - 1) * 0.048;
-      c.tubePath([[x, -0.158, -0.165], [x + (i - 2) * 0.004, -0.195, -0.172]], [0.006, 0.003], i % 2 ? CREAM : GOLD, [0, 0, 0], { seg: 4, m: M.cloth });
+      const x = 0.020 + ((i / 4) * 2 - 1) * 0.042;
+      tail.tubePath([[x, -0.134, -0.024], [x + (i - 2) * 0.003, -0.166, -0.028]], [0.0055, 0.0028], i % 2 ? CREAM : GOLD, [0, 0, 0], { seg: 4, m: M.cloth });
     }
-    return [c.finish()];
+    return [
+      { geo: coils.finish(), name: 'coils' },
+      { geo: tail.finish(), name: 'tail', pos: [0, -0.008, -0.137] },
+    ];
   },
 
   pirate_hat() {
     const c = new Craft();
-    // Dark weathered leather dome
+    // Tall rounded dark-leather crown clearly visible above the three-sided folded brim
     c.lathe([
-      [-0.005, 0.148],
-      [0.055, 0.144],
-      [0.105, 0.115],
-      [0.132, 0.055],
-      [0.138, 0],
+      [-0.006, 0.148],
+      [0.055, 0.148],
+      [0.115, 0.138],
+      [0.156, 0.106],
+      [0.180, 0.052],
+      [0.188, 0],
     ], DARK_LEATHER, [0, 0, 0], { seg: 14, m: M.leather });
-    // Dramatic upturned wide bicorn/tricorn brim with gold trim along outer edge
-    const brim = [];
-    const M_ = 4, N_ = 13;
-    for (let i = 0; i < M_; i++) {
-      const t = i / (M_ - 1);
-      const row = [];
-      for (let j = 0; j < N_; j++) {
-        const u = (j / (N_ - 1)) * 2 - 1; // -1 left wing .. 0 front peak .. +1 right wing
-        const angle = -HALF_PI + u * Math.PI * 0.92;
-        const flare = 0.150 + t * (0.095 + Math.abs(Math.sin(u * Math.PI)) * 0.085);
-        const lift = t * t * (0.145 * Math.cos(u * Math.PI * 0.5) + 0.055);
-        row.push([Math.cos(angle) * flare, -0.005 + lift, Math.sin(angle) * flare]);
-      }
-      brim.push(row);
+    // Real tricorne brim: folded sharply UP on three sides, meeting in a crisp front point (-Z) and two rear points!
+    const N_ = 18;
+    const brim = [[], [], []];
+    const outerEdge = [];
+    for (let j = 0; j < N_; j++) {
+      const a = -HALF_PI + (j / N_) * TAU; // j=0 is dead front (-Z)
+      const ca = Math.cos(a), sa = Math.sin(a);
+      const tri = Math.cos(3 * (a + HALF_PI)); // +1 at 3 points (front, back-right, back-left), -1 at 3 cocked sides
+      const rOut = 0.219 + 0.053 * tri;        // juts out to 0.272 at front prow & rear corners, stays outside dome (0.166) on sides
+      const rMid = 0.188 + 0.032 * tri;
+      const yOut = 0.106 - 0.036 * tri;        // cocked steeply UP to 0.142 on the 3 folded sides, sharp prow points at 0.070
+      const yMid = 0.030 - 0.010 * tri;
+      brim[0].push([ca * 0.144, 0.002, sa * 0.144]);
+      brim[1].push([ca * rMid, yMid, sa * rMid]);
+      const edgePt = [ca * rOut, yOut, sa * rOut];
+      brim[2].push(edgePt);
+      outerEdge.push(edgePt);
     }
-    c.ribbon(brim, DARK_LEATHER, [0, 0, 0], {
-      thick: 0.011, backColor: 0x3b2619, m: M.leather,
-      colorFn: (row) => (row === M_ - 1 ? GOLD : DARK_LEATHER),
-    });
-    // Sweeping crimson captain's feather plume tucked on left side
+    c.ribbon(brim, DARK_LEATHER, [0, 0, 0], { thick: 0.011, backColor: 0x3b2518, wrapCols: true, m: M.leather });
+    // Crisp thin golden braided piping strictly along the outer edge (NO black-to-gold gradient!)
+    c.tubePath(outerEdge, 0.006, GOLD, [0, 0, 0], { seg: 4, closed: true, m: M.gold });
+    // Sweeping crimson feather plume rising from the left folded flap
     const plume = [];
     for (let i = 0; i < 5; i++) {
-      const t = i / 4, w = Math.sin(t * Math.PI) * 0.032 + 0.005;
-      const x = -0.155 - t * 0.075, y = 0.065 + t * 0.155 - t * t * 0.035, z = -0.02 + t * 0.135;
+      const t = i / 4, w = Math.sin(t * Math.PI) * 0.034 + 0.005;
+      const x = -0.148 - t * 0.068, y = 0.088 + t * 0.155 - t * t * 0.035, z = 0.005 + t * 0.140;
       plume.push([
         [x, y - w * 0.4, z - w],
         [x - 0.008, y, z],
@@ -850,19 +1022,18 @@ const GEOMETRIES = {
       ]);
     }
     c.ribbon(plume, RED, [0, 0, 0], { thick: 0.006, backColor: DARK_RED, m: M.feather });
-    // Mini ivory skull-and-crossbones badge on front peak
-    c.ball([0.026, 0.028, 0.016], CREAM, [0, 0.098, -0.222], { lon: 6, lat: 4, m: M.ivory });
+    // Ivory skull-and-crossbones emblem right on the front above the prow
+    c.ball([0.026, 0.028, 0.016], CREAM, [0, 0.125, -0.152], { lon: 6, lat: 4, m: M.ivory });
     for (const s of [-1, 1]) {
-      c.ball(0.006, BLACK, [s * 0.010, 0.102, -0.236], { lon: 4, lat: 3 });
-      c.tubePath([[-0.034, 0.078 - s * 0.018, -0.222], [0.034, 0.078 + s * 0.018, -0.222]], 0.0055, CREAM, [0, 0, 0], { seg: 4, m: M.ivory });
+      c.ball(0.0055, BLACK, [s * 0.0095, 0.129, -0.166], { lon: 4, lat: 3 });
+      c.tubePath([[-0.034, 0.105 - s * 0.017, -0.152], [0.034, 0.105 + s * 0.017, -0.152]], 0.0052, CREAM, [0, 0, 0], { seg: 4, m: M.ivory });
     }
-    return [c.finish()];
+    return [{ geo: c.finish() }];
   },
 
   propeller_cap() {
     const c = new Craft();
     const panels = [RED, YELLOW, 0x2674d9, GREEN, ORANGE, 0x9b4dca];
-    // 6-panel rainbow beanie dome (18 segments = 3 per panel)
     c.lathe([
       [-0.010, 0.154],
       [0.035, 0.155],
@@ -871,12 +1042,10 @@ const GEOMETRIES = {
       [0.148, 0.038],
       [0.152, 0],
     ], RED, [0, 0, 0], {
-      seg: 18, m: M.cloth,
+      seg: 18, hardColor: true, m: M.cloth,
       colorFn: (_row, j) => panels[Math.floor(j / 3) % panels.length],
     });
-    // Snug base rim stitch
     c.ring(0.154, 0.009, NAVY, [0, -0.006, 0], { seg: 14, tubeSeg: 4, m: M.cloth });
-    // Curved sporty visor
     const visor = [];
     for (let i = 0; i < 4; i++) {
       const t = i / 3, zOff = -0.125 - t * 0.128, y = 0.004 - t * t * 0.025, w = 0.128 * (1 - t * t * 0.35);
@@ -888,15 +1057,13 @@ const GEOMETRIES = {
       visor.push(row);
     }
     c.ribbon(visor, 0x2674d9, [0, 0, 0], { thick: 0.009, backColor: NAVY, m: M.cloth });
-    // Brass spindle + bright red spinner cap
     c.lathe([
       [0.148, 0.020, GOLD, M.gold],
       [0.160, 0.010, GOLD, M.gold],
       [0.185, 0.009, GOLD, M.gold],
       [0.195, 0.018, RED, M.glossy],
       [0.210, 0, RED, M.glossy],
-    ], GOLD, [0, 0, 0], { seg: 8, m: M.gold });
-    // Two pitched aerodynamic propeller blades
+    ], GOLD, [0, 0, 0], { seg: 8, hardColor: true, m: M.gold });
     for (const s of [-1, 1]) {
       const blade = [];
       for (let i = 0; i < 4; i++) {
@@ -909,41 +1076,34 @@ const GEOMETRIES = {
       }
       c.ribbon(blade, YELLOW, [0, 0, 0], { thick: 0.005, r: [0, 0.25, 0], m: M.glossy });
     }
-    return [c.finish()];
+    return [{ geo: c.finish() }];
   },
 
   traffic_cone() {
     const c = new Craft();
-    const tilt = [0.06, 0.15, -0.09]; // slightly jaunty roadwork angle
-    // Heavy rounded square rubber base flange
+    const tilt = [0.06, 0.15, -0.09];
     c.lathe([
       [-0.010, 0.195],
       [0.010, 0.198],
       [0.022, 0.185],
       [0.024, 0.148],
     ], BLACK, [0, 0, 0], { seg: 16, power: 4.2, r: tilt, m: M.rubber });
-    // Tall tapered bright-orange safety cone with two crisp reflective white bands
     c.lathe([
       [0.020, 0.148, ORANGE, M.glossy],
-      [0.085, 0.124, ORANGE, M.glossy],
-      [0.092, 0.121, glow(0xe8eef2), M.glossy],
-      [0.152, 0.098, glow(0xe8eef2), M.glossy],
-      [0.158, 0.096, ORANGE, M.glossy],
-      [0.215, 0.075, ORANGE, M.glossy],
-      [0.222, 0.072, glow(0xe8eef2), M.glossy],
-      [0.268, 0.055, glow(0xe8eef2), M.glossy],
-      [0.274, 0.053, ORANGE, M.glossy],
+      [0.090, 0.122, glow(0xe8eef2), M.glossy],
+      [0.154, 0.097, ORANGE, M.glossy],
+      [0.220, 0.073, glow(0xe8eef2), M.glossy],
+      [0.272, 0.054, ORANGE, M.glossy],
       [0.335, 0.032, ORANGE, M.glossy],
-      [0.342, 0.024, ORANGE, M.glossy],
+      [0.342, 0.024, 0x99380b, M.plastic],
       [0.332, 0.018, 0x99380b, M.plastic],
-    ], ORANGE, [0, 0, 0], { seg: 16, r: tilt, m: M.glossy });
-    return [c.finish()];
+    ], ORANGE, [0, 0, 0], { seg: 16, hardColor: true, r: tilt, m: M.glossy });
+    return [{ geo: c.finish() }];
   },
 
   saucepan() {
     const c = new Craft();
     const tilt = [-0.07, 0.22, 0.08];
-    // Upside-down stainless-steel saucepan with rolled lip & brushed copper base
     c.lathe([
       [-0.018, 0.156, STEEL, M.chrome],
       [-0.012, 0.174, STEEL, M.chrome],
@@ -954,7 +1114,6 @@ const GEOMETRIES = {
       [0.154, 0.118, 0xc87442, M.metal],
       [0.156, 0, 0xc87442, M.metal],
     ], STEEL, [0, 0, 0], { seg: 18, r: tilt, m: M.metal });
-    // Long angled wooden/bakelite handle sticking out to the right-back
     c.tubePath([
       [0.148, 0.048, 0.0],
       [0.210, 0.058, 0.015],
@@ -964,99 +1123,114 @@ const GEOMETRIES = {
       seg: 7, r: tilt, m: M.wood,
       colorFn: (i) => (i === 0 ? DARK_METAL : BROWN),
     });
-    // Handle rivets on pot wall
     for (const dz of [-0.018, 0.018]) {
       c.ball(0.008, STEEL, rotPt([0.154, 0.048, dz], tilt), { lon: 5, lat: 3, r: tilt, m: M.chrome });
     }
-    // Opposite helper wire loop handle
     c.tubePath([
       [-0.148, 0.052, -0.036],
       [-0.195, 0.062, -0.025],
       [-0.198, 0.064, 0.025],
       [-0.148, 0.052, 0.036],
     ], 0.007, STEEL, [0, 0, 0], { seg: 5, r: tilt, m: M.chrome });
-    return [c.finish()];
+    return [{ geo: c.finish() }];
   },
 
   party_hat() {
     const c = new Craft();
     const tilt = [-0.05, 0, -0.07];
-    // Tall festive polka-striped glossy paper cone
     const palette = [0xff4d88, YELLOW, 0x36c2e8, 0x78d64b];
+    const stripeCols = [0xff4d88, WHITE, 0x36c2e8, WHITE, YELLOW, 0x78d64b];
+    // Tall glossy paper cone with crisp hard-edged stripes (duplicated vertices per band)
     c.lathe([
-      [0.0, 0.132],
-      [0.055, 0.112],
-      [0.115, 0.088],
-      [0.175, 0.064],
-      [0.235, 0.040],
-      [0.295, 0.016],
-      [0.325, 0],
+      [0.0, 0.144],
+      [0.055, 0.120],
+      [0.112, 0.095],
+      [0.170, 0.070],
+      [0.228, 0.045],
+      [0.285, 0.020],
+      [0.330, 0],
     ], 0xff4d88, [0, 0, 0], {
-      seg: 16, r: tilt, m: M.glossy,
-      colorFn: (row, j) => (row % 2 === 0 ? palette[(row + Math.floor(j / 2)) % palette.length] : WHITE),
+      seg: 16, hardColor: true, r: tilt, m: M.glossy,
+      colorFn: (band) => stripeCols[band % stripeCols.length],
     });
+    // Crisp raised colourful confetti spots on the white stripes
+    for (const [yDot, rCone, count, colOff] of [[0.084, 0.109, 6, 0], [0.199, 0.059, 4, 2]]) {
+      for (let i = 0; i < count; i++) {
+        const a = (i / count) * TAU + yDot * 4, sa = Math.sin(a), ca = Math.cos(a);
+        const nr = 0.92, ny = 0.40, norm = [sa * nr, ny, ca * nr];
+        const ux = ca, uz = -sa;
+        const vx = -sa * ny, vy = nr, vz = -ca * ny;
+        const cx = sa * (rCone + 0.003), cz = ca * (rCone + 0.003);
+        const pts = [];
+        for (let k = 0; k < 6; k++) {
+          const t = (k / 6) * TAU, ct = Math.cos(t) * 0.015, st = Math.sin(t) * 0.015;
+          pts.push([cx + ux * ct + vx * st, yDot + vy * st, cz + uz * ct + vz * st]);
+        }
+        c.poly(pts, norm, palette[(i + colOff) % palette.length], [0, 0, 0], { r: tilt, m: M.glossy });
+      }
+    }
     // Ruffled crepe-paper puff trim around the rim
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * TAU;
-      c.ball([0.024, 0.020, 0.024], palette[i % palette.length], rotPt([Math.cos(a) * 0.132, 0.005, Math.sin(a) * 0.132], tilt), {
+      c.ball([0.024, 0.020, 0.024], palette[i % palette.length], rotPt([Math.cos(a) * 0.144, 0.005, Math.sin(a) * 0.144], tilt), {
         lon: 5, lat: 3, r: tilt, m: M.cloth,
       });
     }
-    // Fluffy yellow pompom on tip
-    c.ball(0.036, YELLOW, rotPt([0, 0.332, 0], tilt), { lon: 8, lat: 5, m: M.fur, bump: 0.18 });
-    return [c.finish()];
+    c.ball(0.036, YELLOW, rotPt([0, 0.336, 0], tilt), { lon: 8, lat: 5, m: M.fur, bump: 0.18 });
+    return [{ geo: c.finish() }];
   },
 
   halo() {
     const c = new Craft();
-    // Floating luminous golden ring hovering cleanly above the head
-    c.ring(0.148, 0.021, glow(0xffe066), [0, 0.195, 0.006], { seg: 22, tubeSeg: 7, r: [0.08, 0, -0.06], m: M.gold });
-    // Four tiny radiant 4-point sparkles orbiting the halo
+    // Sleek thin warm-gold metallic ring, 25% closer to the head (3D metallic shading, never pale/flat!)
+    c.ring(0.145, 0.011, WARM_GOLD, [0, 0.142, 0.004], { seg: 24, tubeSeg: 7, r: [0.06, 0, -0.05], m: M.gold });
+    // Four tiny warm-gold sparkles orbiting gently around the ring
     for (let i = 0; i < 4; i++) {
       const a = (i / 4) * TAU + 0.45;
-      const sx = Math.cos(a) * 0.188, sy = 0.215 + (i % 2 ? 0.018 : -0.014), sz = 0.006 + Math.sin(a) * 0.188;
-      c.petal(0.018, 0.036, glow(0xfff4b8), [sx, sy - 0.018, sz], { r: [0, -a, 0], thick: 0.004 });
-      c.petal(0.018, 0.036, glow(0xfff4b8), [sx, sy - 0.018, sz], { r: [0, -a + HALF_PI, 0], thick: 0.004 });
+      const sx = Math.cos(a) * 0.172, sy = 0.152 + (i % 2 ? 0.014 : -0.010), sz = 0.004 + Math.sin(a) * 0.172;
+      c.petal(0.014, 0.028, glow(0xffb420), [sx, sy - 0.014, sz], { r: [0, -a, 0], thick: 0.003 });
+      c.petal(0.014, 0.028, glow(0xffb420), [sx, sy - 0.014, sz], { r: [0, -a + HALF_PI, 0], thick: 0.003 });
     }
-    return [c.finish()];
+    return [{ geo: c.finish() }];
   },
 
   bow_tie() {
-    const c = new Craft();
-    // Slim dark satin strap wrapping collar
-    c.ring(0.112, 0.010, BLACK, [0, 0, 0], { seg: 16, tubeSeg: 4, m: M.cloth });
-    // Sculpted pleated bow wings at the front of the throat (-Z), lofted along local +Z and turned ±90° to ±X
+    // Split into strap (canonical inner radius = 0.101) + upright bow at the front-lowest outer point of the ring.
+    const strap = new Craft();
+    strap.ring(0.108, 0.007, BLACK, [0, 0, 0], { seg: 16, tubeSeg: 4, m: M.cloth });
+
+    const bow = new Craft();
     for (const s of [-1, 1]) {
-      c.loft([
-        [0, 0, 0.012, 0.009, 0.016, 0],
-        [0, 0, 0.046, 0.014, 0.036, 0],
-        [0, 0, 0.088, 0.018, 0.052, 0],
-        [0, 0, 0.114, 0.014, 0.044, 0],
-        [0, 0, 0.122, 0.006, 0.022, 0],
-      ], RED, [0, 0, -0.128], { seg: 10, capStart: true, capEnd: true, r: [0, s * HALF_PI, 0], m: M.cloth, wave: [0.14, 4] });
-      // Crisp white polka dots on each wing
-      c.ball([0.009, 0.009, 0.004], WHITE, [s * 0.068, 0.016, -0.145], { lon: 4, lat: 3, m: M.cloth });
-      c.ball([0.009, 0.009, 0.004], WHITE, [s * 0.092, -0.015, -0.141], { lon: 4, lat: 3, m: M.cloth });
+      bow.loft([
+        [0, 0, 0.010, 0.009, 0.015, 0],
+        [0, 0, 0.044, 0.014, 0.034, 0],
+        [0, 0, 0.084, 0.017, 0.048, 0],
+        [0, 0, 0.108, 0.013, 0.042, 0],
+        [0, 0, 0.116, 0.006, 0.020, 0],
+      ], RED, [0, 0, 0], { seg: 10, capStart: true, capEnd: true, r: [0, s * HALF_PI, 0], m: M.cloth, wave: [0.14, 4] });
+      bow.ball([0.0085, 0.0085, 0.004], WHITE, [s * 0.064, 0.015, -0.016], { lon: 4, lat: 3, m: M.cloth });
+      bow.ball([0.0085, 0.0085, 0.004], WHITE, [s * 0.088, -0.014, -0.014], { lon: 4, lat: 3, m: M.cloth });
     }
-    // Snug wrapped central knot
-    c.loft([
-      [0, -0.022, -0.130, 0.018, 0.014, HALF_PI],
-      [0, 0, -0.134, 0.022, 0.018, HALF_PI],
-      [0, 0.022, -0.130, 0.018, 0.014, HALF_PI],
+    bow.loft([
+      [0, -0.020, -0.002, 0.017, 0.013, HALF_PI],
+      [0, 0, -0.005, 0.020, 0.016, HALF_PI],
+      [0, 0.020, -0.002, 0.017, 0.013, HALF_PI],
     ], DARK_RED, [0, 0, 0], { seg: 10, capStart: true, capEnd: true, m: M.cloth });
-    return [c.finish()];
+
+    return [
+      { geo: strap.finish(), name: 'strap' },
+      { geo: bow.finish(), name: 'bow', pos: [0, 0, -0.122] },
+    ];
   },
 
   winter_hat() {
     const c = new Craft();
-    // Chunky vertically ribbed folded knit cuff
     c.lathe([
       [-0.018, 0.156],
       [-0.005, 0.168],
       [0.042, 0.168],
       [0.058, 0.154],
     ], CREAM, [0, 0, 0], { seg: 20, m: M.cloth, wave: [0.045, 20] });
-    // Cozy slightly slouching Nordic-striped knitted dome
     c.loft([
       [0, 0.048, 0, 0.154, 0.158, HALF_PI],
       [0, 0.092, 0.006, 0.150, 0.154, HALF_PI],
@@ -1064,17 +1238,15 @@ const GEOMETRIES = {
       [0, 0.180, 0.032, 0.096, 0.100, HALF_PI - 0.25],
       [0, 0.210, 0.046, 0.046, 0.048, HALF_PI - 0.35],
     ], NAVY, [0, 0, 0], {
-      seg: 16, m: M.cloth, wave: [0.025, 16],
-      colorFn: (row, j) => (row === 1 ? (j % 2 === 0 ? RED : CREAM) : row === 3 ? CREAM : NAVY),
+      seg: 16, hardColor: true, m: M.cloth, wave: [0.025, 16],
+      colorFn: (band, j) => (band === 1 ? (j % 2 === 0 ? RED : CREAM) : band === 2 ? NAVY : band === 3 ? CREAM : NAVY),
     });
-    // Big fluffy warm fur pompom on top
     c.ball(0.052, RED, [0, 0.242, 0.056], { lon: 10, lat: 6, m: M.fur, bump: 0.18 });
-    return [c.finish()];
+    return [{ geo: c.finish() }];
   },
 
   viking_helmet() {
     const c = new Craft();
-    // Forged iron helmet dome
     c.lathe([
       [-0.010, 0.156],
       [0.035, 0.158],
@@ -1083,7 +1255,6 @@ const GEOMETRIES = {
       [0.162, 0.036],
       [0.166, 0],
     ], DARK_METAL, [0, 0, 0], { seg: 16, m: M.metal });
-    // Bronze brow band + raised center spine strip
     c.ring(0.158, 0.014, BRASS, [0, 0.004, 0], { seg: 16, tubeSeg: 4, m: M.gold });
     c.tubePath([
       [0, 0.008, -0.162],
@@ -1093,12 +1264,10 @@ const GEOMETRIES = {
       [0, 0.100, 0.142],
       [0, 0.008, 0.160],
     ], [0.016, 0.010], BRASS, [0, 0, 0], { seg: 4, m: M.gold });
-    // Forged bronze rivets along brow
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * TAU + 0.25;
       c.ball(0.009, GOLD, [Math.cos(a) * 0.168, 0.008, Math.sin(a) * 0.168], { lon: 4, lat: 3, m: M.gold });
     }
-    // Sweeping curved ivory horns with bronze base collars
     const hornCol = (i, _j, n) => (i >= n - 2 ? 0x2c241d : i === 0 ? 0xcab58a : CREAM);
     for (const s of [-1, 1]) {
       c.ring(0.032, 0.010, BRASS, [s * 0.148, 0.072, -0.005], { seg: 8, tubeSeg: 4, r: [0, 0, s * HALF_PI], m: M.gold });
@@ -1111,14 +1280,12 @@ const GEOMETRIES = {
         [s * 0.245, 0.282, -0.028],
       ], [0.030, 0.026, 0.022, 0.016, 0.010, 0.003], CREAM, [0, 0, 0], { seg: 7, m: M.ivory, colorFn: hornCol });
     }
-    return [c.finish()];
+    return [{ geo: c.finish() }];
   },
 
   flower_crown() {
     const c = new Craft();
-    // Braided leafy green vine circlet
     c.ring(0.152, 0.016, 0x2e7d32, [0, 0.016, 0], { seg: 18, tubeSeg: 5, m: M.cloth, wave: [0.16, 9] });
-    // Small meadow leaves tucked around the vine
     for (let i = 0; i < 8; i++) {
       const a = (i / 8) * TAU + 0.2;
       const ca = Math.cos(a), sa = Math.sin(a);
@@ -1126,7 +1293,6 @@ const GEOMETRIES = {
         r: [0, -a + HALF_PI, (i % 2 ? 0.75 : -0.75)], m: M.cloth,
       });
     }
-    // 6 colorful 5-petal meadow blossoms (daisies, poppies, cornflowers, buttercups)
     const blooms = [
       [WHITE, YELLOW],
       [0xe63946, BLACK],
@@ -1148,46 +1314,45 @@ const GEOMETRIES = {
         });
       }
     }
-    return [c.finish()];
+    return [{ geo: c.finish() }];
   },
 
   sleeping_cap() {
     const c = new Craft();
-    // Soft ribbed nightcap forehead cuff
+    // Soft ribbed white cuff
     c.ring(0.150, 0.026, WHITE, [0, 0.006, 0], { seg: 16, tubeSeg: 5, m: M.cloth, wave: [0.12, 16] });
-    // Long drooping pale-blue & white striped nightcap tail curving over left shoulder
+    // Deep dreamy blue nightcap with crisp hard-edged white stripes (predominantly blue!)
+    const stripes = [SLEEP_BLUE, SLEEP_BLUE, WHITE, SLEEP_BLUE, SLEEP_BLUE, WHITE, SLEEP_BLUE, SLEEP_BLUE];
     c.loft([
       [0, 0.012, 0, 0.148, 0.152, HALF_PI],
-      [-0.008, 0.085, 0.012, 0.135, 0.140, HALF_PI + 0.08],
-      [-0.045, 0.155, 0.036, 0.106, 0.110, HALF_PI + 0.35],
-      [-0.112, 0.190, 0.068, 0.074, 0.078, HALF_PI + 0.85],
-      [-0.185, 0.165, 0.095, 0.052, 0.054, HALF_PI + 1.45],
-      [-0.228, 0.095, 0.108, 0.036, 0.038, HALF_PI + 1.95],
-      [-0.236, 0.015, 0.102, 0.024, 0.024, HALF_PI + 2.25],
-      [-0.226, -0.055, 0.088, 0.014, 0.014, HALF_PI + 2.45],
-    ], 0x7ab4e0, [0, 0, 0], {
-      seg: 12, m: M.cloth, wave: [0.05, 5, 0.5],
-      colorFn: (row) => (row % 2 === 0 ? 0x6ea8d8 : WHITE),
+      [-0.004, 0.068, 0.008, 0.140, 0.144, HALF_PI + 0.05],
+      [-0.022, 0.125, 0.022, 0.122, 0.126, HALF_PI + 0.22],
+      [-0.062, 0.168, 0.044, 0.096, 0.100, HALF_PI + 0.55],
+      [-0.125, 0.188, 0.072, 0.070, 0.074, HALF_PI + 1.05],
+      [-0.188, 0.158, 0.096, 0.050, 0.052, HALF_PI + 1.55],
+      [-0.226, 0.092, 0.106, 0.036, 0.038, HALF_PI + 1.98],
+      [-0.236, 0.016, 0.100, 0.024, 0.024, HALF_PI + 2.25],
+      [-0.226, -0.052, 0.088, 0.014, 0.014, HALF_PI + 2.45],
+    ], SLEEP_BLUE, [0, 0, 0], {
+      seg: 12, hardColor: true, m: M.cloth, wave: [0.04, 5, 0.5],
+      colorFn: (band) => stripes[band] ?? SLEEP_BLUE,
     });
-    // Fluffy dangling tassel pompom
-    c.ball(0.036, WHITE, [-0.220, -0.082, 0.084], { lon: 8, lat: 5, m: M.fur, bump: 0.16 });
-    return [c.finish()];
+    c.ball(0.036, WHITE, [-0.220, -0.080, 0.084], { lon: 8, lat: 5, m: M.fur, bump: 0.16 });
+    return [{ geo: c.finish() }];
   },
 
   ski_goggles() {
     const c = new Craft();
-    // Contoured wide wraparound ski-goggle frame + reflective G.glass curved visor
     const M_ = 4, N_ = 9;
     const visor = [], frameTop = [], frameBot = [];
     for (let i = 0; i < M_; i++) {
-      const v = (i / (M_ - 1)) * 2 - 1; // -1 bottom .. +1 top
+      const v = (i / (M_ - 1)) * 2 - 1;
       const row = [];
       for (let j = 0; j < N_; j++) {
-        const u = (j / (N_ - 1)) * 2 - 1; // -1 left .. +1 right
+        const u = (j / (N_ - 1)) * 2 - 1;
         const a = u * 0.72;
         const x = Math.sin(a) * 0.145;
         const z = 0.118 - Math.cos(a) * 0.142;
-        // Subtle nose notch at bottom center
         const notch = v < 0 ? Math.max(0, 1 - Math.abs(u) * 3.5) * 0.016 : 0;
         const y = v * 0.038 + notch;
         row.push([x, y, z]);
@@ -1197,7 +1362,6 @@ const GEOMETRIES = {
       visor.push(row);
     }
     c.ribbon(visor, 0x162438, [0, 0, 0], { thick: 0.008, backColor: BLACK, m: G.glass });
-    // Chunky orange-black foam-padded frame border
     c.tubePath(frameTop, 0.011, ORANGE, [0, 0, 0], { seg: 5, m: M.rubber });
     c.tubePath(frameBot, 0.010, ORANGE, [0, 0, 0], { seg: 5, m: M.rubber });
     for (const s of [-1, 1]) {
@@ -1205,52 +1369,52 @@ const GEOMETRIES = {
       c.tubePath([frameBot[j], [frameBot[j][0] * 1.02, 0, frameBot[j][2] + 0.006], frameTop[j]], 0.011, BLACK, [0, 0, 0], { seg: 5, m: M.rubber });
       c.box([0.014, 0.032, 0.022], BLACK, [s * 0.106, 0, 0.025], { m: M.plastic });
     }
-    // Elastic striped strap wrapping cleanly around the back of the head (+Z)
     const strap = [[], []];
     for (let j = 0; j < 11; j++) {
-      const a = -2.32 + (j / 10) * 4.64; // 0 = dead back (+Z), +-2.32 = side buckles
+      const a = -2.32 + (j / 10) * 4.64;
       const x = Math.sin(a) * 0.145;
       const z = 0.125 + Math.cos(a) * 0.140;
       strap[0].push([x, -0.015, z]);
       strap[1].push([x, 0.015, z]);
     }
     c.ribbon(strap, NAVY, [0, 0, 0], {
-      thick: 0.007, backColor: BLACK, m: M.cloth,
+      thick: 0.007, backColor: BLACK, hardColor: true, m: M.cloth,
       colorFn: (_r, j) => (j % 2 === 0 ? NAVY : ORANGE),
     });
-    return [c.finish()];
+    return [{ geo: c.finish() }];
   },
 
   bell_collar() {
-    const c = new Craft();
-    // Sturdy stitched red leather collar band
-    c.lathe([
-      [-0.024, 0.114],
-      [-0.020, 0.124],
-      [0.020, 0.124],
-      [0.024, 0.114],
+    // Split into collar band (canonical middle-line radius = 0.115: inner 0.105, outer 0.125) + upright hanging bell
+    const collar = new Craft();
+    collar.lathe([
+      [-0.018, 0.105],
+      [-0.014, 0.125],
+      [0.014, 0.125],
+      [0.018, 0.105],
     ], RED, [0, 0, 0], { seg: 18, m: M.leather });
-    // Brass buckle on right side
-    c.box([0.014, 0.048, 0.038], GOLD, [0.126, 0, 0], { m: M.gold });
-    // Brass D-ring hanging at the front (-Z)
-    c.ring(0.018, 0.0055, GOLD, [0, -0.026, -0.128], { xy: true, seg: 10, tubeSeg: 4, m: M.gold });
-    // Gleaming chunky golden bell dangling under the chin
-    c.lathe([
-      [-0.095, 0.044],
-      [-0.088, 0.048],
-      [-0.072, 0.038],
-      [-0.044, 0.030],
-      [-0.030, 0.014],
-      [-0.026, 0],
-    ], GOLD, [0, -0.006, -0.138], { seg: 14, r: [0.12, 0, 0], m: M.gold });
-    // Brass clapper bead peeking out at bottom
-    c.ball(0.014, BRASS, [0, -0.098, -0.148], { lon: 6, lat: 4, m: M.gold });
-    return [c.finish()];
+    collar.box([0.012, 0.036, 0.030], GOLD, [0.126, 0, 0], { m: M.gold });
+
+    const bell = new Craft();
+    bell.ring(0.015, 0.0045, GOLD, [0, -0.008, 0], { xy: true, seg: 10, tubeSeg: 4, m: M.gold });
+    bell.lathe([
+      [-0.086, 0.042],
+      [-0.079, 0.046],
+      [-0.064, 0.036],
+      [-0.038, 0.028],
+      [-0.024, 0.013],
+      [-0.020, 0],
+    ], GOLD, [0, 0, -0.006], { seg: 14, m: M.gold });
+    bell.ball(0.013, BRASS, [0, -0.088, -0.006], { lon: 6, lat: 4, m: M.gold });
+
+    return [
+      { geo: collar.finish(), name: 'collar' },
+      { geo: bell.finish(), name: 'bell', pos: [0, -0.012, -0.125] },
+    ];
   },
 
   cape() {
     const c = new Craft();
-    // Dramatic billowing crimson velvet cape (arches cleanly over hunter's rucksack and animals' backs)
     const M_ = 6, N_ = 7;
     const cloth = [];
     for (let i = 0; i < M_; i++) {
@@ -1267,10 +1431,9 @@ const GEOMETRIES = {
       cloth.push(row);
     }
     c.ribbon(cloth, RED, [0, 0, 0], {
-      thick: 0.014, backColor: DARK_RED, m: M.cloth,
-      colorFn: (row, _j, back) => (row === M_ - 1 ? GOLD : back ? DARK_RED : RED),
+      thick: 0.014, backColor: DARK_RED, hardColor: true, m: M.cloth,
+      colorFn: (band, _j, back) => (band === M_ - 2 ? GOLD : back ? DARK_RED : RED),
     });
-    // High upturned regal collar framing the neck
     const collar = [];
     for (let i = 0; i < 3; i++) {
       const t = i / 2;
@@ -1284,10 +1447,9 @@ const GEOMETRIES = {
       collar.push(row);
     }
     c.ribbon(collar, RED, [0, 0, 0], {
-      thick: 0.011, backColor: GOLD, m: M.cloth,
-      colorFn: (row, _j, back) => (row === 2 ? GOLD : back ? DARK_RED : RED),
+      thick: 0.011, backColor: DARK_RED, hardColor: true, m: M.cloth,
+      colorFn: (band, _j, back) => (band === 1 ? GOLD : back ? DARK_RED : RED),
     });
-    // Golden shoulder medallions + front neck cord
     for (const s of [-1, 1]) {
       c.ball([0.024, 0.024, 0.010], GOLD, [s * 0.132, 0.015, -0.010], { lon: 6, lat: 4, m: M.gold });
     }
@@ -1298,53 +1460,60 @@ const GEOMETRIES = {
       [0.078, -0.012, -0.105],
       [0.132, 0.015, -0.010],
     ], 0.006, GOLD, [0, 0, 0], { seg: 4, m: M.gold });
-    return [c.finish()];
+    return [{ geo: c.finish() }];
   },
 
   monocle() {
-    const c = new Craft();
-    // Gleaming golden monocle rim over the right eye (+X, clears left-eye eyepatches!)
-    c.ring(0.036, 0.0055, GOLD, [0.060, 0, -0.010], { xy: true, seg: 16, tubeSeg: 5, m: M.gold });
-    // Tiny eyelet & delicate curved gold chain trailing gracefully to right temple
-    c.tubePath([
+    // 3 meshes (at most 3 draw calls): eye rim+chain (bodyMaterial), glass pane (lensMaterial), moustache (bodyMaterial, own per-species fit!)
+    const rim = new Craft();
+    rim.ring(0.036, 0.0055, GOLD, [0.060, 0, -0.010], { xy: true, seg: 16, tubeSeg: 5, m: M.gold });
+    rim.tubePath([
       [0.096, 0.002, -0.010],
       [0.114, -0.028, 0.012],
       [0.126, -0.048, 0.048],
       [0.130, -0.034, 0.088],
       [0.126, -0.006, 0.118],
     ], 0.0032, GOLD, [0, 0, 0], { seg: 4, m: M.gold });
-    // Magnificent curled handlebar moustache sitting beneath nose/muzzle
-    c.ball([0.016, 0.013, 0.013], BROWN, [0, -0.056, -0.040], { lon: 6, lat: 4, m: M.fur });
-    for (const s of [-1, 1]) {
-      c.tubePath([
-        [0, -0.056, -0.040],
-        [s * 0.034, -0.054, -0.042],
-        [s * 0.068, -0.064, -0.034],
-        [s * 0.098, -0.066, -0.022],
-        [s * 0.118, -0.048, -0.012],
-        [s * 0.112, -0.028, -0.010],
-      ], [0.015, 0.016, 0.014, 0.011, 0.007, 0.003], BROWN, [0, 0, 0], { seg: 6, m: M.fur });
-    }
-    // Second geometry (2nd draw call): translucent circular glass pane
+
     const pane = new THREE.CircleGeometry(0.034, 14);
     pane.translate(0.060, 0, -0.010);
     pane.computeBoundingBox();
     pane.computeBoundingSphere();
-    return [c.finish(), pane];
+
+    // Curled handlebar moustache centred at its own origin [0, 0, 0] for exact nose/mouth placement per species
+    const stache = new Craft();
+    stache.ball([0.016, 0.013, 0.013], BROWN, [0, 0, 0], { lon: 6, lat: 4, m: M.fur });
+    for (const s of [-1, 1]) {
+      stache.tubePath([
+        [0, 0, 0],
+        [s * 0.034, 0.002, -0.002],
+        [s * 0.068, -0.008, 0.006],
+        [s * 0.098, -0.010, 0.018],
+        [s * 0.118, 0.008, 0.028],
+        [s * 0.112, 0.028, 0.030],
+      ], [0.015, 0.016, 0.014, 0.011, 0.007, 0.003], BROWN, [0, 0, 0], { seg: 6, m: M.fur });
+    }
+    return [
+      { geo: rim.finish(), name: 'rim' },
+      { geo: pane, name: 'lens', glass: true },
+      { geo: stache.finish(), name: 'moustache', pos: [0, -0.072, -0.012] },
+    ];
   },
 };
 
-const getGeometries = memo((id) => GEOMETRIES[id]());
+const getParts = memo((id) => GEOMETRIES[id]());
 
 function buildCosmetic(id, materials) {
-  const geos = getGeometries(id);
+  const parts = getParts(id);
   const bodyMat = resolveBodyMaterial(materials);
+  const glassMat = materials?.lensMaterial ?? materials?.glassMaterial ?? lensMaterial;
   const group = new THREE.Group();
   group.name = `cosmetic:${id}`;
-  group.add(attachLodHooks(new THREE.Mesh(geos[0], bodyMat), true));
-  if (geos[1]) {
-    const glassMat = materials?.lensMaterial ?? materials?.glassMaterial ?? lensMaterial;
-    group.add(attachLodHooks(new THREE.Mesh(geos[1], glassMat), false));
+  for (const part of parts) {
+    const mesh = attachLodHooks(new THREE.Mesh(part.geo, part.glass ? glassMat : bodyMat), !part.glass);
+    if (part.name) mesh.name = part.name;
+    if (part.pos) mesh.position.set(part.pos[0], part.pos[1], part.pos[2]);
+    group.add(mesh);
   }
   return group;
 }
@@ -1406,12 +1575,52 @@ const SLOT_BONE = {
 };
 
 /**
+ * Baked animal bandanas from animals.js (in neck-bone local coordinates: pos - BUILD[s].neck).
+ * Every animal neck item derives its ring directly from these so inner radius stays ~4 % wider than bandana outer radius.
+ */
+const BANDANA = {
+  duck:   { pos: [0,  0.050, -0.012], r: 0.106, h: 0.034, tilt:  0.10 },
+  rabbit: { pos: [0, -0.005,  0.015], r: 0.108, h: 0.034, tilt: -0.50 },
+  wolf:   { pos: [0,  0.030, -0.015], r: 0.212, h: 0.065, tilt: -0.75 },
+  boar:   { pos: [0,  0.040, -0.010], r: 0.325, h: 0.085, tilt: -1.15 },
+  bear:   { pos: [0,  0.040, -0.020], r: 0.400, h: 0.120, tilt: -0.85 },
+};
+
+/**
+ * Computes ring transform from the species' baked bandana so the tube middle line equals bandana outer radius
+ * (inner half sunk into fur, outer half visible) and the lower edge directly touches the bandana's head-side edge.
+ */
+function animalNeckFit(species) {
+  const b = BANDANA[species];
+  const rOut = b.r + b.h * 0.3;                 // bandana outer torus radius (= target middle line of ring tube)
+  const sXZ = rOut / 0.115;                     // canonical middle-line radius of scarf and bell_collar is 0.115
+  const sY = Math.min(sXZ, b.h / 0.036);        // proportional height along neck axis
+  const ct = Math.cos(b.tilt), st = Math.sin(b.tilt);
+  const topEdge = b.h * 0.62;                   // bandana head-side edge along neck +Y
+  const posAt = (shift) => [b.pos[0], b.pos[1] + shift * ct, b.pos[2] + shift * st];
+  const frontAt = (localRadius, shift) => {
+    const r = localRadius * sXZ;
+    return [b.pos[0], b.pos[1] + shift * ct + r * st, b.pos[2] + shift * st - r * ct];
+  };
+  return {
+    pos: posAt(topEdge + 0.014 * sY),
+    rot: [b.tilt, 0, 0],
+    scale: [sXZ, sY, sXZ],
+    shiftFor: (id) => topEdge + (id === 'scarf' ? 0.024 : 0.014) * sY,
+    posAt,
+    frontAt,
+    // Front outer surface of the bandana itself (for bow_tie without strap)
+    bandanaFront: [b.pos[0], b.pos[1] + rOut * st, b.pos[2] - rOut * ct],
+  };
+}
+
+/**
  * Local transform { pos, rot, scale } relative to the target bone for each species.
- * Coordinates come directly from head blobs, eye centres, bandanas and torso lofts in hunterLook.js / animals.js.
+ * Hunter head rim sits on the forehead just above the eyebrows (y = 0.245) now that baked HATS hide on bone 'hat'.
  */
 const FIT = {
   head: {
-    hunter: { pos: [0, 0.305, 0.008],  rot: [0, 0, 0],     scale: [1.14, 1.14, 1.14] },
+    hunter: { pos: [0, 0.245, 0.008],  rot: [0, 0, 0],     scale: [1.04, 1.04, 1.04] },
     duck:   { pos: [0, 0.108, -0.015], rot: [-0.06, 0, 0], scale: [0.64, 0.64, 0.64] },
     rabbit: { pos: [0, 0.108, -0.042], rot: [-0.12, 0, 0], scale: [0.62, 0.62, 0.62] },
     wolf:   { pos: [0, 0.126, -0.058], rot: [-0.08, 0, 0], scale: [0.76, 0.76, 0.76] },
@@ -1427,12 +1636,18 @@ const FIT = {
     bear:   { pos: [0, 0.082, -0.288], rot: [0, 0, 0], scale: [1.78, 1.65, 1.65] },
   },
   neck: {
-    hunter: { pos: [0, 0.505, 0.004],  rot: [0, 0, 0],     scale: [1.18, 1.15, 1.18] },
-    duck:   { pos: [0, 0.052, -0.012], rot: [0.10, 0, 0],  scale: [0.98, 0.95, 0.98] },
-    rabbit: { pos: [0, 0.005, 0.005],  rot: [-0.45, 0, 0], scale: [1.00, 0.95, 1.00] },
-    wolf:   { pos: [0, 0.035, -0.020], rot: [-0.70, 0, 0], scale: [1.92, 1.75, 1.92] },
-    boar:   { pos: [0, 0.035, -0.025], rot: [-1.10, 0, 0], scale: [2.85, 2.50, 2.85] },
-    bear:   { pos: [0, 0.045, -0.030], rot: [-0.82, 0, 0], scale: [3.55, 3.10, 3.55] },
+    hunter: {
+      pos: [0, 0.505, 0.004], rot: [0, 0, 0], scale: [1.10, 1.10, 1.10],
+      shiftFor: () => 0,
+      posAt: () => [0, 0.505, 0.004],
+      frontAt: (localRadius) => [0, 0.505, 0.004 - localRadius * 1.10],
+      bandanaFront: [0, 0.505, -0.124],
+    },
+    duck:   animalNeckFit('duck'),
+    rabbit: animalNeckFit('rabbit'),
+    wolf:   animalNeckFit('wolf'),
+    boar:   animalNeckFit('boar'),
+    bear:   animalNeckFit('bear'),
   },
   back: {
     hunter: { pos: [0, 0.505, 0.040],  rot: [0, 0, 0],     scale: [1.00, 1.00, 1.00] },
@@ -1447,19 +1662,114 @@ const FIT = {
   },
 };
 
-/** Small per-item adjustments so resting-on-top items sit above hunter LOOKS hats and straps hug deeper skulls. */
+/** Small adjustments where anatomy differs from a generic cap (hunter's taller bare crown, kept hat under halo, deeper skull). */
 const ITEM_TWEAK = {
-  head_duck:   { hunter: { pos: [0, 0.060, 0] } },
-  crown:       { hunter: { pos: [0, 0.030, 0] } },
-  flower_crown:{ hunter: { pos: [0, 0.020, 0] } },
-  halo:        { hunter: { pos: [0, 0.035, 0] } },
+  head_duck:   { hunter: { pos: [0, 0.055, 0] } },
+  halo:        { hunter: { pos: [0, 0.052, 0] } },
   ski_goggles: { hunter: { scale: [1.06, 1.04, 1.22] } },
 };
 
-// ---- Attachment & zero-leak lifecycle tracking ------------------------------------------------------------------
+/** Moustache placement directly under the nose / over the mouth in head-bone local coordinates (duck: unbroken over top of bill under nostrils). */
+const MOUSTACHE_FIT = {
+  hunter: { pos: [0, 0.108, -0.188], rot: [0, 0, 0],    scale: 0.92 },
+  duck:   { pos: [0, 0.041, -0.182], rot: [0.22, 0, 0], scale: 0.62 },
+  rabbit: { pos: [0, -0.012, -0.166], rot: [0, 0, 0],   scale: 0.78 },
+  wolf:   { pos: [0, -0.028, -0.332], rot: [0, 0, 0],   scale: 1.05 },
+  boar:   { pos: [0, -0.170, -0.415], rot: [0, 0, 0],   scale: 1.45 },
+  bear:   { pos: [0, -0.098, -0.485], rot: [0, 0, 0],   scale: 1.75 },
+};
+
+/** Uniform scale for gravity-hanging / upright front neck attachments (zero shear). */
+const BOW_SCALE   = { hunter: 1.05, duck: 0.85, rabbit: 0.85, wolf: 1.15, boar: 1.45, bear: 1.90 };
+const BELL_SCALE  = { duck: 0.95, rabbit: 0.95, wolf: 1.45, boar: 1.85, bear: 2.35 };
+const TAIL_SCALE  = { hunter: 1.15, duck: 0.95, rabbit: 0.90, wolf: 1.45, boar: 1.45, bear: 2.10 };
+
+/** Beer-helmet straw vertical drop scale (pivoted at can top) to reach each species' mouth corners outside the eyes. */
+const STRAW_SCALE_Y = { hunter: 1.00, duck: 1.08, rabbit: 1.28, wolf: 1.20, boar: 1.40, bear: 1.32 };
+
+function applyFit(obj, fit, dp = [0, 0, 0], ms = [1, 1, 1]) {
+  obj.position.set(fit.pos[0] + dp[0], fit.pos[1] + dp[1], fit.pos[2] + dp[2]);
+  obj.rotation.set(fit.rot[0], fit.rot[1], fit.rot[2]);
+  obj.scale.set(fit.scale[0] * ms[0], fit.scale[1] * ms[1], fit.scale[2] * ms[2]);
+}
+
+function positionParts(group, id, kind, fit) {
+  const tweak = ITEM_TWEAK[id]?.[kind];
+  const dp = tweak?.pos ?? [0, 0, 0], ms = tweak?.scale ?? [1, 1, 1];
+
+  if (id === 'monocle') {
+    for (const child of group.children) {
+      if (child.name === 'moustache') {
+        const mf = MOUSTACHE_FIT[kind];
+        child.position.set(mf.pos[0], mf.pos[1], mf.pos[2]);
+        child.rotation.set(mf.rot[0], mf.rot[1], mf.rot[2]);
+        child.scale.setScalar(mf.scale);
+      } else {
+        applyFit(child, fit, dp, ms);
+      }
+    }
+    return;
+  }
+
+  // Neck items keep group at identity so rings can scale non-uniformly (sXZ vs sY) while bow/bell/tail stay upright without shear
+  if (id === 'bow_tie' || id === 'scarf' || id === 'bell_collar') {
+    const shift = fit.shiftFor(id);
+    const ringPos = fit.posAt(shift);
+    const frontR = id === 'scarf' ? 0.137 : 0.125;
+    const fp = id === 'bow_tie' ? fit.bandanaFront : fit.frontAt(frontR, shift);
+    for (const child of group.children) {
+      if (child.name === 'strap' && kind !== 'hunter') {
+        // Animals already wear the baked bandana: hide the strap completely
+        child.visible = false;
+        child.position.set(fp[0], fp[1], fp[2]);
+        child.scale.setScalar(1e-4);
+      } else if (child.name === 'bow') {
+        const bs = BOW_SCALE[kind] ?? 1;
+        child.position.set(fp[0], fp[1], fp[2] - 0.011 * bs);
+        child.rotation.set(0, 0, 0);
+        child.scale.setScalar(bs);
+      } else if (child.name === 'tail') {
+        const ts = TAIL_SCALE[kind] ?? 1;
+        child.position.set(fp[0], fp[1], fp[2] - 0.006 * ts);
+        child.rotation.set(0, 0, 0);
+        child.scale.setScalar(ts);
+      } else if (child.name === 'bell') {
+        const bs = BELL_SCALE[kind] ?? 1;
+        child.position.set(fp[0], fp[1], fp[2] - 0.008 * bs);
+        child.rotation.set(0, 0, 0);
+        child.scale.setScalar(bs);
+      } else {
+        child.visible = true;
+        child.position.set(ringPos[0], ringPos[1], ringPos[2]);
+        child.rotation.set(fit.rot[0], fit.rot[1], fit.rot[2]);
+        child.scale.set(fit.scale[0], fit.scale[1], fit.scale[2]);
+      }
+    }
+    return;
+  }
+
+  applyFit(group, fit, dp, ms);
+  if (id === 'beer_helmet') {
+    const straws = group.getObjectByName('straws');
+    if (straws) straws.scale.set(1, STRAW_SCALE_Y[kind] ?? 1, 1);
+  }
+}
+
+// ---- Attachment, baked hunter bone toggling & zero-leak lifecycle tracking --------------------------------------
 
 const attached = new WeakMap(); // actor -> Map<slot, { id, group, dispose }>
 const wrapped = new WeakSet();  // actors whose dispose() already clears cosmetics
+
+/** Hides hunter's baked hat (except for halo), glasses, and neckwear while a cosmetic occupies that slot. */
+function syncHunterBaked(actor, slots) {
+  const { hat, glasses, neckwear } = actor.bones;
+  if (hat) {
+    const head = slots?.get('head');
+    setShown(hat, !head || head.id === 'halo');
+  }
+  if (glasses) setShown(glasses, !slots?.has('eyes'));
+  if (neckwear) setShown(neckwear, !slots?.has('neck'));
+}
 
 /**
  * Attaches cosmetic `id` to the right bone of `actor` (hunter or animal), replacing any item in the same slot.
@@ -1474,6 +1784,7 @@ export function attachCosmetic(actor, id) {
       for (const entry of [...slots.values()]) entry.dispose();
       attached.delete(actor);
     }
+    syncHunterBaked(actor, null);
     return null;
   }
   const item = BY_ID.get(id);
@@ -1501,16 +1812,12 @@ export function attachCosmetic(actor, id) {
   if (slots.has(item.slot)) slots.get(item.slot).dispose();
 
   const group = item.build();
-  const tweak = ITEM_TWEAK[id]?.[kind];
-  const dp = tweak?.pos ?? [0, 0, 0];
-  const ms = tweak?.scale ?? [1, 1, 1];
-  group.position.set(fit.pos[0] + dp[0], fit.pos[1] + dp[1], fit.pos[2] + dp[2]);
-  group.rotation.set(fit.rot[0], fit.rot[1], fit.rot[2]);
-  group.scale.set(fit.scale[0] * ms[0], fit.scale[1] * ms[1], fit.scale[2] * ms[2]);
+  positionParts(group, id, kind, fit);
   bone.add(group);
 
   let alive = true;
   const entry = {
+    id,
     group,
     dispose() {
       if (!alive) return;
@@ -1518,8 +1825,10 @@ export function attachCosmetic(actor, id) {
       group.removeFromParent();
       if (slots.get(item.slot) === entry) slots.delete(item.slot);
       if (slots.size === 0 && attached.get(actor) === slots) attached.delete(actor);
+      syncHunterBaked(actor, attached.get(actor));
     },
   };
   slots.set(item.slot, entry);
+  syncHunterBaked(actor, slots);
   return entry;
 }
