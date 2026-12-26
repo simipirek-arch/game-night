@@ -1,14 +1,48 @@
 // WebAudio playback v2: positional one-shots with distance lowpass, explosion ducking,
 // voice limit, compressor (no clipping), truck engine, chainsaw idle/rev/load loops, heartbeat and playful music loops.
+import { LOUD, MASTER, hearing, loudness, stepLevel } from '../game/samples.js';
 import { renderAll, engineLoop, sawLoop, heartbeatLoop, ambientLoop, ambientEvents, MUSIC_NAMES, SOUND_NAMES } from './sounds.js';
 
 const MAX_VOICES = 32;
-const MAX_HEARING = 160; // metres
 const RATE = 24000; // fast synthesis (< 200 ms unlock) while preserving crisp transients up to 12 kHz
-const LOUD = /^(boom|shot_|roar|howl|quake|horn|flip|sawnoff)/;
+/** Loudness (RMS of the loudest 50 ms) of what is only synthesized, next to shots of 0.12 (submachine gun) to 0.38 (big rifle). */
+const LEVELS = {
+  boom: 0.42, quake: 0.36, flip: 0.28, roar: 0.36, howl: 0.24, growl: 0.2, horn: 0.2, truck_hit: 0.26,
+  shot_railgun: 0.3, shot_ducknade: 0.2, shot_crossbow: 0.09, shot_c4: 0.1, shot_mine: 0.1, shot_egg: 0.1, shot_dynamite: 0.1, shot_flamer: 0.09,
+  saw_start: 0.13, saw_stop: 0.1, dive: 0.16, tough: 0.16, dig: 0.13, squeak: 0.15, quack: 0.18, oink: 0.18, bite: 0.17, kick: 0.2, stun: 0.16, splash: 0.15,
+  hurt: 0.17, down: 0.17, revive: 0.13, low_hp: 0.13, hit: 0.13, headshot: 0.15, kill_confirm: 0.14,
+  round_start: 0.15, round_end: 0.14, win: 0.15, lose: 0.14, buy: 0.11, cash: 0.13, denied: 0.11, pickup: 0.11, land: 0.12, jump: 0.05, slide: 0.07, tick: 0.09,
+};
+const MAKEUP = 0.846, CLIP_RANGE = 4; // measured for the settings in createLimiter()
 const DUCKING = /^(boom|quake)$/;
 const MUSIC_SET = new Set(MUSIC_NAMES);
 const NAMES = new Set(SOUND_NAMES);
+
+/**
+ * Keeps the sum of all sounds under full scale: a compressor that touches loud moments only, and behind it a curve that
+ * rounds off what is too fast for the compressor. Returns the node to connect to.
+ */
+export function createLimiter(ctx) {
+  const compressor = ctx.createDynamicsCompressor();
+  compressor.threshold.value = -4;
+  compressor.knee.value = 4;
+  compressor.ratio.value = 12;
+  compressor.attack.value = 0.002;
+  compressor.release.value = 0.16;
+  // Browsers make a compressed signal louder again by a fixed amount (0.6 of the reduction at full scale): take that back.
+  const even = ctx.createGain();
+  even.gain.value = MAKEUP;
+  const clip = ctx.createWaveShaper(), curve = new Float32Array(4097), knee = 0.8, top = 0.97;
+  for (let i = 0; i < curve.length; i++) {
+    const x = (i / 2048 - 1) * CLIP_RANGE, a = Math.abs(x);
+    curve[i] = Math.sign(x) * (a < knee ? a : knee + (top - knee) * Math.tanh((a - knee) / (top - knee)));
+  }
+  clip.curve = curve;
+  // The curve covers -1..1: scale larger peaks into it.
+  even.gain.value /= CLIP_RANGE;
+  compressor.connect(even).connect(clip).connect(ctx.destination);
+  return compressor;
+}
 
 export function createAudio() {
   let ctx = null;
@@ -38,12 +72,12 @@ export function createAudio() {
     return buffer;
   };
 
-  function createPanner(pos, loud, destination) {
+  function createPanner(pos, ref, destination, roll = 1) {
     const panner = ctx.createPanner();
     panner.panningModel = 'equalpower';
     panner.distanceModel = 'inverse';
-    panner.refDistance = loud ? 12 : 4;
-    panner.rolloffFactor = 1;
+    panner.refDistance = ref;
+    panner.rolloffFactor = roll;
     place(panner, pos);
     panner.connect(destination);
     return panner;
@@ -101,7 +135,7 @@ export function createAudio() {
     voice.panner?.disconnect();
   }
 
-  function playBuffer(buffer, { pos, vol = 1, rate = 1, loud = false, dist = 0, limit = MAX_HEARING, bypassDuck = false }) {
+  function playBuffer(buffer, { pos, vol = 1, rate = 1, ref = 4, roll = 1, dist = 0, air = 14, bypassDuck = false }) {
     if (voices.length >= MAX_VOICES) {
       const oldest = voices[0];
       oldest.source.onended = null;
@@ -112,7 +146,7 @@ export function createAudio() {
     source.buffer = buffer;
     source.playbackRate.value = rate;
     const gain = ctx.createGain();
-    gain.gain.value = Math.min(1.2, Math.max(0, vol));
+    gain.gain.value = Math.min(1.5, Math.max(0, vol));
 
     const bus = bypassDuck ? master : duckBus;
     let last = source;
@@ -121,14 +155,13 @@ export function createAudio() {
     if (pos && dist > 14) {
       lpFilter = ctx.createBiquadFilter();
       lpFilter.type = 'lowpass';
-      const t = Math.min(1, (dist - 14) / Math.max(1, limit - 14));
-      lpFilter.frequency.value = 11000 * (1100 / 11000) ** t;
+      lpFilter.frequency.value = Math.max(900, 20000 / (1 + (dist - 8) / air));
       lpFilter.Q.value = 0.7;
       last.connect(lpFilter);
       last = lpFilter;
     }
     last.connect(gain);
-    const panner = pos ? createPanner(pos, loud, bus) : null;
+    const panner = pos ? createPanner(pos, ref, bus, roll) : null;
     gain.connect(panner ?? bus);
 
     const voice = { source, gain, filter: lpFilter, panner };
@@ -151,15 +184,14 @@ export function createAudio() {
       }
       return;
     }
-    const loud = LOUD.test(name);
-    const limit = loud ? MAX_HEARING * 2 : MAX_HEARING / 2;
+    const { ref, limit, air, roll } = hearing(name);
     const dist = pos ? Math.hypot(pos[0] - listener.pos[0], pos[1] - listener.pos[1], pos[2] - listener.pos[2]) : 0;
     if (pos && dist > limit) return;
     const isExplosion = DUCKING.test(name);
     if (isExplosion) duckUnder(dist);
     const buffer = variants[Math.floor(Math.random() * variants.length)];
     playBuffer(buffer, {
-      pos, vol, loud, dist, limit,
+      pos, vol: vol * buffer.level * stepLevel(name, dist, !!pos), ref, dist, air, roll,
       bypassDuck: isExplosion,
       rate: rate ?? 0.96 + Math.random() * 0.08,
     });
@@ -256,7 +288,7 @@ export function createAudio() {
     if (!motor) {
       const gain = ctx.createGain();
       gain.gain.value = 0;
-      const panner = createPanner(pos ?? listener.pos, false, duckBus);
+      const panner = createPanner(pos ?? listener.pos, 8, duckBus);
       motor = { gain, panner, source: loopSource(toBuffer(engineLoop(RATE)), gain, panner), rate: 0 };
     }
     place(motor.panner, pos ?? listener.pos);
@@ -265,7 +297,7 @@ export function createAudio() {
     if (Math.abs(rate - motor.rate) > 0.02) {
       motor.rate = rate;
       motor.source.playbackRate.setTargetAtTime(rate, ctx.currentTime, 0.12);
-      motor.gain.gain.setTargetAtTime(0.32 + pace * 0.34, ctx.currentTime, 0.12);
+      motor.gain.gain.setTargetAtTime(0.11 + pace * 0.09, ctx.currentTime, 0.12);
     }
   }
 
@@ -293,7 +325,7 @@ export function createAudio() {
       filter.Q.value = 1.1;
       const gain = ctx.createGain();
       gain.gain.value = 0;
-      const panner = pos ? createPanner(pos, false, duckBus) : null;
+      const panner = pos ? createPanner(pos, 6, duckBus) : null;
       source.connect(filter).connect(gain).connect(panner ?? duckBus);
       source.start();
       entry = { source, filter, gain, panner, load: -1 };
@@ -306,7 +338,7 @@ export function createAudio() {
       const now = ctx.currentTime;
       const rate = 0.78 + clamped * 0.72;
       const cutoff = 1100 + clamped * 3700;
-      const vol = 0.24 + clamped * 0.44;
+      const vol = 0.18 + clamped * 0.24; // heard for minutes: under the shots, over the ambience
       entry.source.playbackRate.setTargetAtTime(rate, now, 0.07);
       entry.filter.frequency.setTargetAtTime(cutoff, now, 0.07);
       entry.gain.gain.setTargetAtTime(vol, now, 0.07);
@@ -334,7 +366,7 @@ export function createAudio() {
     if (Math.abs(clamped - heart.intensity) > 0.03) {
       heart.intensity = clamped;
       const now = ctx.currentTime;
-      heart.gain.gain.setTargetAtTime(0.12 + clamped * 0.48, now, 0.14);
+      heart.gain.gain.setTargetAtTime(0.08 + clamped * 0.2, now, 0.14);
       heart.source.playbackRate.setTargetAtTime(0.86 + clamped * 0.48, now, 0.18);
     }
   }
@@ -348,27 +380,23 @@ export function createAudio() {
     const Context = window.AudioContext ?? window.webkitAudioContext;
     if (!Context) return;
     ctx = new Context({ latencyHint: 'interactive' });
-    const compressor = ctx.createDynamicsCompressor();
-    compressor.threshold.value = -12;
-    compressor.knee.value = 8;
-    compressor.ratio.value = 10;
-    compressor.attack.value = 0.002;
-    compressor.release.value = 0.18;
-    compressor.connect(ctx.destination);
-
     master = ctx.createGain();
-    master.gain.value = volume;
-    master.connect(compressor);
+    master.gain.value = volume * MASTER;
+    master.connect(createLimiter(ctx));
 
     duckBus = ctx.createGain();
     duckBus.gain.value = 1;
     duckBus.connect(master);
 
     musicGain = ctx.createGain();
-    musicGain.gain.value = musicVolume * 0.45;
+    musicGain.gain.value = musicVolume * 0.6;
     musicGain.connect(duckBus);
 
-    bank = new Map([...renderAll(RATE)].map(([name, variants]) => [name, variants.map(toBuffer)]));
+    bank = new Map([...renderAll(RATE)].map(([name, variants]) => [name, variants.map((data) => {
+      const buffer = toBuffer(data), want = LEVELS[name];
+      buffer.level = want ? want / (loudness(data, RATE) || 1) : 1;
+      return buffer;
+    })]));
     applyListener();
     if (ctx.state === 'suspended') ctx.resume();
     if (ambientId) startAmbient();
@@ -393,11 +421,11 @@ export function createAudio() {
     },
     setVolume(value) {
       volume = Math.min(1, Math.max(0, Number(value) || 0));
-      if (master) master.gain.setTargetAtTime(volume, ctx.currentTime, 0.02);
+      if (master) master.gain.setTargetAtTime(volume * MASTER, ctx.currentTime, 0.02);
     },
     setMusicVolume(value) {
       musicVolume = Math.min(1, Math.max(0, Number(value) || 0));
-      if (musicGain) musicGain.gain.setTargetAtTime(musicVolume * 0.45, ctx.currentTime, 0.04);
+      if (musicGain) musicGain.gain.setTargetAtTime(musicVolume * 0.6, ctx.currentTime, 0.04);
     },
   };
 }

@@ -1,6 +1,6 @@
 // Sound of the game: recorded samples where they are loaded, else the synthesized sounds of the audio module.
 // Also plays names that the audio module may not have yet: unknown ones are skipped or replaced, without a warning.
-import { AMBIENCE, createSamples } from './samples.js';
+import { AMBIENCE, MASTER, createSamples } from './samples.js';
 
 /** Sounds added in version 2 and what is heard while neither samples nor the audio module know them (null = nothing). */
 const NEW = {
@@ -51,7 +51,7 @@ export function withSamples(synth) {
       limiter.release.value = 0.2;
       limiter.connect(ctx.destination);
       out = master = ctx.createGain();
-      master.gain.value = volume;
+      master.gain.value = volume * MASTER;
       master.connect(limiter);
     }
     samples.attach(ctx, out);
@@ -94,7 +94,7 @@ export function withSamples(synth) {
     },
     setVolume(value) {
       volume = Math.min(1, Math.max(0, value));
-      if (master) master.gain.setTargetAtTime(volume, samples.context.currentTime, 0.02);
+      if (master) master.gain.setTargetAtTime(volume * MASTER, samples.context.currentTime, 0.02);
       quietly(() => synth.setVolume(value));
     },
   });

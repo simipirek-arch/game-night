@@ -3,9 +3,26 @@
 import { SOUNDS } from '../assets/manifest.js';
 
 const BASE = 'assets/';
-const MAX_HEARING = 160;   // metres, as in ui/audio.js
 const SPATIAL = 24, FLAT = 12;
-const LOUD = /^(boom|shot_|roar|howl|quake|horn|flip)/;
+export const LOUD = /^(boom|shot_|sawnoff|nail|roar|howl|quake|horn|flip)/;
+/** The volume slider at 100 % gives this gain; the limiter behind it takes care of the peaks. */
+export const MASTER = 1;
+
+/**
+ * How a sound spreads: ref = metres within which it is at full volume, limit = metres beyond which it is not heard,
+ * air = how slowly the highs get lost,
+ * roll = how fast it gets quieter. Shots tell the direction across a map of 512 m, steps end at about 25 m.
+ */
+export function hearing(name) {
+  if (name.startsWith('step_')) return STEP_HEARING;
+  return LOUD.test(name) ? LOUD_HEARING : NEAR_HEARING;
+}
+const STEP_HEARING = { ref: 6, limit: 28, air: 20 }, LOUD_HEARING = { ref: 18, roll: 0.6, limit: 450, air: 40 }, NEAR_HEARING = { ref: 5, limit: 90, air: 14 };
+/** Steps of others are louder than the own ones and fade out before their limit. */
+export function stepLevel(name, distance, others) {
+  if (!others || !name.startsWith('step_')) return 1;
+  return 1.6 * Math.min(1, (STEP_HEARING.limit - distance) / 10);
+}
 
 /** Loudness = loudest 50 ms (RMS) of the synthesized sound each name replaces, so both kinds are equally loud. */
 const r = (loudness, ...layers) => ({ loudness, layers });
@@ -43,9 +60,9 @@ export const RECIPES = {
   reload_bolt: r(0.07, ['bolt_click'], ['reload_shell', 1, 1, 0.4], ['bolt_click', 0.85, 1, 1.0]),
   empty: r(0.048, ['bolt_click', 1.2]),
   shell: r(0.04, ['shell_drop', 1, 1, 0.25]),
-  cash: r(0.2, ['cash']),
+  cash: r(0.13, ['cash']),
   click: r(0.041, ['ui_click']),
-  denied: r(0.2, ['ui_error']),
+  denied: r(0.11, ['ui_error']),
   boom: r(0.424, ['explosion']),
   throw: r(0.122, ['swing', 0.85]),
   whoosh: r(0.09, ['swing', 0.65]),
@@ -53,19 +70,19 @@ export const RECIPES = {
   swing_heavy: r(0.15, ['swing', 0.68]),
   hit_flesh: r(0.2, ['hit_flesh']),
   stab: r(0.2, ['hit_flesh', 1.3], ['hit_metal', 1.8, 0.2]),
-  chop: r(0.26, ['hit_flesh', 0.76], ['step_wood', 0.6, 0.6]),
-  bat_hit: r(0.26, ['hit_flesh', 0.85], ['step_wood', 0.75, 0.8]),
-  kick: r(0.22, ['hit_flesh', 0.68]),
+  chop: r(0.23, ['hit_flesh', 0.76], ['step_wood', 0.6, 0.6]),
+  bat_hit: r(0.23, ['hit_flesh', 0.85], ['step_wood', 0.75, 0.8]),
+  kick: r(0.2, ['hit_flesh', 0.68]),
   clang: r(0.184, ['clang']),
   reflect: r(0.24, ['clang', 1.35], ['swing', 1, 0.5]),
-  stun: r(0.22, ['clang', 0.72]),
+  stun: r(0.16, ['clang', 0.72]),
   hit_metal: r(0.16, ['hit_metal']),
   ricochet: r(0.1, ['hit_metal', 1.7]),
   truck_hit: r(0.3, ['hit_metal', 0.6], ['explosion', 1.8, 0.5]),
   splash: r(0.15, ['splash']),
-  wolf_growl: r(0.3, ['wolf_growl']),
-  bear_growl: r(0.34, ['bear_growl']),
-  roar: r(0.5, ['bear_growl', 0.8], ['bear_growl', 0.62, 0.7, 0.12]),
+  wolf_growl: r(0.2, ['wolf_growl']),
+  bear_growl: r(0.22, ['bear_growl']),
+  roar: r(0.36, ['bear_growl', 0.8], ['bear_growl', 0.62, 0.7, 0.12]),
   oink: r(0.22, ['boar_grunt']),
   step_snow: r(0.074, ['step_snow']),
   step_stone: r(0.061, ['step_stone']),
@@ -175,9 +192,10 @@ export function createSamples() {
   /** False when this name has no loaded sample. */
   function play(name, { pos, vol = 1, rate } = {}) {
     if (!ctx || !has(name)) return false;
-    const recipe = RECIPES[name], loud = LOUD.test(name) || name === 'sawnoff';
+    const recipe = RECIPES[name], { ref, limit, air, roll = 1 } = hearing(name);
     const distance = pos ? Math.hypot(pos[0] - listener[0], pos[2] - listener[2]) : 0;
-    if (distance > (loud ? MAX_HEARING * 2 : MAX_HEARING / 2)) return true;
+    if (distance > limit) return true;
+    vol *= stepLevel(name, distance, !!pos);
     const pitch = rate ?? 0.95 + Math.random() * 0.1;
     for (const [sample, speed = 1, share = 1, delay = 0] of recipe.layers) {
       const variants = bank.get(sample);
@@ -188,9 +206,9 @@ export function createSamples() {
       // Never above full scale, however quiet the recording is on average.
       v.gain.gain.value = Math.min(recipe.loudness * s.norm * share, 1 / s.peak) * vol;
       if (pos) {
-        v.panner.refDistance = loud ? 12 : 4;
+        v.panner.refDistance = ref; v.panner.rolloffFactor = roll;
         place(v.panner, pos);
-        v.filter.frequency.value = distance < 8 ? 20000 : Math.max(900, 20000 / (1 + (distance - 8) / 14)); // the air swallows the highs
+        v.filter.frequency.value = distance < 8 ? 20000 : Math.max(900, 20000 / (1 + (distance - 8) / air)); // the air swallows the highs
       }
       source.connect(v.gain);
       source.start(ctx.currentTime + delay);
@@ -253,7 +271,7 @@ export function createSamples() {
       const panner = ctx.createPanner();
       panner.panningModel = 'equalpower';
       panner.distanceModel = 'inverse';
-      panner.refDistance = 4;
+      panner.refDistance = 8;
       panner.connect(out);
       place(panner, pos ?? listener);
       motor = { panner, loops: [loop('engine_idle', panner), loop('engine_drive', panner)], pace: -1 };
@@ -261,7 +279,7 @@ export function createSamples() {
       if (start) {
         const source = ctx.createBufferSource(), gain = ctx.createGain();
         source.buffer = start.buffer;
-        gain.gain.value = 0.2 * start.norm;
+        gain.gain.value = 0.09 * start.norm;
         source.connect(gain).connect(panner);
         source.start();
       }
@@ -271,8 +289,8 @@ export function createSamples() {
     if (Math.abs(pace - motor.pace) > 0.02) { // called every frame: only schedule real changes
       motor.pace = pace;
       const [idle, drive] = motor.loops, mix = Math.min(1, pace * 2.5), t = ctx.currentTime;
-      idle.gain.gain.setTargetAtTime(idle.level(0.14 * (1 - mix)), t, 0.12);
-      drive.gain.gain.setTargetAtTime(drive.level((0.14 + pace * 0.1) * mix), t, 0.12);
+      idle.gain.gain.setTargetAtTime(idle.level(0.05 * (1 - mix)), t, 0.12);
+      drive.gain.gain.setTargetAtTime(drive.level((0.055 + pace * 0.035) * mix), t, 0.12);
       idle.source.playbackRate.setTargetAtTime(1 + pace * 0.8, t, 0.12);
       drive.source.playbackRate.setTargetAtTime(0.8 + pace * 0.8, t, 0.12);
     }
