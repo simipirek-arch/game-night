@@ -1,22 +1,22 @@
 // The hunter's first-person arms and boot. One skinned mesh: two gloved hands in several grips plus forearms.
-import { G } from '../materials.js';
+import { G, M } from '../materials.js';
 import { blob, limb } from '../organic.js';
 import { memo } from '../rig.js';
 import { buildRemote } from '../weapons/explosives.js';
 import { GunRig } from '../weapons/gunRig.js';
 import { C } from '../weapons/parts.js';
-import { fist } from './hands.js';
+import { fist, tips } from './hands.js';
 
-const GLOVE = 0xb07f3c, PALM = 0x6b4527, PAD = 0x33241b, CUFF = 0xddd3bb, SLEEVE = 0x6f8447, PATCH = 0x3b2a1e, THREAD = 0xd9b98a;
+const GLOVE = 0xb98a4a, PALM = 0x8a5f38, SKIN = 0xf0b48e, NAIL = 0xffdcc8, PAD = 0x33241b, CUFF = 0xddd3bb, SLEEVE = 0x6f8447, PATCH = 0x3b2a1e, THREAD = 0xd9b98a;
 const PADDING = [14, 0.5, 0], WOOL = [16, 0.95, 0];
 
-/** Leather glove: worn on the knuckles, a darker palm, padded back of the hand. */
-const glove = (b, prims, s, palm) => b.organic(prims, { cell: 0.0082 }, (p, n, prim, out) => { const inside = palm(n, s); out.c.setHex(prim.pad ? PAD : inside > 0.35 ? PALM : GLOVE); out.m = prim.pad ? PADDING : G.hide; out.wear = prim.pad ? 0.4 : 0.35; });
+/** Fingerless leather glove: worn on the knuckles, a darker palm, padded back of the hand; the bare fingers tell the hand from the gun. */
+const glove = (b, prims, s, palm) => b.organic(prims, { cell: 0.0082 }, (p, n, prim, out) => { if (prim.bare) { out.c.setHex(SKIN); out.m = M.skin; out.wear = 0; return; } const inside = palm(n, s); out.c.setHex(prim.pad ? PAD : inside > 0.35 ? PALM : GLOVE); out.m = prim.pad ? PADDING : G.hide; out.wear = prim.pad ? 0.4 : 0.35; });
 const stitches = (b, points) => b.fine(() => { for (let i = 0; i < points.length - 1; i++) { const p = points[i], q = points[i + 1]; for (let k = 0; k < 4; k++) { const at = (t) => p.map((v, j) => v + (q[j] - v) * t); b.path([at(k / 4), at(k / 4 + 0.15)], 0.0007, THREAD, [0, 0, 0], { sharp: true, m: G.cloth }); } } });
 
 function closed(b, name, s) {
   glove(b, [...fist(name, s, { size: 1.02, thick: 0.0122 }), Object.assign(limb(name, [s * 0.0435, 0.024, 0.02], [s * 0.0435, -0.028, 0.02], 0.0085, 0.0085, { k: 0.003 }), { pad: true })], s, (n) => -n[0] * s);
-  b.on(name);
+  b.on(name); b.ball([0.0024, 0.0058, 0.0074], NAIL, [-s * 0.0376, 0.0462, -0.0185], { m: M.skin });
   for (let i = 0; i < 4; i++) b.ball([0.0062, 0.0085, 0.0085], PAD, [s * 0.0402, 0.0345 - i * 0.0235, -0.0125], { m: PADDING }); // knuckle guards
   b.fine(() => { for (let i = 0; i < 4; i++) b.box([0.003, 0.0135, 0.012], PAD, [s * 0.0345, 0.034 - i * 0.0235, -0.028], { r: [0, s * 0.42, 0], bevel: 0.0012, m: PADDING }); });
   stitches(b, [[s * 0.0502, 0.027, 0.0152], [s * 0.0504, 0.0, 0.0152], [s * 0.0502, -0.031, 0.0152]]); stitches(b, [[s * 0.0502, 0.027, 0.0248], [s * 0.0504, 0.0, 0.0248], [s * 0.0502, -0.031, 0.0248]]);
@@ -25,8 +25,9 @@ function closed(b, name, s) {
 /** Open hand under a horizontal forend that runs along Z through the bone's origin. */
 function cradle(b) {
   const prims = [blob('cradleL', [-0.003, -0.043, 0.004], [0.034, 0.018, 0.05], { k: 0.02 }), Object.assign(blob('cradleL', [-0.012, -0.0595, 0.016], [0.018, 0.005, 0.026], { k: 0.003 }), { pad: true })];
-  for (let i = 0; i < 4; i++) { const z = -0.036 + i * 0.0243; prims.push(limb('cradleL', [0.02, -0.044, z], [0.0395, -0.02, z - 0.001], 0.0128, 0.0122, { k: 0.006 }), limb('cradleL', [0.0395, -0.02, z - 0.001], [0.034, 0.012, z - 0.002], 0.0122, 0.0105, { k: 0.005 })); }
-  prims.push(limb('cradleL', [-0.018, -0.044, 0.024], [-0.04, -0.018, 0.012], 0.0155, 0.0135, { k: 0.012 }), limb('cradleL', [-0.04, -0.018, 0.012], [-0.037, 0.013, -0.004], 0.0135, 0.0112, { k: 0.005 }));
+  for (let i = 0; i < 4; i++) { const z = -0.036 + i * 0.0243; prims.push(limb('cradleL', [0.02, -0.044, z], [0.0395, -0.02, z - 0.001], 0.0128, 0.0122, { k: 0.006 }), ...tips(limb('cradleL', [0.0395, -0.02, z - 0.001], [0.034, 0.012, z - 0.002], 0.0122, 0.0105, { k: 0.004 }))); }
+  prims.push(limb('cradleL', [-0.018, -0.044, 0.024], [-0.04, -0.018, 0.012], 0.0155, 0.0135, { k: 0.012 }), ...tips(limb('cradleL', [-0.04, -0.018, 0.012], [-0.037, 0.013, -0.004], 0.0135, 0.0112, { k: 0.005 })));
+  b.on('cradleL'); b.ball([0.0024, 0.0072, 0.0062], NAIL, [-0.0475, 0.013, -0.004], { m: M.skin });
   glove(b, prims, 1, (n) => n[1]);
   b.on('cradleL'); b.fine(() => { for (let i = 0; i < 4; i++) b.ball([0.0045, 0.0085, 0.0085], PAD, [0.05, -0.021, -0.037 + i * 0.0243], { m: PADDING }); });
 }

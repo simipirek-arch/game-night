@@ -209,6 +209,9 @@ const REFLECTION = `
 #if defined(RE_IndirectDiffuse)
 { // light caught in fur and cloth at grazing angles
   float rim = pow(1.0 - clamp(dot(geometryViewDir, geometryNormal), 0.0, 1.0), 3.0);
+  #ifdef VIEW_MODEL // what the player holds stays readable with the sun in front of him
+    reflectedLight.indirectDiffuse += material.diffuseColor * max(0.0, 0.5 - dot(irradiance, vec3(0.3333)) * RECIPROCAL_PI) * (0.62 + 0.3 * geometryNormal.y);
+  #endif
   reflectedLight.indirectDiffuse += sFuzz * rim * material.diffuseColor * (irradiance * RECIPROCAL_PI + 0.12) * 1.1;
 }
 #endif
@@ -231,6 +234,7 @@ transformed += normalize(normal + vec3(0.0, -0.35, 0.75) * shell.x * shell.x) * 
 `;
 
 function patch(material, { view = false, shell = false } = {}) {
+  if (view) material.defines = { ...material.defines, VIEW_MODEL: '' };
   if (shell) material.defines = { ...material.defines, FUR_SHELL: '' };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, { tSurface: { value: surfaceTexture() }, tDecal: { value: decalTexture() }, uHeat: view ? viewHeat : { value: 0 } });

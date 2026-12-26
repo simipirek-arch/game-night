@@ -11,7 +11,7 @@ import { animalViewModel } from './animalHands.js';
 
 // Resting place of the gun's grip in camera space, and its distance when aiming.
 const HOLD = {
-  pistol: { hip: [0.13, -0.165, -0.47], yaw: 0.05, aimZ: -0.46 },
+  pistol: { hip: [0.135, -0.172, -0.48], yaw: 0.05, aimZ: -0.46 },
   rifle: { hip: [0.15, -0.195, -0.4], yaw: 0.045, aimZ: -0.31 },
   heavy: { hip: [0.17, -0.33, -0.42], yaw: 0.05, aimZ: -0.5 },
   throw: { hip: [0.19, -0.17, -0.5], yaw: 0, aimZ: -0.5 },
@@ -310,7 +310,10 @@ class ViewModel {
     } else {
       this.left.position.fromArray(def.fore);
       if (def.foreHand === 'top') this.left.rotation.set(0, 0, -Math.PI / 2);
-      if (def.hold === 'pistol' && !def.foreHand) this.left.position.x -= 0.006;
+      if (def.hold === 'pistol' && !def.foreHand) { // from the hip with one hand; the other one comes up to aim and to reload
+        const away = 1 - Math.max(smoothstep(this.#aim, 0.05, 0.8), reload > 0 ? plateau(reload, 0, 1, 0.12) : 0);
+        this.left.position.x -= 0.006 + away * 0.2; this.left.position.y -= away * 0.3; this.left.position.z += away * 0.12;
+      }
     }
   }
 
