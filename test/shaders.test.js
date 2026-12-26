@@ -1,5 +1,5 @@
 // Direct3D (Chrome on Windows) gives a fragment shader 16 textures. The ground needs the most: count them where they are declared.
-// What the driver really gets, for all programs, is measured by test/gpu-limits.mjs in a browser.
+// What the driver really gets, for all programs, is measured by tools/gpu-limits.mjs in a browser.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

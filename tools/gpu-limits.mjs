@@ -1,7 +1,7 @@
 // Do all shaders fit into a real graphics card? Chrome on Windows (Direct3D 11) gives a shader 16 textures, the software renderer of
 // a test machine 32: too many show only at the players', as things that are not drawn. This loads the maps in a browser, draws the
 // world, people, guns, effects and the post-processing and counts what every program that was linked uses.
-//   node test/gpu-limits.mjs [maps] [qualities] [--break=<text>]     e.g. city,bay high   needs `npm run build` and Playwright
+//   node tools/gpu-limits.mjs [maps] [qualities] [--break=<text>]     e.g. city,bay high   needs `npm run build` and Playwright
 // (installed anywhere: PLAYWRIGHT=/path/to/node_modules/playwright). --break makes all fragment shaders with that text fail to
 // compile, to see the plain materials of client/render/map/plain.js at work. Not a part of `node --test`.
 import http from 'node:http';
