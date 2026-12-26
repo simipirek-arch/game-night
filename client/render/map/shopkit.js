@@ -82,4 +82,27 @@ export function shopkit(m, p, ctx) {
   neonDuck(m, 0.15, y + 2.0, z, 2.5);
 }
 function duck(m, x, y, z, s) { m.ball('plain', x, y + s * 0.7, z, s, 0xf6c92e, 0.8, 7); m.ball('plain', x, y + s * 1.65, z + s * 0.35, s * 0.58, 0xf6c92e, 1, 7); m.tube('plain', [x, y + s * 1.6, z + s * 0.8], [x, y + s * 1.55, z + s * 1.25], s * 0.24, s * 0.12, 5, 0xe8701e); }
-export const SHOP_PROPS = { shopkit };
+
+/** What dresses the buying post in the middle of a map, see fitCore. Origin at the foot of the front wall, +z towards the customers. */
+function shopfit(m, p, ctx) {
+  const r = rng(p.i * 31 + 9), c = p.c, snow = ctx.city, ay = 2.42, out = 1.05, W = 1.35;
+  for (const h of p.hatches) {
+    m.box('plain', h, 0.98, 0.03, 2.5, 1.2, 0.07, 0x5b3a1c); m.box('glow', h, 1.06, 0.055, 2.3, 1.0, 0.05, 0xc98a44); m.box('wood', h, 0.9, 0.17, 2.7, 0.07, 0.34, 0xd3a064, { bottom: true });
+    for (const y of [1.06, 1.55]) { m.box('wood', h, y, 0.12, 2.3, 0.03, 0.12, 0x7b5230, { bottom: true }); for (let k = 0; k < 11; k++) if (r() < 0.85) { const t = 0.16 + r() * 0.18, x = h - 1.04 + k * 0.208, col = [0xd8442e, 0x5e8a3a, 0xe0a526, 0xf4ead0, 0x39789a][Math.floor(r() * 5)]; if (r() < 0.6) m.cyl('plain', x, y + 0.03, 0.13, 0.065, t, col, 7); else m.box('plain', x, y + 0.03, 0.13, 0.15, t, 0.1, col); } }
+    duck(m, h + (h < 0 ? -0.95 : 0.95), 0.97, 0.22, 0.13); m.cyl('metal', h + 0.2, 0.97, 0.22, 0.12, 0.1, 0xb98a2a, 8, 0.05); m.tube('metal', [h + 0.2, 1.07, 0.22], [h + 0.2, 1.1, 0.22], 0.17, 0.17, 12, 0xe8c25a);
+    for (let k = 0; k < 6; k++) {
+      const x0 = h - W + (k * W) / 3, x1 = x0 + W / 3, xm = (x0 + x1) / 2, col = k % 2 ? CREAM : c, y1 = ay - 0.3;
+      both(m, 'cloth', [[x0, y1, out], [x1, y1, out], [x1, ay, 0.03], [x0, ay, 0.03]], col);
+      both(m, 'cloth', [[x0 + 0.03, y1 - 0.12, out + 0.01], [xm, y1 - 0.2, out + 0.01], [x1 - 0.03, y1 - 0.12, out + 0.01], [x1, y1, out], [x0, y1, out]], shade(col, 0.94));
+      if (snow && r() < 0.75) m.box('plain', xm, ay - 0.1, 0.3, x1 - x0 + 0.02, 0.09, 0.5, SNOW);
+    }
+    for (const s of [-1, 1]) m.tube('plain', [h + s * W, ay - 0.62, 0.04], [h + s * W, ay - 0.32, out - 0.04], 0.022, 0.022, 4, IRON, { caps: false });
+    hang(m, h - 0.6, ay - 0.16, 0.6, 0.1, c); hang(m, h + 0.6, ay - 0.16, 0.6, 0.1, c);
+    for (let k = 0; k < 3; k++) { const x = h - 0.8 + k * 0.8; m.cyl('wood', x, 0, 0.27, 0.2, 0.32, 0xb98a52, 9, 0.25); for (let e = 0; e < 6; e++) m.ball('plain', x + (r() - 0.5) * 0.3, 0.34 + r() * 0.05, 0.27 + (r() - 0.5) * 0.3, 0.08, [0xd8442e, 0x8a9a3a, 0xe0a526][k], 1, 5); }
+  }
+  const [y, z] = p.duck;
+  for (const s of [-1.7, 1.7]) m.box('metal', s, y - 0.5, z, 0.1, 1.2, 0.1, IRON);
+  neonDuck(m, 0, y + 0.75, z, 1.9);
+}
+
+export const SHOP_PROPS = { shopkit, shopfit };

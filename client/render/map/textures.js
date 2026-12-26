@@ -890,11 +890,11 @@ export function signAtlas(signs) {
 }
 /** Board of several lines: 'HEAD|name ... price|...', written in chalk. */
 function priceBoard(g, s, x, y, w, h) {
-  const [head, ...rows] = s.text.split('|'), font = (px, bold) => { g.font = `${bold ? 800 : 600} ${px}px "Trebuchet MS", "Segoe UI", sans-serif`; }, m = w * 0.07, step = (h * 0.7) / rows.length;
-  font(h * 0.15, true); g.fillStyle = '#ffd86b'; g.fillText(head, x + w / 2, y + h * 0.15); g.fillRect(x + w * 0.2, y + h * 0.235, w * 0.6, Math.max(1, h * 0.008));
+  const [head, ...rows] = s.text.split('|'), font = (px, bold) => { g.font = `${bold ? 800 : 600} ${px}px "Trebuchet MS", "Segoe UI", sans-serif`; }, m = h * 0.09 + w * 0.045, step = (h * 0.66) / rows.length;
+  font(h * 0.15, true); const long = g.measureText(head).width; if (long > w - 2 * m) font((h * 0.15 * (w - 2 * m)) / long, true); g.fillStyle = '#ffd86b'; g.fillText(head, x + w / 2, y + h * 0.17); g.fillRect(x + w * 0.2, y + h * 0.235, w * 0.6, Math.max(1, h * 0.008));
   rows.forEach((row, i) => {
-    const [name, price = ''] = row.split(' ... '), yy = y + h * 0.31 + step * i; let px = Math.min(step * 0.66, h * 0.11); font(px);
-    const wide = g.measureText(name + price).width; if (wide > w - 2.6 * m) { px *= (w - 2.6 * m) / wide; font(px); }
+    const [name, price = ''] = row.split(' ... '), yy = y + h * 0.33 + step * i; let px = Math.min(step * 0.66, h * 0.11); font(px);
+    const wide = g.measureText(name + price).width; if (wide > w - 2.35 * m) { px *= (w - 2.35 * m) / wide; font(px); }
     g.fillStyle = s.fg; g.textAlign = 'left'; g.fillText(name, x + m, yy); const a = x + m + g.measureText(name).width + 6;
     g.fillStyle = '#ffb765'; g.textAlign = 'right'; g.fillText(price, x + w - m, yy); const b = x + w - m - g.measureText(price).width - 6;
     g.fillStyle = 'rgba(255,255,255,.4)'; for (let q = a; q < b; q += px * 0.4) g.fillRect(q, yy + px * 0.28, 2, 2);

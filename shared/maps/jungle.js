@@ -8,6 +8,7 @@ import { createKit, heightGrid, smooth, lerp, curve, distToPath } from './kit.js
 import { createTown } from './town.js';
 import { createWild, levels, nearestY, pad, routes, wayField } from './wild.js';
 import { BAMBOO, CABINS, COURTS, DISTRICTS, LOTS, MASSIF, build as districts, wilderness } from './jungleDistricts.js';
+import { fitCore } from './shopkit.js';
 
 const HALF = 256, C = 82, CORE = 84;
 const PI = Math.PI;
@@ -269,6 +270,7 @@ function camp(k) {
   k.house(x - 7, z - 17, x + 5, z - 11.5, 3.2, 2.2, 'x', 0xa87747, { mat: 'logs', roofC: 0x7d8a4a, y: G });
   k.sign(x - 1, G + 3.2, z - 11.42, 2, 8, 0.95, 'VÝKUP ZVĚŘINY', '#5b3a1c', '#ffe7a8', { border: true });
   k.prop('door', x - 1, G, z - 11.46, PI, { c: 0x5b3a1c });
+  fitCore(k, x - 1, G, z - 11.46, 1, { duck: [5.5, -2.8], joke: 'PEŘÍ ÚČTUJEME ZVLÁŠŤ' });
   k.crate(x + 6, z - 13, 1.5, G); k.crate(x + 5.9, z - 14.6, 1.6, G); k.box(x + 5.1, G, z - 16.6, x + 6.7, G + 2.5, z - 15.4, 'crate', 0xc9935a);
   // Shredder and grill on the east side
   k.prop('shredder', x + 12.2, G, z - 2, PI / 2); k.local(x + 12.2, z - 2, 1, -1.8, G, -1.4, 1.8, G + 2.3, 1.4, 'metal');

@@ -8,6 +8,7 @@ import { curve3 } from './parts.js';
 import { createTown } from './town.js';
 import { LANDMARKS } from './lots.js';
 import { createWild, levels, nearestY, pad, routes, wayField } from './wild.js';
+import { fitCore } from './shopkit.js';
 
 const HALF = 256, CORE = 90, PI = Math.PI, V = 2, TOP = 30; // height of the valley floor and of the upper plateau
 const SHOP = { x: 69, z: 52 };
@@ -242,6 +243,7 @@ function camp(k, p) {
   p.house(x - 8, z - 18, x + 4, z - 11.6, 3.2, 2.6, 'x', 0xa87747, { mat: 'logs', roofC: 0xeef3fb, y: V, snow: true });
   k.sign(x - 2, V + 3.15, z - 11.12, 2, 8, 0.95, 'VÝKUP ZVĚŘINY', '#24465c', '#fff4d8', { border: true });
   k.prop('door', x - 2, V, z - 11.56, PI, { c: 0x5b3a1c });
+  fitCore(k, x - 2, V, z - 11.5, 3, { duck: [5.95, -3.3], joke: 'MEDVĚDA ODLOŽTE TIŠE, SPÍ' });
   k.box(x + 4.1, V, z - 17.4, x + 6.2, V + 1.5, z - 12.4, 'logs', 0xa87747, { top: ['plain', 0xf4f8ff] }); k.crate(x + 5.2, z - 14, 1.5, V + 1.5);
   k.prop('shredder', x + 12.2, V, z - 2, PI / 2); k.local(x + 12.2, z - 2, 1, -1.8, V, -1.4, 1.8, V + 2.3, 1.4, 'metal');
   k.prop('grill', x + 11.6, V, z + 4.5, PI / 2); k.local(x + 11.6, z + 4.5, 1, -1.1, V, -0.45, 1.1, V + 1, 0.45, 'metal');

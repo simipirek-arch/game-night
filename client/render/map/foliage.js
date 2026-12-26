@@ -163,7 +163,7 @@ fir(m, r) {
     for (let i = 0; i < 8; i++) card(m, [(r() - 0.5) * 1.1, 1.18 + r() * 0.12, (r() - 0.5) * 1.1], [0, -1, 0], 0.65, CELL.leaf, lin(WHITE), r);
   },
   clump(m, r) { cluster(m, r, [0, 0, 0], 0.4, 0.9, 13, 0.8, CELL.leaf, 0x4f6f36, 0x9dbb5c); },
-  ivy(m, r) { for (let i = 0; i < 11; i++) { const x = (r() - 0.5) * 0.75, y = (r() - 0.5) * 0.75, s = 0.24 + r() * 0.12, z = 0.03 + r() * 0.12, a = r() * 6.28, u = Math.cos(a) * s, v = Math.sin(a) * s, n = [(r() - 0.5) * 0.7, 0.35 + r() * 0.3, 0.85], L = CELL.leaf, c = mix(0x4c6c34, 0xa4c062, r()); m.poly('leaf', [[x - u + v, y - v - u, z], [x + u + v, y + v - u, z + 0.05], [x + u - v, y + v + u, z + 0.09], [x - u - v, y - v + u, z + 0.02]], [[L[0], L[1]], [L[2], L[1]], [L[2], L[3]], [L[0], L[3]]], c, [n, n, n, n]); } },
+  ivy(m, r) { for (let i = 0; i < 11; i++) { const x = (r() - 0.5) * 0.75, y = (r() - 0.5) * 0.75, s = 0.24 + r() * 0.12, z = 0.03 + r() * 0.12, a = r() * 6.28, u = Math.cos(a) * s, v = Math.sin(a) * s, n = [(r() - 0.5) * 0.7, 0.35 + r() * 0.3, 0.85], L = CELL.leaf, c = mix(0x3e4e34, 0x74824c, r()); m.poly('leaf', [[x - u + v, y - v - u, z], [x + u + v, y + v - u, z + 0.05], [x + u - v, y + v + u, z + 0.09], [x - u - v, y - v + u, z + 0.02]], [[L[0], L[1]], [L[2], L[1]], [L[2], L[3]], [L[0], L[3]]], c, [n, n, n, n]); } },
   fern(m, r) { for (let i = 0; i < 10; i++) frond(m, [0, 0.08, 0], i * 0.628 + r() * 0.28, 1.1 + r() * 0.48, 0.34, 1.08 + r() * 0.32, 0.92 + r() * 0.28, CELL.fern, 0x3b6e30, 0xb8da62, 3); },
   bigleaf(m, r) { for (let i = 0; i < 8; i++) { const a = i * 0.785 + r() * 0.4, k = i % 2 ? 0.78 : 1.12; tube(m, [0, 0, 0], [Math.cos(a) * 0.3 * k, 0.75 * k, Math.sin(a) * 0.3 * k], 0.03, 0.02, 3, 0x5c8038); frond(m, [Math.cos(a) * 0.3 * k, 0.75 * k, Math.sin(a) * 0.3 * k], a, 0.98, 0.29, 0.62, 0.85, CELL.solid, 0x377a3c, 0xa2cf58, 4); } },
   jungleBush(m, r) { for (const [x, y, z, s] of [[0, 0.72, 0, 0.84], [0.6, 0.5, 0.3, 0.58], [-0.45, 0.45, 0.45, 0.52]]) cluster(m, r, [x, y, z], s, 0.85, 16, 1.02, CELL.leaf, 0x346630, 0xb2d456); },
@@ -264,17 +264,19 @@ function hedgeLeaves(map) {
 
 /** Ivy that climbs up the outer walls of houses, from a corner or from the middle. */
 function ivy(map) {
-  const out = [], r = rng(29), jungle = map.id === 'jungle';
+  const out = [], r = rng(29), jungle = map.id === 'jungle', signs = map.props.filter((p) => p.type === 'sign' || p.type === 'shopfit');
   for (const p of map.props) {
     if (p.type !== 'box' || !p.trim || p.far || p.sy < 2.6 || p.y > map.heightAt(p.x, p.z) + 0.6) continue;
     for (let side = 0; side < 4; side++) {
       const x = side % 2 === 0, L = x ? p.sx : p.sz, d = (x ? p.sz : p.sx) / 2 + 0.06, f = side < 2 ? 1 : -1;
       if (L < 3 || r() > (jungle ? 0.5 : 0.26)) continue;
-      const mid = (r() < 0.6 ? (r() < 0.5 ? -1 : 1) * (L / 2 - 0.6) : (r() - 0.5) * L * 0.6), wide = 0.9 + r() * 1.3, high = Math.min(p.sy - 0.2, 1.8 + r() * 4.5), n = Math.round(wide * high * 2.6), c = lin(jungle ? 0x4f8a36 : map.id === 'dogpark' ? 0xa8642c : 0x4f7a34);
+      const mid = (r() < 0.6 ? (r() < 0.5 ? -1 : 1) * (L / 2 - 0.6) : (r() - 0.5) * L * 0.6), wide = 0.9 + r() * 1.3, high = Math.min(p.sy - 0.2, 1.8 + r() * 4.5), n = Math.round(wide * high * 2.6), c = lin(jungle ? 0x5a8442 : map.id === 'dogpark' ? 0xa8642c : 0x5a7840);
+      const near = signs.filter((q) => Math.hypot(q.x - p.x, q.z - p.z) < 14 && (x ? Math.abs(q.z - (p.z + f * d)) : Math.abs(q.x - (p.x + f * d))) < 0.5);
       for (let i = 0; i < n; i++) {
         const v = r(), a = mid + (r() + r() - 1) * wide * (1 - v * 0.62), k = 0.8 + r() * 0.4;
         if (Math.abs(a) > L / 2) continue;
-        out.push({ x: p.x + (x ? a : f * d), y: p.y + 0.15 + v * high, z: p.z + (x ? f * d : a), ry: x ? (f > 0 ? 0 : Math.PI) : f * Math.PI / 2, s: 0.75 + r() * 0.5, v: i % 2, tint: c.map((q) => q * 5.2 * k) });
+        const wx = p.x + (x ? a : f * d), wz = p.z + (x ? f * d : a); if (near.some((q) => Math.hypot(q.x - wx, q.z - wz) < (q.w ?? 8) / 2 + 0.45)) continue; // the writing stays readable
+        out.push({ x: p.x + (x ? a : f * d), y: p.y + 0.15 + v * high, z: p.z + (x ? f * d : a), ry: x ? (f > 0 ? 0 : Math.PI) : f * Math.PI / 2, s: 0.75 + r() * 0.5, v: i % 2, tint: c.map((q) => q * 4.2 * k) });
       }
     }
   }

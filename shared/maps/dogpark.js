@@ -9,6 +9,7 @@ import { gadgetsOf } from './gadgets.js';
 import { createKit, heightGrid, smooth, lerp } from './kit.js';
 import { createParts, curve3, flatten, roadField } from './parts.js';
 import { createTown } from './town.js';
+import { fitCore } from './shopkit.js';
 
 const HALF = 256, CORE = 80, PI = Math.PI, G = 0.6, WATER = 0;
 const SHOP = { x: 57, z: -53 };
@@ -143,6 +144,7 @@ function camp(k, p) {
   p.house(x - 8, z - 17.6, x + 4, z - 11.6, 3.2, 2.2, 'x', 0xe0b070, { mat: 'wood', roofC: RED, y: G, over: 0.3 });
   k.sign(x - 2, G + 2.75, z - 11.5, 2, 8, 0.8, 'VÝKUP ZVĚŘINY', '#7c1f1f', '#fff4d8', { border: true });
   k.prop('door', x - 2, G, z - 11.56, PI, { c: BLUE });
+  fitCore(k, x - 2, G, z - 11.56, 0, { duck: [5.5, -3.04], joke: 'PES NENÍ ÚLOVEK. ANI SOUSEDŮV.' });
   k.crate(x + 5.2, z - 13, 1.5, G); k.crate(x + 5.2, z - 14.6, 1.6, G); k.box(x + 4.4, G, z - 17, x + 6.2, G + 2.6, z - 15.4, 'crate', 0xc9935a);
   k.prop('shredder', x + 12.2, G, z - 2, PI / 2); k.local(x + 12.2, z - 2, 1, -1.8, G, -1.4, 1.8, G + 2.3, 1.4, 'metal');
   k.prop('grill', x + 11.6, G, z + 4.5, PI / 2); k.local(x + 11.6, z + 4.5, 1, -1.1, G, -0.45, 1.1, G + 1, 0.45, 'metal');

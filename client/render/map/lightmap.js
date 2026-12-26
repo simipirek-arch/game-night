@@ -8,7 +8,7 @@ import { roofRaster } from './props.js';
 const SOURCES = {
   lm_lantern: [0xffc878, -0.3, 6.5, 0.9], lm_chandelier: [0xffc070, -0.8, 8, 1.2], lampion: [0xffb050, -0.2, 7.5, 1.1], crystal: ['c', 0.8, 6.5, 0.8], lm_cave_crystals: ['c', 0.9, 7, 0.9],
   campfire: [0xff8a30, 0.6, 7, 1.2], lm_campfire: [0xff8a30, 0.6, 7, 1.2], torch: [0xff9a38, 1.9, 6, 0.9], lm_torch: [0xff9438, 0.5, 6, 0.9], lm_fire_bowl: [0xff8a30, 1.2, 7, 1.1], lm_brazier: [0xff8a30, 1.1, 7, 1.1], lm_tiled_stove: [0xff9a48, 0.9, 6, 0.9],
-  shopkit: [0xffc070, 1.9, 6, 0.9], stall: [0xffc070, 1.9, 4.5, 0.7], busStop: [0xe8f0ff, 2.2, 4, 0.7], lm_mall_kiosk: [0xffd8a0, 2.4, 7, 1], lamp: [0xffb860, 4.6, 7, 0.45], lamp2: [0xffb860, 4.1, 7, 0.45], xmasTree: [0xffc060, 3, 12, 0.7],
+  shopkit: [0xffc070, 1.9, 6, 0.9], shopfit: [0xffc070, 1.9, 6, 0.9], stall: [0xffc070, 1.9, 4.5, 0.7], busStop: [0xe8f0ff, 2.2, 4, 0.7], lm_mall_kiosk: [0xffd8a0, 2.4, 7, 1], lamp: [0xffb860, 4.6, 7, 0.45], lamp2: [0xffb860, 4.1, 7, 0.45], xmasTree: [0xffc060, 3, 12, 0.7],
 };
 const FALLBACK = [0xffd2a0, 5.5, 0.42]; // rooms without any light
 
@@ -16,7 +16,7 @@ export function createLightmap(map) {
   const n = Math.min(1024, map.half * 4), k = n / (map.half * 2), sum = new Float32Array(n * n * 4), roofed = roofRaster(map), at = (v) => Math.floor((v + map.half) * k), lights = [], weight = new Float32Array(n * n);
   for (const p of map.props) {
     const s = SOURCES[p.type]; if (!s) continue;
-    if (p.type === 'shopkit') { const f = p.ry; lights.push([p.x + Math.sin(f) * 1.3, p.y + s[1], p.z + Math.cos(f) * 1.3, s[2], s[3], lin(s[0])]); continue; }
+    if (p.type === 'shopkit' || p.type === 'shopfit') { const f = p.ry; lights.push([p.x + Math.sin(f) * 1.3, p.y + s[1], p.z + Math.cos(f) * 1.3, s[2], s[3], lin(s[0])]); continue; }
     lights.push([p.x, p.y + s[1], p.z, s[2], s[3], lin(s[0] === 'c' ? p.c ?? 0x4ef0a8 : s[0])]);
   }
   // Covered places far from all of these

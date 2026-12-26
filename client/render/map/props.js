@@ -631,7 +631,8 @@ export function roofRaster(map) {
 
 /** breathe = optional, returns a promise; awaited every few milliseconds, so that a big map does not block the page. */
 export async function buildProps(m, map, ctx, breathe = null) {
-  snowy = !!ctx.city; ctx.posters = map.id !== 'jungle'; ctx.roofed = roofRaster(map); ctx.ponds = map.props.filter(isPond);
+  // A landmark alone, as in its test, has neither ground nor colliders
+  snowy = !!ctx.city; ctx.posters = map.id !== 'jungle'; ctx.roofed = map.colliders ? roofRaster(map) : () => false; ctx.groundType ??= () => null; ctx.heightAt ??= () => 0; ctx.ponds = map.props.filter(isPond);
   let since = performance.now();
   for (const p of map.props) {
     const f = builderOf(p.type);

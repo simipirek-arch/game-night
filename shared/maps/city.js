@@ -7,6 +7,7 @@ import { WATER, districts, outerHeight, streets as roadsAround } from './cityDis
 import { gadgetsOf } from './gadgets.js';
 import { createKit, heightGrid, smooth } from './kit.js';
 import { createTown } from './town.js';
+import { fitCore } from './shopkit.js';
 
 const HALF = 256, CORE = 80;
 const PI = Math.PI;
@@ -176,6 +177,7 @@ function butcher(k) {
   k.house(28, -54, 50, -48.5, 4.8, 0, 'x', 0xf0e6da, { mat: 'plaster', roofC: 0x8a8f98 });
   k.sign(39, 4.1, -48.42, 2, 13, 1.35, 'VÝKUPNA ZVĚŘINY', '#8c1d18', '#fff2cf');
   k.prop('gate', 34, 0, -48.44, PI, { w: 4, h: 3 }); k.prop('gate', 44, 0, -48.44, PI, { w: 4, h: 3 });
+  fitCore(k, 39, 0, -48.44, 0, { duck: [5.35, -0.3], joke: 'TREFILI JSTE VRATA? 50 Kč', hatches: [0], boards: [-2.25, 2.25], size: [1.2, 1.6] });
   // Yard walls; openings to the south (32..45) and to the east (-44..-32)
   k.wall(23, -53, 23, -21.5, 2.4, 'brick', B, 0.2, snow); k.wall(23, -53, 28, -53, 2.4, 'brick', B, 0.2, snow); k.wall(50, -53, 54, -53, 2.4, 'brick', B, 0.2, snow);
   k.wall(23, -21.5, 32, -21.5, 2.4, 'brick', B, 0.2, snow); k.wall(45, -21.5, 54, -21.5, 2.4, 'brick', B, 0.2, snow);
