@@ -138,13 +138,12 @@ export function createUI(root) {
   profile.onChange(paintBadges); paintBadges();
   /** "Nová čepice!" for everything unlocked since the last time. */
   function announceHats() {
-    const ids = profile.news(), cards = ids.slice(0, 3).map((id, i) => {
-      const card = el('div', 'hat-card', el('span', 'hat-card-icon', HAT.get(id).icon), el('div', null, el('b', null, 'Nová čepice!'), el('span', null, hatName(id)), el('small', null, ids.length > 3 && i === 2 ? `a k tomu ${ids.length - 3} další, vše v šatníku` : 'Vezmi si ji v šatníku.')));
-      card.style.animationDelay = `${i * 0.25}s, ${9 + i * 0.25}s`;
-      card.addEventListener('animationend', (e) => { if (e.animationName === 'hat-out') card.remove(); });
-      return card;
-    });
-    hatNews.append(...cards);
+    const ids = profile.news();
+    if (!ids.length) return ids;
+    const names = ids.slice(0, 3).map(hatName).join(', ') + (ids.length > 3 ? ` a ještě ${ids.length - 3}` : '');
+    const card = el('div', 'hat-card', el('span', 'hat-card-icon', ids.slice(0, 3).map((id) => HAT.get(id).icon).join('')), el('div', null, el('b', null, ids.length > 1 ? 'Nové čepice!' : 'Nová čepice!'), el('span', null, names), el('small', null, ids.length > 1 ? 'Čekají na tebe v šatníku.' : 'Čeká na tebe v šatníku.')));
+    card.addEventListener('animationend', (e) => { if (e.animationName === 'hat-out') card.remove(); });
+    hatNews.replaceChildren(card);
     return ids;
   }
 

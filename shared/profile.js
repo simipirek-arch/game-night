@@ -15,7 +15,7 @@ export const BESTS = ['longest', 'bestMulti', 'lifeS'];
 const OWN = ['matches', 'awards', 'way', 'time']; // way = metres on foot and on the truck, time = seconds
 const NUMBERS = [...SUMS, ...BESTS, ...OWN], IS_BEST = new Set(BESTS);
 const TABLES = { wins: Object.keys(MODES), guns: [...Object.keys(WEAPONS), ...Object.keys(ANIMAL_WEAPONS), 'kick'], as: KINDS }; // wins per mode, damage per weapon, seconds per body
-const MAX = 1e9, MAX_LAST = 20, MAX_DONE = 80, MAX_OPEN = 6, MAX_PARTS = 12;
+const MAX = 1e9, MAX_LAST = 20, MAX_DONE = 120, MAX_OPEN = 6, MAX_PARTS = 12;
 export const STALE = 10 * 60_000;    // a dropped player can come back for a minute, a paused room lives for two
 export const FULL_MATCH = 180;       // seconds after which a match counts as played even if it was left or stopped
 const ID = /^[0-9a-f]{12}$/, KEY = /^[A-Za-z0-9-]{1,40}$/;

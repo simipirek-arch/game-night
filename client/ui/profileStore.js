@@ -35,6 +35,15 @@ export function createProfileStore() {
     return [...out.values()].sort((a, b) => b.at - a.at).slice(0, MAX_FRIENDS);
   };
 
+  // Two tabs that write in the same millisecond can lose one of the two changes. A finished match is therefore looked up again a moment
+  // later (at another moment in each tab) and added if it is missing.
+  let sure = [], sureTimer = 0;
+  function makeSure(msg) {
+    sure.push(msg);
+    clearTimeout(sureTimer);
+    sureTimer = setTimeout(() => { const l = sure, p = load(); sure = []; if (l.filter((m) => record(p, m, Date.now())).length) { write(PROFILE, p); tell(); } }, 300 + Math.random() * 1200);
+  }
+
   const store = {
     /** fn() after every change, also one of another tab. */
     onChange(fn) { listeners.push(fn); },
@@ -48,6 +57,7 @@ export function createProfileStore() {
       if (!record(p, msg, Date.now())) return false;
       write(PROFILE, p);
       tell();
+      if (msg.end === true) makeSure(msg);
       return msg.end === true;
     },
     export: () => exportCode(load()),
