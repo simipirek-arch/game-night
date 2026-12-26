@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { addWild } from '../server/ai.js';
 import { FakeSocket, setup } from './fixtures.js';
+import { soak } from './soak.js';
 
 test('a hurt wolf retreats although no hunter is left, and later calms down', () => {
   const h = setup(2);
@@ -52,3 +53,10 @@ test('who leaves on purpose frees the place at once and may come back under the 
   h.step(1);
   assert.deepEqual(h.errors, []);
 });
+
+for (const [people, bots] of [[8, 0], [3, 5]]) {
+  test(`minutes of random play in all modes: ${people} people, ${bots} bots`, () => {
+    const s = soak({ minutes: 9, seed: 20 + people, people, bots, matchLimit: 2.5 });
+    assert.ok(s.matches >= 3 && Object.keys(s.modes).length >= 3, JSON.stringify(s.modes));
+  });
+}

@@ -24,7 +24,7 @@ class Client extends FakeSocket {
     this.raw.length = 0;
     for (const m of this.msgs) {
       this.count++;
-      if (m.t === 'R' || m.t === 'r' || m.players && m.truck) this.R = m; else if (m.t === 'welcome') { this.id = m.id; this.token = m.token; } else if (m.t === 'ev') for (const e of m.l) if (e.t === 'spawn' && e.id === this.id) this.spawn = e.p;
+      if (m.t === 'R' || m.t === 'r' || m.players && m.truck) this.R = m; else if (m.t === 'C') this.C = m.list; else if (m.t === 'W') this.W = m.list; else if (m.t === 'S') this.S = m; else if (m.t === 'welcome') { this.id = m.id; this.token = m.token; } else if (m.t === 'ev') for (const e of m.l) if (e.t === 'spawn' && e.id === this.id) this.spawn = e.p;
     }
     this.msgs.length = 0;
   }
@@ -112,7 +112,18 @@ function bringTogether(g, random) {
 /** Do the clients know what the server knows? */
 function compare(room, clients) {
   const g = room.game;
-  if (!g || g.dirtyR || g.dirtyMoney) return;
+  if (!g) return;
+  const list = (l) => l.map((x) => `${x.id}/${x.where}/${x.by ?? x.slot ?? ''}`).sort().join(' '), here = [...g.players.values()].filter((p) => p.online && (p.st === 'alive' || p.st === 'down')).map((p) => p.id).sort().join();
+  for (const c of clients) {
+    if (c.readyState !== 1 || !c.C) continue;
+    if (!g.dirtyC && list(c.C) !== list([...g.carcasses.values()].map((x) => ({ ...x, by: x.where === 'carried' ? x.by : null })))) throw new Error(`${c.name}: carcasses ${list(c.C)}`);
+    if (!g.dirtyW && c.W.map((w) => w.id).join() !== [...g.wildlife.keys()].join()) throw new Error(`${c.name}: wildlife ${c.W.map((w) => w.id)}`);
+    if (c.S && !c.bufferedAmount && c.S.ts === Math.round(g.now)) {
+      if (c.S.a.filter((r) => r[0] < 100).map((r) => r[0]).sort().join() !== here) throw new Error(`${c.name} sees ${c.S.a.map((r) => r[0])} instead of ${here}`);
+      for (const [id, x, y, z] of c.S.a) { const a = g.actor(id); if (id < 100 && Math.hypot(a.pos[0] - x, a.pos[1] - y, a.pos[2] - z) > 0.05) throw new Error(`${c.name}: ${id} is somewhere else`); }
+    }
+  }
+  if (g.dirtyR || g.dirtyMoney) return;
   const plain = (R) => JSON.stringify({ ...R, t: 0, scores: 0, objective: 0, boss: 0, wave: 0, label: 0, players: R.players.map((p) => ({ ...p, ping: 0, bounty: 0, hp: 0, money: 0 })) }, (k, v) => (v === null ? undefined : v));
   const want = plain(JSON.parse(JSON.stringify(g.stateR())));
   for (const c of clients) {
@@ -147,6 +158,7 @@ export function soak({ minutes = 20, seed = 1, people = 4, bots = 4, matchLimit 
         return;
       }
       if (c.player.sock !== c) throw new Error('two sockets for one player');
+      if (random() < 0.001) c.bufferedAmount = c.bufferedAmount ? 0 : 20000; // a slow line: no snapshots for a while
       if (random() < 0.0005) c.sleepUntil = clock.ms + random() * 60000;
       if (!(clock.ms < c.sleepUntil)) act(room, c.player, c, random, clock.ms);
     });
