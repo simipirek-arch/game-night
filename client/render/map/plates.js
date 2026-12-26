@@ -4,7 +4,7 @@ import { rng } from '../../../shared/rng.js';
 import { lin, mix, shade } from './mesh.js';
 import { PALETTES } from './props-maps.js';
 
-const UP = [0, 1, 0], blueish = (c) => (c & 255) > ((c >> 16) & 255) + 28;
+const UP = [0, 1, 0], blueish = (c) => (c & 255) > ((c >> 16) & 255) + 28 && (c & 255) > ((c >> 8) & 255); // mint green is a carpet, not water
 const GROUND = { city: 0xe9eef8, mountains: 0xeaf1fa, jungle: 0x6b6a3c };
 
 /** Water among them. */
@@ -14,7 +14,7 @@ export const isPond = (p) => p.type === 'box' && p.mat === 'plain' && isPlate(p)
 export const isPlate = (p) => p.sy < 0.05 && p.sx > 2.5 && p.sz > 2.5 && (p.mat === 'plain' || p.mat === 'stone' || p.mat === 'moss' || p.mat === 'concrete');
 
 export function plate(m, p, ctx) {
-  const water = p.mat === 'plain' && blueish(p.c), ice = water && ctx.city, H = (x, z) => ctx.heightAt(p.x + x, p.z + z) - p.y, r = rng((Math.round(p.x * 7 + p.z * 31 + p.sx * 3) >>> 0) + 5);
+  const water = p.mat === 'plain' && blueish(p.c), ice = water && (ctx.city || (p.c >> 16) > 0x90), H = (x, z) => ctx.heightAt(p.x + x, p.z + z) - p.y, r = rng((Math.round(p.x * 7 + p.z * 31 + p.sx * 3) >>> 0) + 5);
   const lum = ((p.c >> 16) & 255) - (p.c & 255), sand = p.mat === 'plain' && !water && lum > 45, pool = water && !ice && Math.max(p.sx, p.sz) < 12 && p.y - ctx.heightAt(p.x, p.z) > 0.035;
   const inner = p.y - ctx.heightAt(p.x, p.z) > 0.012;
   const mat = water ? (ice ? 'ice' : 'pond') : sand ? 'plain' : p.mat === 'plain' ? 'concrete' : p.mat, W = p.sx / 2, D = p.sz / 2, y = p.sy + (p.sx % 1) * 0.008; // crossing floors must not flicker

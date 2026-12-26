@@ -19,6 +19,7 @@ const CAP = { radius: HUNTER.radius, height: HUNTER.height, step: 0.45 };
 const VALID_MATS = new Set([
   'ballast', // crushed stone under rails
   'ice', // icicles on snowy maps
+  'pond', // still water, made in mapView.js
   'plain', 'plaster', 'concrete', 'brick', 'stone', 'wood', 'logs',
   'metal', 'roof', 'moss', 'cloth', 'crate', 'fencePanel',
   'house', 'panel', 'church', 'sign', 'glow',
