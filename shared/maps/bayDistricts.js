@@ -141,7 +141,7 @@ function beach({ k, p, t, s, offshore }) {
   // Boardwalk with stalls and changing cabins
   k.rect(160, 215, 226, 223, 'stone', { c: 0xb98d5c, soft: 0.2 }); for (const [x, c] of [[166, RED], [174, YEL], [190, BLUE], [198, RED], [214, TEAL]]) k.stall(x, 217, 2, c);
   for (let i = 0; i < 6; i++) { const x = 160 + i * 3, z = 209.6, y = k.h(x, z); if (k.free(x + 1.2, z + 1.2, 1)) { k.box(x, y - 0.3, z, x + 2.4, y + 2.4, z + 2.4, 'wood', CLOTH[i % 5], { top: ['plain', WHITE] }); k.prop('door', x + 1.2, y, z + 2.44, PI, { c: WHITE }); } }
-  t.shell(200, 208, 212, 214, { y: 1.2, h: 3, c: 0xe8c878, mat: 'wood', open: 's', doors: [['e', 211], ['w', 211]], windows: false, inside: 'empty', sign: ['s', 'ZMRZLINA', '#c8406a', '#ffffff'] });
+  t.shell(200, 208, 212, 214, { y: 1.35, h: 3, c: 0xe8c878, mat: 'wood', open: 's', doors: [['e', 211], ['w', 211]], windows: false, inside: 'empty', sign: ['s', 'ZMRZLINA', '#c8406a', '#ffffff'] });
   // Holiday village with a surf school
   t.shell(160, 114, 174, 126, { h: 3.2, c: 0x9cc3b8, mat: 'wood', roof: 2.8, roofC: RED, doors: [['n', 167], ['w', 121], ['s', 169]], inside: 'shop', sign: ['n', 'ŠKOLA SURFU', '#2f6a6a', '#ffe7a8'] }); for (let i = 0; i < 6; i++) k.prop('lm_surfboard', 159.4, k.h(159, 120), 115.4 + i * 1, 1, { c: CLOTH[i % 5], c2: WHITE });
   [[182, 114, 0], [196, 114, 1], [208, 116, 2], [180, 130, 3], [204, 130, 4]].forEach(([x, z, i]) => { t.shell(x, z, x + 8, z + 8, { h: 2.9, c: HOUSES[i], mat: 'wood', roof: 2.4, roofC: i % 2 ? 0x50606c : RED, doors: [[i < 3 ? 'n' : 's', x + 3], [i % 2 ? 'e' : 'w', z + 5], [i < 3 ? 's' : 'n', x + 5]], inside: i % 2 ? 'flat' : 'store' }); });
@@ -210,7 +210,7 @@ function cape({ k, p, t, s }) {
   // Cannons of an old battery looking over the bay
   for (const z of [192, 204]) { const b = k.h(-161.6, z); k.prop('log', -160.4, b + 0.9, z, 0, { len: 3, r: 0.32, axis: 'x' }); k.solid(-162, b, z - 0.4, -158.9, b + 1.2, z + 0.4, 'metal'); k.box(-162, b - 0.1, z - 0.7, -160.4, b + 0.6, z + 0.7, 'wood', DARK); }
   // Beach of the smugglers: boats, huts on the way to the shop
-  t.shell(-144, 114, -132, 124, { y: 1.6, h: 3, c: 0xa87a48, mat: 'wood', roof: 2.4, roofC: 0xc9a45a, windows: false, doors: [['e', 119], ['w', 119], ['s', -137]], inside: 'store', sign: ['w', 'CHATRČ PAŠERÁKŮ', '#3b2a1a'] }); boat(p, -124, 116, 1, RED); boat(p, -122, 122, 1, BLUE); pots(p, k, -130, 112, 4); p.thing('netrack', -128, 130, 0, [4, 1.9, 0.4], 'wood'); fire(k, -126, 126.5); s.pier(-114, 128, -102, 131, 1.2); k.ramp(-119, k.h(-119, 129) - 0.1, 128, -114, 1.2, 131, 'x+', 'wood', WOOD); trawler(k, -104, 135, 1, 0x3f8a6a); s.lookout(-126, 152, 2, 4.8, { roof: 0xc9a45a });
+  t.shell(-144, 114, -132, 124, { y: 1.75, h: 3, c: 0xa87a48, mat: 'wood', roof: 2.4, roofC: 0xc9a45a, windows: false, doors: [['e', 119], ['w', 119], ['s', -137]], inside: 'store', sign: ['w', 'CHATRČ PAŠERÁKŮ', '#3b2a1a'] }); boat(p, -124, 116, 1, RED); boat(p, -122, 122, 1, BLUE); pots(p, k, -130, 112, 4); p.thing('netrack', -128, 130, 0, [4, 1.9, 0.4], 'wood'); fire(k, -126, 126.5); s.pier(-114, 128, -102, 131, 1.2); k.ramp(-119, k.h(-119, 129) - 0.1, 128, -114, 1.2, 131, 'x+', 'wood', WOOD); trawler(k, -104, 135, 1, 0x3f8a6a); s.lookout(-126, 152, 2, 4.8, { roof: 0xc9a45a });
   // Meadow with sheep pens north of the cape
   t.yard(-214, 104, -186, 132, { style: 'wall', h: 1, c: 0x9a948a, gaps: [['n', -204, -198], ['e', 114, 120], ['s', -204, -198], ['w', 116, 122]] }); s.clutter([-212, 106, -188, 130], 5, ['bale', 'rock', 'bale']); t.shell(-178, 112, -164, 124, { y: k.h(-171, 118), h: 3.2, c: STONE, mat: 'stone', roof: 2.8, roofC: 0x6d5a4c, doors: [['w', 117], ['e', 119], ['s', -171]], inside: 'store', sign: ['e', 'OVČÍN', '#25522f'] });
   s.clutter([-218, 134, -156, 222], 14, ['rock', 'rock', 'bush', 'log', 'crate']); s.grove([-220, 98, -156, 226], 56, { kinds: ['pine', 'oak', 'pine'], scale: [0.7, 1.1] });
@@ -225,7 +225,7 @@ function bunker(k, t, x0, z0, x1, z1, y, doors, stairs, sign) {
 function dunes({ k, p, t, s, LAGOON }) {
   bunker(k, t, -214, -10, -200, 4, 2, [['e', -3], ['s', -207], ['n', -205]], 'e', ['e', 'BUNKR A', '#39423f']);
   bunker(k, t, -214, -62, -196, -48, 2, [['s', -205], ['e', -55], ['w', -57]], 's', ['s', 'BATERIE SEVER', '#39423f']);
-  bunker(k, t, -180, 60, -164, 74, 1.8, [['n', -171], ['e', 67], ['w', 69]], 'n', ['n', 'BUNKR C', '#39423f']);
+  bunker(k, t, -180, 60, -164, 74, 1.8, [['n', -171], ['e', 67], ['s', -169]], 'n', ['n', 'BUNKR C', '#39423f']);
   bunker(k, t, -138, -54, -124, -42, 1.8, [['w', -47], ['e', -49], ['s', -131]], 'e', ['w', 'VELITELSTVÍ', '#39423f']);
   // Guns in rings of sandbags
   for (const [x, z, d] of [[-186, -48, -1], [-174, -4, 1], [-114, 6, 1]]) { const y = k.h(x, z); k.cylinder(x, z, y, y + 0.7, 1.3, 'metal'); k.prop('pole', x, y, z, 0, { h: 0.7, r: 1.35, c: 0x4d5a4a }); k.box(x - 0.8, y + 0.7, z - 0.8, x + 0.8, y + 1.7, z + 0.8, 'metal', 0x4d5a4a); k.prop('log', x, y + 1.35, z + d * 2.4, 0, { len: 4.2, r: 0.2, axis: 'z' }); k.solid(x - 0.2, y + 1.15, z + Math.min(d * 0.8, d * 4.4), x + 0.2, y + 1.55, z + Math.max(d * 0.8, d * 4.4), 'metal'); for (let a = 0; a < 7; a++) { const u = a * 0.78 + 0.4, bx = x + Math.cos(u) * 4.4, bz = z + Math.sin(u) * 4.4; k.box(bx - 0.9, k.h(bx, bz) - 0.3, bz - 0.5, bx + 0.9, k.h(bx, bz) + 0.9, bz + 0.5, 'plain', 0xb9a67c, { tag: 'cloth' }); } }
@@ -266,7 +266,7 @@ function vineyards({ k, p, t, s, TOP, field }) {
     for (const z of [-199, -196, -193]) for (const x of [-211.4, -204.6]) if (!(z === -193 && x > -206)) k.box(x - 1.2, y, z - 0.3, x + 1.2, y + 0.5, z + 0.3, 'wood', WOOD); p.thing('lm_furniture', -208, -188.4, 0, [2.8, 1.15, 1], 'wood', { kind: 'altar', c: 0x8f2424 }, y); }
   s.lookout(-208, -172, 1, 4.8, { roof: 0xa65a3e }); for (const [x, z] of [[-196, -204], [-160, -195.6], [-132, -204], [-150, -212.6], [-128, -213]]) if (k.free(x, z, 0.7)) p.lamp(x, z);
   // Wine cellar dug into the lowest step, barrels, press, carts
-  t.shell(-134, -218, -124, -204, { y: TOP, h: 3.2, c: STONE, mat: 'stone', roof: 2.6, roofC: 0x6d5a4c, doors: [['e', -213], ['w', -211]], windows: false, inside: 'store', sign: ['e', 'VINNÝ SKLEP', '#5a1f3a', '#ffe7a8'] });
+  t.shell(-134, -218, -124, -204, { y: TOP, h: 3.2, c: STONE, mat: 'stone', roof: 2.6, roofC: 0x6d5a4c, doors: [['n', -127], ['w', -211]], windows: false, inside: 'store', sign: ['e', 'VINNÝ SKLEP', '#5a1f3a', '#ffe7a8'] });
   for (const [x, z] of [[-194, -196], [-192.6, -196.6], [-194.4, -194.6], [-138, -200], [-137, -200.8], [-214, -178], [-212.8, -178.6]]) k.barrel(x, z, 0x7a4a2a); for (const [x, z] of [[-199, -218], [-200.4, -218], [-140, -198]]) k.crate(x, z, 1.3);
   k.car(-196, -214, 0, 0x4d6b57); k.car(-206, -216, 1, 0xf0dca6, true); k.bench(-200, -196, 1); table(p, k, -130, -198, RED); table(p, k, -124, -198, 0);
   // Below: press house, orchard, stone huts

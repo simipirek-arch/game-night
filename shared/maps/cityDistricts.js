@@ -19,6 +19,11 @@ export function outerHeight(x, z) {
   if (x > RIVER[0] - 1 && x < RIVER[1] + 1) return BED * Math.min(smooth(RIVER[0], RIVER[0] + 5, x), smooth(RIVER[1], RIVER[1] - 5, x));
   let h = 0;
   for (const [hx, hz, r, a] of HILLS) { const d = Math.hypot(x - hx, z - hz) / r; if (d < 1) h += a * smooth(1, 0.15, d); }
+  // Level ground under the heating plant (-186,-222..-172,-208) and outside its doors
+  const pdx = x < -186.5 ? -186.5 - x : x > -170.5 ? x + 170.5 : 0;
+  const pdz = z < -222.5 ? -222.5 - z : z > -206.5 ? z + 206.5 : 0;
+  const pd = Math.hypot(pdx, pdz);
+  if (pd < 6) h *= smooth(0, 6, pd);
   const e = Math.max(-x, x - 13, -z); // the land rises to the edge, except in the south, where the railway runs
   if (e > 240 && !(x > RIVER[0] - 12 && x < RIVER[1] + 12)) h += 3.4 * smooth(240, 256, e);
   return h;
